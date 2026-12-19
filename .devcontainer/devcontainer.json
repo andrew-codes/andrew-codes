@@ -1,6 +1,6 @@
 {
   "name": "James Andrew Smith's profile website.",
-  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "image": "mcr.microsoft.com/devcontainers/universal:6.1.15-noble",
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:2": {
       "dockerDashComposeVersion": "v2"
@@ -10,8 +10,8 @@
     },
     "ghcr.io/devcontainers/features/github-cli:1": {},
     "ghcr.io/devcontainers/features/git:1": {
-      "version": "2.43.0",
-      "ppa": true
+      "version": "system",
+      "ppa": false
     }
   },
   "customizations": {
