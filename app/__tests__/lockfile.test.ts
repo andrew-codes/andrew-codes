@@ -4,60 +4,92 @@ import { describe, expect, it } from "vitest"
 
 // Intent: no medium-or-higher Dependabot alert on andrew-codes-site may stay
 // open because yarn.lock still resolves a flagged package version.
-// Each floor is the first patched version GitHub lists for the open alerts
-// (tar 325-354, cross-spawn 336/351/357, semver 355/356, dompurify 335/337),
-// keyed by major line because semver 6.x and 7.x are patched separately.
-const PATCHED_FLOORS: Record<string, Record<number, string>> = {
-  tar: { 8: "8.0.2" },
-  "cross-spawn": { 7: "7.1.1" },
-  semver: { 6: "6.3.2", 7: "7.8.6" },
-  dompurify: { 3: "3.5.0" },
+// Vulnerable ranges are the open alerts' ranges, as [from, below) pairs that
+// end at the first patched version: tar 325-354 (first fixed 8.0.2 covers
+// all), cross-spawn 336/351/357, dompurify 335/337, semver 355 (6.x) and 356
+// (7.x). A package that is absent, or resolved on a major no alert names, is
+// not flagged, so removing a package or moving to a new major stays allowed.
+const VULNERABLE: Record<string, [string, string][]> = {
+  tar: [["0.0.0", "8.0.2"]],
+  "cross-spawn": [["0.0.0", "7.1.1"]],
+  dompurify: [["0.0.0", "3.5.0"]],
+  semver: [
+    ["6.0.0", "6.3.2"],
+    ["7.0.0", "7.8.6"],
+  ],
 }
 
-const parse = (version: string) => version.split(".").map(Number)
+type Core = [number, number, number]
 
-const isBelow = (version: string, floor: string) => {
-  const [a, b] = [parse(version), parse(floor)]
+const core = (version: string): Core => {
+  const [x, y, z] = version.split("-")[0].split("+")[0].split(".").map(Number)
+  return [x, y, z]
+}
+
+// A prerelease sorts below its own release, so 8.0.2-rc.1 is below 8.0.2.
+const compare = (a: string, b: string) => {
+  const [ca, cb] = [core(a), core(b)]
   for (let i = 0; i < 3; i++) {
-    if (a[i] !== b[i]) return a[i] < b[i]
+    if (ca[i] !== cb[i]) return ca[i] < cb[i] ? -1 : 1
   }
-  return false
+  const [pa, pb] = [a.includes("-"), b.includes("-")]
+  return pa === pb ? 0 : pa ? -1 : 1
 }
 
-// Reads each entry's `resolution: "name@npm:version"` line, which names the
-// installed package exactly, instead of the entry header, which lists ranges
-// and sometimes several descriptors.
-const resolvedVersions = (lock: string) => {
-  const resolved: Record<string, Set<string>> = {}
-  for (const match of lock.matchAll(
-    /^ {2}resolution: "(@?[^@"\n]+)@npm:([^"\n]+)"$/gm,
-  )) {
-    ;(resolved[match[1]] ??= new Set()).add(match[2])
+const isVulnerable = (name: string, version: string) => (VULNERABLE[name] ?? []).some(([from, below]) => compare(version, from) >= 0 && compare(version, below) < 0)
+
+// Resolves a Yarn locator to the real package name and version, following npm
+// aliases ("alias@npm:real@1.2.3") and patch locators
+// ("name@patch:name@npm%3A1.2.3#...").
+const locate = (locator: string): [string, string] | null => {
+  const at = locator.indexOf("@", 1)
+  const name = locator.slice(0, at)
+  const rest = locator.slice(at + 1)
+  if (rest.startsWith("patch:")) {
+    return locate(decodeURIComponent(rest.slice("patch:".length).split("#")[0]))
   }
-  return resolved
+  if (!rest.startsWith("npm:")) return null
+  const spec = rest.slice("npm:".length)
+  const aliasAt = spec.indexOf("@", 1)
+  return aliasAt > 0 ? [spec.slice(0, aliasAt), spec.slice(aliasAt + 1)] : [name, spec]
+}
+
+const vulnerableResolutions = (lock: string) => {
+  const found: string[] = []
+  for (const match of lock.matchAll(/^ {2}resolution: "([^"\n]+)"$/gm)) {
+    const located = locate(match[1])
+    if (located && isVulnerable(...located)) found.push(located.join("@"))
+  }
+  return found.sort()
 }
 
 describe("yarn.lock", () => {
-  const resolved = resolvedVersions(
-    readFileSync(join(process.cwd(), "yarn.lock"), "utf8"),
-  )
+  it("resolves no flagged version of tar, cross-spawn, semver or dompurify", () => {
+    const lock = readFileSync(join(process.cwd(), "yarn.lock"), "utf8")
+    expect(vulnerableResolutions(lock)).toEqual([])
+  })
 
-  it.each(Object.entries(PATCHED_FLOORS))(
-    "resolves only patched versions of %s",
-    (name, floors) => {
-      const versions = [...(resolved[name] ?? [])]
-      expect(versions.length).toBeGreaterThan(0)
-      for (const version of versions) {
-        const floor = floors[parse(version)[0]]
-        expect(
-          floor,
-          `${name}@${version} is on a major line with no patched release`,
-        ).toBeDefined()
-        expect(
-          isBelow(version, floor),
-          `${name}@${version} is below patched ${floor}`,
-        ).toBe(false)
-      }
-    },
-  )
+  // Resolution lines copied from main's yarn.lock before the fix.
+  it("flags the pre-fix resolutions, including both semver lines", () => {
+    const before = [
+      "cross-spawn@npm:7.0.6",
+      "dompurify@npm:3.4.16",
+      "semver@npm:6.3.1",
+      "semver@npm:7.5.4",
+      "semver@npm:7.7.4",
+      "semver@npm:7.8.6",
+      "tar@npm:7.5.23",
+      "fsevents@patch:fsevents@npm%3A2.3.3#optional!builtin<compat/fsevents>::version=2.3.3&hash=df0bf1",
+    ]
+      .map((locator) => `  resolution: "${locator}"`)
+      .join("\n")
+    expect(vulnerableResolutions(before)).toEqual(["cross-spawn@7.0.6", "dompurify@3.4.16", "semver@6.3.1", "semver@7.5.4", "semver@7.7.4", "tar@7.5.23"])
+  })
+
+  it("handles aliases, patched locators, prereleases and safe new majors", () => {
+    const lock = ['resolution: "old-tar@npm:tar@7.5.23"', 'resolution: "tar@patch:tar@npm%3A7.5.23#hash"', 'resolution: "tar@npm:8.0.2-rc.1"', 'resolution: "tar@npm:9.0.0"', 'resolution: "semver@npm:8.0.0"']
+      .map((line) => `  ${line}`)
+      .join("\n")
+    expect(vulnerableResolutions(lock)).toEqual(["tar@7.5.23", "tar@7.5.23", "tar@8.0.2-rc.1"])
+  })
 })
