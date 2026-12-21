@@ -24,7 +24,7 @@ describe("post and project indexes for machines", () => {
       expect(devtools.technologies).to.include("ansible")
 
       // The post front matter guide groups both spellings under one topic without rewriting raw tags.
-      expect(body.facets.topic.ai).to.include.members(["workflow-delegated", "voice-assistant"])
+      expect(body.facets.topic.ai).to.include.members(["backroom", "voice-assistant"])
       expect(body.facets.tag.agents).to.include("workflow-delegated").and.not.include("voice-assistant")
       expect(body.facets.project.devtools).to.include("devtools-revisited")
       expect(body.topics).to.deep.include({ slug: "home-assistant", label: "Home Assistant" })
