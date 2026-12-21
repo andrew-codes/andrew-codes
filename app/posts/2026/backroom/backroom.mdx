@@ -1,0 +1,80 @@
+---
+title: "Backroom: A Desktop for Agents to Test On"
+description: >-
+  Backroom gives an agent a virtual desktop for testing an app without taking over yours. Here is what the workflow looks like and where it still falls short.
+date: 2026-12-21
+category: engineering
+tags:
+  - agents
+---
+
+> **Rough draft.** The editorial notes mark places for firsthand examples and conclusions.
+
+An agent can run a unit test while you work in another window. A desktop test is different. If the agent needs to click a button, the window it clicks and the pointer it moves have to belong to a desktop somewhere.
+Backroom gives that work a desktop of its own.
+
+## Why a Separate Desktop?
+
+In [My Developer Workflow, Delegated](/posts/workflow-delegated), I wrote about keeping several threads of work going without having to check each one myself. Desktop testing raises a related question: where does an
+agent run the app when you are still using the machine?
+
+A worktree gives each thread its own checkout. It does not give that thread its own mouse. Say you need to check whether a desktop app keeps a changed preference after restart. A passing unit test does not show you the
+dialog or tell you what value the running app displays. You can check it yourself or give the agent a guest desktop to check.
+
+_Editorial note: Add one real example of a desktop check that interrupted your work or that you had to finish yourself. Describe the check, not the machine or the network it ran on._
+
+[Backroom](https://github.com/andrew-codes/backroom/tree/v1.3.0) is a command-line tool for starting, driving, and deleting short-lived virtual machines. Your computer is the host, and the operating system inside the VM
+is the guest. On the supported desktop paths, Backroom captures the guest's screen and sends input to the guest instead of moving the host pointer. The
+[input decision](https://github.com/andrew-codes/backroom/blob/v1.3.0/agent-docs/decisions/0018-input-verb.md) explains how the drivers do this and which input paths the project has verified.
+
+## What Does a Test Look Like?
+
+Take the settings example. This sequence assumes a compatible guest image with a desktop and the app you want to test.
+
+1. Start the guest from its definition with `backroom up`.
+2. After you launch the app in the guest, capture its screen with `backroom screenshot`.
+3. Use `backroom input` to change the preference in the app.
+4. After you restart the app, capture the setting again.
+5. Shut down and remove the guest with `backroom down`.
+
+Put the screenshot next to the test result. It can show the dialog or the changed value that the check was about. It cannot tell you whether the setting survived a restart unless you actually restart the app first. The
+[CLI reference](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/cli/index.md) covers the commands and which backends support them.
+
+_Editorial note: Replace the settings example with a check you have run, if you have one. Add a guest-only screenshot if it shows what changed._
+
+## Keep the Image Out of Git
+
+The [configuration and image are separate](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/concepts/config-versus-image.md). `backroom.yaml` is the small file that belongs next to the tests. It can describe the
+guest's resources, mounts, and first-boot setup. The image is what the guest boots from. You build or fetch it separately, then reference it by name and tag or digest.
+
+The useful part of that split is what you can review. Give the guest more memory or change a setup step in a normal pull request. You do not have to upload a new disk image for either change. If you need the guest to
+boot from the same image content next time, pin the digest. The [design decision](https://github.com/andrew-codes/backroom/blob/v1.3.0/agent-docs/decisions/0002-config-separate-from-image.md) spells out what belongs on
+each side.
+
+## What Works Today?
+
+Backroom is early. In [release 1.3.0](https://github.com/andrew-codes/backroom/releases/tag/v1.3.0), the first choice for a desktop check is which guest and display backend you need. The same CLI does not make the
+backends interchangeable.
+
+| Host              | A documented desktop path                                     | A limit you will notice                                                                             |
+| :---------------- | :------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------- |
+| Apple silicon Mac | Apple Virtualization for macOS or arm64 Linux guests          | Prepare a macOS base image by hand once. At most two macOS guests run at a time.                    |
+| Windows           | Hyper-V for an x64 Windows or Linux guest                     | Hyper-V needs a supported Windows edition. File copies over the guest's serial connection are slow. |
+| Linux             | QEMU for a Linux guest, with KVM acceleration where available | Without KVM, QEMU falls back to slower software emulation.                                          |
+
+The [backend guide](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/backends/index.md) covers those paths and the less obvious alternatives. For example,
+[WSL 2](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/backends/wsl2.md) works for Linux commands on Windows, but it cannot take the guest screenshots or send the guest input this example needs. On Apple
+silicon, [QEMU can boot a Windows 11 ARM64 guest](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/getting-started/macos.md#6-build-the-windows-11-arm-image). The project documents screenshots on that path but
+does not yet claim verified input on a Windows guest there.
+
+Installing Backroom does not install a guest operating system. The [README](https://github.com/andrew-codes/backroom/blob/v1.3.0/README.md#install) documents Homebrew for macOS and Linux. On Windows, use the
+[approved Chocolatey package](https://community.chocolatey.org/packages/backroom/1.3.0) or the x64 and ARM64 ZIPs on the release page. If you need a Windows guest,
+[supply a Windows image you are licensed to use](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/images/windows-amd64.md). Release 1.3.0 adds a way to build a Hyper-V image from a Windows 11 x64 ISO on a
+Windows PC with Hyper-V. That is a build step, not a Windows image download.
+
+## Final Thoughts
+
+Start with a check you already do by hand and where a screenshot can show the result. Before building an image, read the setup guide for that guest. If all you need is a command's exit code, you can leave the desktop out
+of the check.
+
+_Editorial note: Close with the desktop check you would delegate next, or the limitation that still keeps you doing it yourself._
