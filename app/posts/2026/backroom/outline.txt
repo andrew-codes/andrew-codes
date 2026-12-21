@@ -6,10 +6,10 @@ Lead: A unit test can run in the background. A desktop check needs a screen, a k
 1. Why a Separate Desktop?
    Follow the delegated-workflow post with the part a worktree cannot separate: a desktop session. Define host and guest, then add why Andrew built Backroom and a real check that made the problem concrete.
 
-2. What Does a Test Look Like?
+2. How Does a Test Run?
    Use the settings dialog to show the guest lifecycle. Capture the result after restarting the app. Replace the example with a real check and a guest-only screenshot when available.
 
-3. Keep the Image Out of Git
+3. Keep Images Separate
    Compare the definition you review with the boot image you build or fetch. Explain when it helps to pin an image digest.
 
 4. What Works Today?
