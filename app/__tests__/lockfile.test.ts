@@ -4,14 +4,15 @@ import { describe, expect, it } from "vitest"
 
 // Intent: no medium-or-higher Dependabot alert on andrew-codes-site may stay
 // open because yarn.lock still resolves a flagged package version.
-// Vulnerable ranges are the open alerts' ranges, as [from, below) pairs that
-// end at the first patched version: tar 325-354 (first fixed 8.0.2 covers
-// all), cross-spawn 336/351/357, dompurify 335/337, semver 355 (6.x) and 356
-// (7.x). A package that is absent, or resolved on a major no alert names, is
-// not flagged, so removing a package or moving to a new major stays allowed.
+// Vulnerable ranges are the union of the open alerts' published ranges, as
+// [from, below) pairs: tar 325-334 and 341-354 (below 8.0.2), cross-spawn 336,
+// 351 and 357 (7.0.0 up to 7.1.1), dompurify 335 and 337 (below 3.5.0), semver
+// 355 (6.x) and 356 (7.x). A package that is absent, or resolved on a major no
+// alert names, is not flagged, so removing a package or moving to a new major
+// stays allowed.
 const VULNERABLE: Record<string, [string, string][]> = {
   tar: [["0.0.0", "8.0.2"]],
-  "cross-spawn": [["0.0.0", "7.1.1"]],
+  "cross-spawn": [["7.0.0", "7.1.1"]],
   dompurify: [["0.0.0", "3.5.0"]],
   semver: [
     ["6.0.0", "6.3.2"],
@@ -21,18 +22,19 @@ const VULNERABLE: Record<string, [string, string][]> = {
 
 type Core = [number, number, number]
 
-const core = (version: string): Core => {
-  const [x, y, z] = version.split("-")[0].split("+")[0].split(".").map(Number)
-  return [x, y, z]
+// SemVer precedence: build metadata (after "+") is ignored, and a prerelease
+// (after the first "-" of what remains) sorts below its own release.
+const split = (version: string): [Core, boolean] => {
+  const [release, ...pre] = version.split("+")[0].split("-")
+  const [x, y, z] = release.split(".").map(Number)
+  return [[x, y, z], pre.length > 0]
 }
 
-// A prerelease sorts below its own release, so 8.0.2-rc.1 is below 8.0.2.
 const compare = (a: string, b: string) => {
-  const [ca, cb] = [core(a), core(b)]
+  const [[ca, pa], [cb, pb]] = [split(a), split(b)]
   for (let i = 0; i < 3; i++) {
     if (ca[i] !== cb[i]) return ca[i] < cb[i] ? -1 : 1
   }
-  const [pa, pb] = [a.includes("-"), b.includes("-")]
   return pa === pb ? 0 : pa ? -1 : 1
 }
 
@@ -87,9 +89,17 @@ describe("yarn.lock", () => {
   })
 
   it("handles aliases, patched locators, prereleases and safe new majors", () => {
-    const lock = ['resolution: "old-tar@npm:tar@7.5.23"', 'resolution: "tar@patch:tar@npm%3A7.5.23#hash"', 'resolution: "tar@npm:8.0.2-rc.1"', 'resolution: "tar@npm:9.0.0"', 'resolution: "semver@npm:8.0.0"']
+    const lock = [
+      'resolution: "old-tar@npm:tar@7.5.23"',
+      'resolution: "tar@patch:tar@npm%3A7.5.23#hash"',
+      'resolution: "tar@npm:8.0.2-rc.1"',
+      'resolution: "tar@npm:9.0.0"',
+      'resolution: "semver@npm:8.0.0"',
+      'resolution: "cross-spawn@npm:6.0.5"',
+      'resolution: "tar@npm:8.0.1+build-1"',
+    ]
       .map((line) => `  ${line}`)
       .join("\n")
-    expect(vulnerableResolutions(lock)).toEqual(["tar@7.5.23", "tar@7.5.23", "tar@8.0.2-rc.1"])
+    expect(vulnerableResolutions(lock)).toEqual(["tar@7.5.23", "tar@7.5.23", "tar@8.0.1+build-1", "tar@8.0.2-rc.1"])
   })
 })
