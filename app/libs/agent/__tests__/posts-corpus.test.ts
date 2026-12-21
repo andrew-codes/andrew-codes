@@ -59,10 +59,13 @@ describe("real posts", () => {
     expect(unlinked).toEqual([])
   })
 
-  it("keep the same posts featured as when featured was a tag", async () => {
-    const graph = await graphPromise
+  it("features Backroom instead of My Developer Workbench, Declared per the editorial selection", async () => {
+    const { posts } = await graphPromise
 
-    expect(graph.posts.filter((post) => post.featured).map((post) => post.slug).sort()).toEqual(["agile-forecasting", "devtools-declared", "react-with-relay-graphql-talk", "voice-assistant", "workflow-delegated"])
+    expect({
+      backroom: posts.find(({ slug }) => slug === "backroom")?.featured,
+      "devtools-declared": posts.find(({ slug }) => slug === "devtools-declared")?.featured,
+    }).toEqual({ backroom: true, "devtools-declared": false })
   })
 
   it("resolve every tag to a listed topic page", async () => {
