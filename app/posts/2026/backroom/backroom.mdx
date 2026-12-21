@@ -14,10 +14,10 @@ projects:
     summary: Command-line tool for running tests in short-lived virtual machines.
 ---
 
-> **Rough draft.** The editorial notes mark places for firsthand examples and conclusions.
-
 An agent can run a unit test while you work in another window. A desktop test is different. If the agent needs to click a button, the window it clicks and the pointer it moves have to belong to a desktop somewhere.
 Backroom gives that work a desktop of its own.
+
+> Rough draft. The editorial notes mark places for firsthand examples and conclusions.
 
 ## Why a Separate Desktop?
 
@@ -33,7 +33,7 @@ I built [Backroom](https://github.com/andrew-codes/backroom), a command-line too
 guest. On the supported desktop paths, Backroom captures the guest's screen and sends input to the guest instead of moving the host pointer. The
 [input decision](https://github.com/andrew-codes/backroom/blob/v1.3.0/agent-docs/decisions/0018-input-verb.md) explains how the drivers do this and which input paths the project has verified.
 
-## What Does a Test Look Like?
+## How Does a Test Run?
 
 Take the settings example. This sequence assumes a compatible guest image with a desktop and the app you want to test.
 
@@ -41,14 +41,14 @@ Take the settings example. This sequence assumes a compatible guest image with a
 2. After you launch the app in the guest, capture its screen with `backroom screenshot`.
 3. Use `backroom input` to change the preference in the app.
 4. After you restart the app, capture the setting again.
-5. Shut down and remove the guest with `backroom down`.
+5. Remove the guest with `backroom down`.
 
 Put the screenshot next to the test result. It can show the dialog or the changed value that the check was about. It cannot tell you whether the setting survived a restart unless you actually restart the app first. The
 [CLI reference](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/cli/index.md) covers the commands and which backends support them.
 
 _Editorial note: Replace the settings example with a check you have run, if you have one. Add a guest-only screenshot if it shows what changed._
 
-## Keep the Image Out of Git
+## Keep Images Separate
 
 The [configuration and image are separate](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/concepts/config-versus-image.md). `backroom.yaml` is the small file that belongs next to the tests. It can describe the
 guest's resources, mounts, and first-boot setup. The image is what the guest boots from. You build or fetch it separately, then reference it by name and tag or digest.
@@ -85,7 +85,6 @@ Windows PC with Hyper-V. That is a build step, not a Windows image download.
 
 ## Final Thoughts
 
-Start with a check you already do by hand and where a screenshot can show the result. Before building an image, read the setup guide for that guest. If all you need is a command's exit code, you can leave the desktop out
-of the check.
+Start with a manual check whose result you can show in a screenshot. Before building an image, read the setup guide for that guest. If all you need is a command's exit code, you can leave the desktop out of the check.
 
 _Editorial note: Close with the desktop check you would delegate next, or the limitation that still keeps you doing it yourself._
