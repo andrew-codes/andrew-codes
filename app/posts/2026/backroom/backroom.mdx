@@ -6,6 +6,12 @@ date: 2026-12-21
 category: engineering
 tags:
   - agents
+projects:
+  - slug: backroom
+    name: Backroom
+    role: creator
+    repo: https://github.com/andrew-codes/backroom
+    summary: Command-line tool for running tests in short-lived virtual machines.
 ---
 
 > **Rough draft.** The editorial notes mark places for firsthand examples and conclusions.
@@ -21,10 +27,10 @@ agent run the app when you are still using the machine?
 A worktree gives each thread its own checkout. It does not give that thread its own mouse. Say you need to check whether a desktop app keeps a changed preference after restart. A passing unit test does not show you the
 dialog or tell you what value the running app displays. You can check it yourself or give the agent a guest desktop to check.
 
-_Editorial note: Add one real example of a desktop check that interrupted your work or that you had to finish yourself. Describe the check, not the machine or the network it ran on._
+_Editorial note: Add why you built Backroom and one real check that made the problem concrete. Describe the check, not the machine or the network it ran on._
 
-[Backroom](https://github.com/andrew-codes/backroom/tree/v1.3.0) is a command-line tool for starting, driving, and deleting short-lived virtual machines. Your computer is the host, and the operating system inside the VM
-is the guest. On the supported desktop paths, Backroom captures the guest's screen and sends input to the guest instead of moving the host pointer. The
+I built [Backroom](https://github.com/andrew-codes/backroom), a command-line tool for starting, driving, and deleting short-lived virtual machines. Your computer is the host, and the operating system inside the VM is the
+guest. On the supported desktop paths, Backroom captures the guest's screen and sends input to the guest instead of moving the host pointer. The
 [input decision](https://github.com/andrew-codes/backroom/blob/v1.3.0/agent-docs/decisions/0018-input-verb.md) explains how the drivers do this and which input paths the project has verified.
 
 ## What Does a Test Look Like?
@@ -61,6 +67,11 @@ backends interchangeable.
 | Apple silicon Mac | Apple Virtualization for macOS or arm64 Linux guests          | Prepare a macOS base image by hand once. At most two macOS guests run at a time.                    |
 | Windows           | Hyper-V for an x64 Windows or Linux guest                     | Hyper-V needs a supported Windows edition. File copies over the guest's serial connection are slow. |
 | Linux             | QEMU for a Linux guest, with KVM acceleration where available | Without KVM, QEMU falls back to slower software emulation.                                          |
+
+Get the guest to a usable desktop before you rely on it for a desktop test. The [scripted x64 Windows image](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/images/windows-amd64.md#measured) reaches a lock
+screen, and its only account is locked. The [x64 Linux disk image](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/images/linux-amd64-disk.md) has a console but no desktop stack. Supply an image with a desktop
+session you can use. The [desktop testing guide](https://github.com/andrew-codes/backroom/blob/v1.3.0/installable_skills/test-desktop-app/SKILL.md) reports a Hyper-V click at the Windows sign-in screen, not a click in an
+app.
 
 The [backend guide](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/backends/index.md) covers those paths and the less obvious alternatives. For example,
 [WSL 2](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/backends/wsl2.md) works for Linux commands on Windows, but it cannot take the guest screenshots or send the guest input this example needs. On Apple
