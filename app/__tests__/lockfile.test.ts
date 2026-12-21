@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 
 // Intent: no medium-or-higher Dependabot alert on andrew-codes-site may stay
 // open because yarn.lock still resolves a flagged package version.
-// Vulnerable ranges are the union of the open alerts' published ranges, as
+// Vulnerable ranges are the union of the tracked alerts' published ranges, as
 // [from, below) pairs: tar 325-334, 341-350 and 352-354 (below 8.0.2), cross-spawn 336,
 // 351 and 357 (7.0.0 up to 7.1.1), dompurify 335 and 337 (below 3.5.0), semver
 // 355 (6.x) and 356 (7.x), and ws 340 (8.0.0 up to 8.23.0). GitHub auto-dismissed
@@ -97,6 +97,12 @@ describe("yarn.lock", () => {
   it("flags wrangler 4.165.0's ws and leaves ws 7.x alone", () => {
     const before = ['  resolution: "ws@npm:8.21.0"', '  resolution: "ws@npm:7.5.14"'].join("\n")
     expect(vulnerableResolutions(before)).toEqual(["ws@8.21.0"])
+  })
+
+  // 8.22.2 is the last ws release before the fix; 8.23.0 is the first fixed one.
+  it("flags ws up to the last release before 8.23.0 and accepts 8.23.0", () => {
+    const lock = ['  resolution: "ws@npm:8.22.2"', '  resolution: "ws@npm:8.23.0"'].join("\n")
+    expect(vulnerableResolutions(lock)).toEqual(["ws@8.22.2"])
   })
 
   it("handles aliases, patched locators, prereleases and safe new majors", () => {
