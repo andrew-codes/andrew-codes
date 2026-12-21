@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 // Intent: no medium-or-higher Dependabot alert on andrew-codes-site may stay
 // open because yarn.lock still resolves a flagged package version.
 // Vulnerable ranges are the union of the open alerts' published ranges, as
-// [from, below) pairs: tar 325-334 and 341-354 (below 8.0.2), cross-spawn 336,
+// [from, below) pairs: tar 325-334, 341-350 and 352-354 (below 8.0.2), cross-spawn 336,
 // 351 and 357 (7.0.0 up to 7.1.1), dompurify 335 and 337 (below 3.5.0), semver
 // 355 (6.x) and 356 (7.x). A package that is absent, or resolved on a major no
 // alert names, is not flagged, so removing a package or moving to a new major
