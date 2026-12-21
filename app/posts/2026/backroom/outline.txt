@@ -1,0 +1,25 @@
+Backroom: A Desktop for Agents to Test On
+Editorial outline, not part of the published post
+
+Lead: A unit test can run in the background. A desktop check needs a screen, a keyboard, and a pointer. Give the guest its own.
+
+1. Why a Separate Desktop?
+   Follow the delegated-workflow post with the part a worktree cannot separate: a desktop session. Define host and guest, then add why Andrew built Backroom and a real check that made the problem concrete.
+
+2. How Does a Test Run?
+   Use the settings dialog to show the guest lifecycle. Capture the result after restarting the app. Replace the example with a real check and a guest-only screenshot when available.
+
+3. Keep Images Separate
+   Compare the definition you review with the boot image you build or fetch. Explain when it helps to pin an image digest.
+
+4. What Works Today?
+   Compare desktop paths on Mac, Windows, and Linux. Explain which starter images lack a usable desktop and where app input still needs proof. Point to Homebrew, the approved Chocolatey listing, and release ZIPs, not WinGet.
+
+5. Final Thoughts
+   Start with a check that benefits from a screenshot. Leave the desktop out when an exit code is enough. Add a firsthand example of what to delegate next or what still needs a manual check.
+
+Editorial choices
+
+Angle: Keep the desktop testing workflow. It gives the reader a problem and a test to follow. An architecture-first version would explain more backend decisions, with less space for the workflow.
+
+Audience: Write for desktop app developers who already run tests. Keep one technical example and explain host, guest, and image. A first-time VM audience would get more setup context and fewer backend details.

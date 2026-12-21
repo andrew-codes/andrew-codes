@@ -18,13 +18,17 @@ describe("post and project indexes for machines", () => {
 
       const devtools = body.posts.find((post: any) => post.slug === "devtools-declared")
       expect(devtools.url).to.eq("https://andrew.codes/posts/devtools-declared")
-      expect(devtools.featured).to.eq(true)
-      expect(devtools.tags).not.to.include("featured")
       expect(devtools.projects).to.include("devtools")
       expect(devtools.technologies).to.include("ansible")
 
-      expect(body.facets.topic.ai).to.include("workflow-delegated")
-      expect(body.facets.tag.agents).to.deep.eq(["workflow-delegated"])
+      // The post front matter guide keeps featured separate from tags.
+      const workflow = body.posts.find((post: any) => post.slug === "workflow-delegated")
+      expect(workflow.featured).to.eq(true)
+      expect(workflow.tags).not.to.include("featured")
+
+      // The post front matter guide groups both spellings under one topic without rewriting raw tags.
+      expect(body.facets.topic.ai).to.include.members(["backroom", "voice-assistant"])
+      expect(body.facets.tag.agents).to.include("workflow-delegated").and.not.include("voice-assistant")
       expect(body.facets.project.devtools).to.include("devtools-revisited")
       expect(body.topics).to.deep.include({ slug: "home-assistant", label: "Home Assistant" })
       expectNoContactDetails(JSON.stringify(body))
