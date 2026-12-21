@@ -7,9 +7,11 @@ import { describe, expect, it } from "vitest"
 // Vulnerable ranges are the union of the open alerts' published ranges, as
 // [from, below) pairs: tar 325-334, 341-350 and 352-354 (below 8.0.2), cross-spawn 336,
 // 351 and 357 (7.0.0 up to 7.1.1), dompurify 335 and 337 (below 3.5.0), semver
-// 355 (6.x) and 356 (7.x). A package that is absent, or resolved on a major no
-// alert names, is not flagged, so removing a package or moving to a new major
-// stays allowed.
+// 355 (6.x) and 356 (7.x), and ws 340 (8.0.0 up to 8.23.0). GitHub auto-dismissed
+// 340 as a development-only dependency, but ws still runs in wrangler's local
+// dev server, so it is held to the same rule. A package that is absent, or
+// resolved on a major no alert names, is not flagged, so removing a package or
+// moving to a new major stays allowed.
 const VULNERABLE: Record<string, [string, string][]> = {
   tar: [["0.0.0", "8.0.2"]],
   "cross-spawn": [["7.0.0", "7.1.1"]],
@@ -18,6 +20,7 @@ const VULNERABLE: Record<string, [string, string][]> = {
     ["6.0.0", "6.3.2"],
     ["7.0.0", "7.8.6"],
   ],
+  ws: [["8.0.0", "8.23.0"]],
 }
 
 type Core = [number, number, number]
@@ -66,7 +69,7 @@ const vulnerableResolutions = (lock: string) => {
 }
 
 describe("yarn.lock", () => {
-  it("resolves no flagged version of tar, cross-spawn, semver or dompurify", () => {
+  it("resolves no flagged version of tar, cross-spawn, semver, dompurify or ws", () => {
     const lock = readFileSync(join(process.cwd(), "yarn.lock"), "utf8")
     expect(vulnerableResolutions(lock)).toEqual([])
   })
@@ -86,6 +89,14 @@ describe("yarn.lock", () => {
       .map((locator) => `  resolution: "${locator}"`)
       .join("\n")
     expect(vulnerableResolutions(before)).toEqual(["cross-spawn@7.0.6", "dompurify@3.4.16", "semver@6.3.1", "semver@7.5.4", "semver@7.7.4", "tar@7.5.23"])
+  })
+
+  // Resolution lines copied from main's yarn.lock before wrangler 4.176.2:
+  // miniflare pinned ws 8.21.0, and chrome-remote-interface's ws 7.x is
+  // outside alert 340's range.
+  it("flags wrangler 4.165.0's ws and leaves ws 7.x alone", () => {
+    const before = ['  resolution: "ws@npm:8.21.0"', '  resolution: "ws@npm:7.5.14"'].join("\n")
+    expect(vulnerableResolutions(before)).toEqual(["ws@8.21.0"])
   })
 
   it("handles aliases, patched locators, prereleases and safe new majors", () => {
