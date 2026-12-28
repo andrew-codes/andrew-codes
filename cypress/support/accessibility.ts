@@ -1,4 +1,4 @@
-// The names a screen reader gets for every element of this role on the open page, as the browser computes them.
+// The names the browser computes for every element of this role on the open page. Elements hidden from its accessibility tree are left out.
 // It reads the page once and does not retry, so wait for the element first. Chromium browsers only, Electron included.
 export const namesOf = (role: string) =>
   cy.then(async () => {

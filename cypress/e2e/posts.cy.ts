@@ -30,7 +30,6 @@ describe("posts", () => {
     cy.get("article h2").should("not.be.empty")
   })
 
-  // A screen reader calls the open picture and its button by these names. The button shows only an icon.
   it("names an enlarged picture by its description and names the button that closes it", () => {
     enlargeFirstPicture()
 

@@ -33,7 +33,6 @@ describe("recommendations page", () => {
 
     cy.contains(".MuiCard-root", "Russell Thatcher").contains("button", "Read more").click()
     cy.get('[role="dialog"]').should("contain.text", "Russell Thatcher").and("contain.text", "top tier consultant")
-    // A screen reader says whose recommendation opened.
     namesOf("dialog").should("deep.equal", ["Russell Thatcher"])
   })
 
