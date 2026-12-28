@@ -182,8 +182,7 @@ describe("posts", () => {
     pictureButtonNames().should("deep.equal", [])
   })
 
-  // Intent: a person who uses only the keyboard can reach a picture that is a link and follow it.
-  it("follows a picture that is a link from the keyboard", () => {
+  it("reaches a picture that is a link with Tab and follows it with Enter", () => {
     // Answered here, so that no run visits the video.
     cy.intercept("https://www.loom.com/share/*", { headers: { "content-type": "text/html" }, body: "<title>Video</title>" }).as("video")
     cy.viewport(1280, 900)
@@ -203,5 +202,19 @@ describe("posts", () => {
 
     cy.press(ENTER)
     cy.wait("@video")
+  })
+
+  // At this width the text column, and with it the link, is wider than the picture.
+  it("does not follow a picture that is a link from the empty space beside it", () => {
+    cy.viewport(768, 900)
+    cy.visit("/posts/voice-assistant")
+
+    cy.get("article a img")
+      .scrollIntoView()
+      .then(([picture]) => {
+        const { left, right, top } = picture.getBoundingClientRect()
+        const followsLink = [left - 5, left + 5, right - 5, right + 5].map((x) => !!picture.ownerDocument.elementFromPoint(x, top + 20)?.closest("a"))
+        expect(followsLink).to.deep.equal([false, true, true, false])
+      })
   })
 })

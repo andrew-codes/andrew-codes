@@ -29,10 +29,15 @@ const hasImageChild = (children: PropsWithChildren<object>["children"]): boolean
 }
 
 // A block, because an element without a box, such as display: contents, cannot
-// take the focus. The block is as wide as the text column and the picture is
-// wider, so the picture shows the focus ring.
+// take the focus. The block is as wide as the text column, which is wider than
+// the picture on a tablet and narrower on a desktop. So the picture and not the
+// link takes the mouse and shows the focus ring.
 const PictureLink = styled("a")(({ theme }) => ({
   display: "block",
+  pointerEvents: "none",
+  "& > *": {
+    pointerEvents: "auto",
+  },
   [theme.focus.selector]: {
     outline: "none",
     "& > *": {
