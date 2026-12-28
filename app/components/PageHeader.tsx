@@ -49,25 +49,16 @@ const PageHeader: FC<PropsWithChildren<{ portrait?: Portrait }>> = ({ children, 
           >
             Andrew Smith
           </Typography>
-          {/* On phones the text is wider than the margins leave room for. Centering spills it evenly to both sides; the default spills it all to the right. */}
-          <Divider
-            sx={(theme) => ({
-              mx: "4rem",
-              [theme.breakpoints.down("sm")]: {
-                justifyContent: "center",
-              },
-            })}
-          >
+          {/* On phones and with enlarged text, the text can need more room than the margins leave. Centering spills it evenly to both sides; the default spills it all to the right. */}
+          <Divider sx={{ mx: "4rem", justifyContent: "center" }}>
             <Typography
               level="body-lg"
               sx={(theme) => ({
                 fontSize: "1.5rem",
                 // The text can use the divider's margins, up to the full header width. It wraps only past that, for example with enlarged text.
-                [theme.breakpoints.down("sm")]: {
-                  flexShrink: 0,
-                  maxWidth: "calc(100% + 8rem)",
-                  whiteSpace: "normal",
-                },
+                flexShrink: 0,
+                maxWidth: "calc(100% + 8rem)",
+                whiteSpace: "normal",
                 [theme.breakpoints.up("sm")]: {
                   fontSize: "2.25rem",
                   lineHeight: "3rem",
