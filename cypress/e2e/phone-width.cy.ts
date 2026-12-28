@@ -227,25 +227,30 @@ describe("tables in articles", { browser: { family: "chromium" } }, () => {
   })
 })
 
-// Asked for: no sideways scrollbar at 853px and 1000px, and at every width from 599px, where the scrollbar takes up space. A 1280px window zoomed to 150% is 853px wide.
+// Asked for: no sideways scrollbar at 853px and 1000px where the scrollbar takes up space. A 1280px window zoomed to 150% is 853px wide.
+// The range from 599px to 1000px guards against a regression: the connect page showed the same fault at every width in it.
 describe("pages beside a scrollbar that takes up space", () => {
   const scrollbar = 15
 
-  const widthsThatScrollSideways = (page: HTMLElement, from: number, to: number) => {
+  const readEveryWidth = (view: Window, page: HTMLElement, from: number, to: number) => {
     // The frame Cypress shows the page in. This many widths would take cy.viewport() minutes.
     const frame = window.parent.document.querySelector<HTMLElement>("iframe.aut-iframe")!
-    const widths = []
+    const notApplied = []
+    const sideways = []
     for (let width = from; width <= to; width++) {
       frame.style.width = `${width}px`
-      if (page.scrollWidth > width - scrollbar) widths.push(width)
+      if (view.innerWidth !== width || view.innerWidth - page.clientWidth !== scrollbar) notApplied.push(width)
+      if (page.scrollWidth > page.clientWidth) sideways.push(width)
     }
     frame.style.width = ""
-    return widths
+    return { notApplied, sideways }
   }
 
   const expectToFitEveryWidth = (path: string, from: number, to: number) =>
-    cy.document().should(({ documentElement }) => {
-      expect(widthsThatScrollSideways(documentElement, from, to), `widths from ${from}px to ${to}px at which ${path} scrolls sideways`).to.deep.equal([])
+    cy.document().should(({ defaultView, documentElement }) => {
+      const { notApplied, sideways } = readEveryWidth(defaultView!, documentElement, from, to)
+      expect(notApplied, `widths from ${from}px to ${to}px at which ${path} is not that wide or has no ${scrollbar}px scrollbar`).to.deep.equal([])
+      expect(sideways, `widths from ${from}px to ${to}px at which ${path} scrolls sideways`).to.deep.equal([])
     })
 
   it("fit every window from 599px to 1000px wide without scrolling sideways", () => {

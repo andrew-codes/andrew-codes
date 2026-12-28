@@ -132,7 +132,11 @@ const TableWrapper = styled("div")({
   margin: "1.5rem 0 1.5rem calc(50% - var(--half-width))",
   width: "min-content",
   minWidth: "calc(2 * var(--half-width))",
-  maxWidth: "calc(50cqw + var(--half-width))",
+  maxWidth: "calc(50vw + var(--half-width))",
+  // Not a second maxWidth: with var() in it, a browser without cqw would accept the value and then drop the limit.
+  "@supports (width: 1cqw)": {
+    maxWidth: "calc(50cqw + var(--half-width))",
+  },
   overflowX: "auto",
   "@media (max-width: 640px)": {
     marginLeft: 0,
