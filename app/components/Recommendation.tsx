@@ -13,6 +13,7 @@ import {
   FC,
   PropsWithChildren,
   useCallback,
+  useId,
   useRef,
   useState,
 } from "react"
@@ -34,6 +35,7 @@ const Recommendation: FC<
     setIsOpen((prev) => !prev)
   }, [])
   const scrollable = useRef<HTMLDivElement>(null)
+  const nameId = useId()
 
   const cardContent = (expanded: boolean) => (
     <Stack
@@ -75,7 +77,7 @@ const Recommendation: FC<
             rowGap={0.5}
             justifyContent="space-between"
           >
-            <Typography level="h3" fontSize="lg">
+            <Typography level="h3" fontSize="lg" id={expanded ? nameId : undefined}>
               {name}
             </Typography>
             <Chip
@@ -142,6 +144,8 @@ const Recommendation: FC<
       {summarized && (
         <Modal open={isOpen} onClose={toggleOpen}>
           <ModalDialog
+            // ModalDialog's own label points at a DialogTitle, and there is none here.
+            aria-labelledby={nameId}
             layout="center"
             sx={(theme) => ({
               maxWidth: "1200px",

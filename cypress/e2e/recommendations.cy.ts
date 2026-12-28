@@ -33,6 +33,16 @@ describe("recommendations page", () => {
     cy.get('[role="dialog"]').should("contain.text", "Russell Thatcher").and("contain.text", "top tier consultant")
   })
 
+  // A screen reader calls the dialog by the element its label points at.
+  it("names a full recommendation after the person who wrote it", () => {
+    cy.visit("/recommendations")
+
+    cy.contains(".MuiCard-root", "Russell Thatcher").contains("button", "Read more").click()
+    cy.get('[role="dialog"]')
+      .invoke("attr", "aria-labelledby")
+      .then((id) => cy.get(`[id="${id}"]`).should("have.text", "Russell Thatcher"))
+  })
+
   // The button shows only an icon, so a screen reader has nothing else to call it by.
   it("names the button that closes a full recommendation", () => {
     cy.visit("/recommendations")
