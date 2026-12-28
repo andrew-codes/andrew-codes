@@ -141,6 +141,30 @@ const TableWrapper = styled("div")({
     maxWidth: "calc(50cqw + var(--half-width))",
   },
   overflowX: "auto",
+  // An edge glows while more of the table lies past it. The two glows stay at the edges of the box. Each has a cover in the page's color that moves with the table, and lies over the glow once the table ends there.
+  // The first 16px of a cover hide a glow, and are as wide as a cell's padding. So the glow shows as soon as text is cut off, and it stays faint where only padding is.
+  // A glow keeps 1px away from the edges of the box. On a screen scaled to 150%, for example, a browser can round a cover to one pixel less than the box, and a line of the glow would then show on every table.
+  "--glow": "rgba(201, 122, 88, 0.6)",
+  "--cover": "var(--joy-palette-background-body)",
+  background: `
+    linear-gradient(to left, var(--cover) 16px, transparent) right / 24px 100% no-repeat local,
+    linear-gradient(to right, var(--cover) 16px, transparent) left / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--glow), transparent) right 1px top 1px / 15px calc(100% - 2px) no-repeat scroll,
+    linear-gradient(to right, var(--glow), transparent) left 1px top 1px / 15px calc(100% - 2px) no-repeat scroll
+  `,
+  // Where a reader has set their own contrast colors, a browser removes every gradient unless the element opts out. The table inside takes the reader's colors as before.
+  "@media (forced-colors: active)": {
+    "--glow": "Highlight",
+    "--cover": "Canvas",
+    forcedColorAdjust: "none",
+    "& > table": {
+      forcedColorAdjust: "auto",
+    },
+  },
+  // The page's color is not printed, so a cover would be a dark bar on white paper.
+  "@media print": {
+    background: "none",
+  },
   "@media (max-width: 640px)": {
     marginLeft: 0,
     minWidth: "100%",
@@ -187,7 +211,7 @@ const Table = styled("table")({
     whiteSpace: "nowrap",
   },
 
-  // On one line, an enlarged first column would fill a phone's screen, and nothing would show that more columns follow.
+  // On one line, an enlarged first column would fill a phone's screen and leave no room for the second.
   // An em is the browser's own text size here. The second condition is false for every screen until that size is above 16px.
   "@media (max-width: 18em) and (max-width: calc(1000em - 16000px))": {
     "& tbody td:first-child": {
