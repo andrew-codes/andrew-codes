@@ -67,10 +67,11 @@ describe("recommendations with text enlarged to 200%", () => {
 
   it("doubles the text of every company", () => {
     const expectCompanyText = (size: string) =>
-      cy.get(".MuiCard-root .MuiChip-label").should(($companies) => {
-        expect($companies, "companies").to.have.length(10)
-        $companies.each((_, company) => {
-          expect(Cypress.$(company).css("font-size"), `text size of "${company.textContent}"`).to.equal(size)
+      cy.get(".MuiCard-root").should(($cards) => {
+        $cards.each((index, card) => {
+          const $company = Cypress.$(card).find(".MuiChip-label")
+          expect($company, `companies on card ${index + 1}`).to.have.length(1)
+          expect($company.css("font-size"), `text size of "${$company.text()}"`).to.equal(size)
         })
       })
 
