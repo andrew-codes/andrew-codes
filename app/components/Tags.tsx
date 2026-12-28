@@ -13,6 +13,13 @@ const TagList = styled.ul`
     /* Keeps the dot beside its tag. As plain text it would drop to a line of its own after a tag that fills the line, which happens with enlarged text. */
     display: inline-flex;
     align-items: last baseline;
+    /* A long word with its dot can grow into the page's side margin, 24px. */
+    max-width: calc(100% + 24px);
+  }
+  > li > a {
+    /* A word breaks only when it does not fit the screen together with its dot. It would never break in Joy's flex box or with a flex item's automatic least width, which both keep the longest word whole. */
+    display: block;
+    min-width: 0;
   }
 `
 

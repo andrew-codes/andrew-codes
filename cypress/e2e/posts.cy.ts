@@ -32,15 +32,15 @@ const tabToFirstPicture = () => {
   firstPictureButton().should("have.focus")
 }
 
-// The text that each drawn line of the element starts with.
-const lineStarts = (element: HTMLElement) => {
+// Every piece of text in the element, once for each line it is drawn on.
+const drawnTexts = (element: HTMLElement) => {
   const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-  const drawn: { text: string; left: number; top: number; bottom: number }[] = []
+  const drawn: (ReturnType<typeof textLines>[number] & { text: Text })[] = []
   while (walker.nextNode()) {
     const text = walker.currentNode as Text
-    drawn.push(...textLines(text).map((line) => ({ text: text.data, ...line })))
+    drawn.push(...textLines(text).map((line) => ({ ...line, text })))
   }
-  return drawn.filter(({ left, top, bottom }) => !drawn.some((other) => other.left < left && other.top < bottom && other.bottom > top)).map(({ text }) => text)
+  return drawn
 }
 
 describe("posts", () => {
@@ -334,28 +334,35 @@ describe("posts", () => {
       .and("have.css", "outline-color", "rgba(0, 0, 0, 0)")
   })
 
-  // Intent: when the tags of a post wrap, the next line starts with a tag and not with the dot between two tags.
+  // Intent: when the tags of a post wrap, the next line starts with a tag and not with the dot between two tags, and every tag and dot stays on the screen.
   // Only Chromium has the command that sets its text size.
   describe("tags that wrap", { browser: { family: "chromium" } }, () => {
     afterEach(() => {
       setBrowserTextSize(16)
     })
 
-    for (const { textSize, post, tags } of [
-      { textSize: 16, post: "devtools-declared", tags: ["devtools", "automation", "nix", "zsh", "ansible"] },
-      // At this size "home assistant" takes two lines, so an ordinary box around it fills the line and pushes the dot onto the next one.
-      { textSize: 48, post: "voice-assistant", tags: ["home assistant", "voice assistant", "ai", "kubernetes"] },
+    for (const { textSize, post } of [
+      { textSize: 16, post: "devtools-declared" },
+      // At this size a tag of two words takes two lines, so an ordinary box around it fills the line and pushes the dot onto the next one.
+      { textSize: 48, post: "voice-assistant" },
+      // At this size the longest tag and its dot are together wider than the screen.
+      { textSize: 56, post: "devtools-declared" },
     ]) {
-      it(`start each line with a tag when the browser's text size is ${textSize}px`, () => {
+      it(`start each line with a tag and stay on the screen when the browser's text size is ${textSize}px`, () => {
         cy.viewport(320, 780)
         cy.visit(`/posts/${post}`)
         setBrowserTextSize(textSize)
-        cy.contains("article header a", tags[0]).should("have.css", "font-size", `${textSize}px`)
+        cy.get("article header ul a").first().should("have.css", "font-size", `${textSize}px`)
         cy.document().its("fonts.status").should("equal", "loaded")
         cy.get("article header ul").should(([list]) => {
-          const starts = lineStarts(list)
+          const drawn = drawnTexts(list)
+          const starts = drawn.filter(({ left, top, bottom }) => !drawn.some((other) => other.left < left && other.top < bottom && other.bottom > top))
           expect(starts, "lines").to.have.length.above(1)
-          expect(tags, "tags").to.include.members(starts)
+          expect(
+            starts.filter(({ text }) => !text.parentElement!.closest("a")).map(({ text }) => text.data),
+            "lines that do not start with a tag",
+          ).to.deep.equal([])
+          expect(Math.max(...drawn.map(({ right }) => right)), "right edge of the tags and dots").to.be.at.most(320)
         })
       })
     }
