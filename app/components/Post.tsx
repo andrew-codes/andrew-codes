@@ -12,7 +12,7 @@ import { useTheme } from "@mui/joy/styles"
 import styled from "@mui/joy/styles/styled"
 import Typography from "@mui/joy/Typography"
 import { Link as RemixLink } from "react-router"
-import { FC, Fragment, MouseEvent, PropsWithChildren, ReactNode, useEffect, useId, useState } from "react"
+import { FC, Fragment, MouseEvent, PropsWithChildren, ReactNode, useEffect, useState } from "react"
 
 // Image (below) renders a block-level <div> wrapper for its full-bleed
 // breakout positioning. MDX/remark still wraps a markdown paragraph that
@@ -242,7 +242,6 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
   const [isOpen, setIsOpen] = useState(false)
   const [isLargeScreen, setIsLargeScreen] = useState(false)
   const [mounted, setMounted] = useState(false)
-  const enlargedId = useId()
 
   const handleImageClick = (event: MouseEvent<HTMLImageElement>) => {
     if (!isLargeScreen) {
@@ -290,7 +289,8 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
         <Modal open={isOpen} onClose={() => setIsOpen(false)} disableScrollLock>
           <ModalDialog
             // ModalDialog's own label points at a DialogTitle, and there is none here.
-            aria-labelledby={enlargedId}
+            aria-labelledby={undefined}
+            aria-label={props.alt.trim() || "Enlarged picture"}
             layout="center"
             sx={{
               background: "transparent",
@@ -301,7 +301,6 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
           >
             <ModalClose variant="solid" aria-label="Close" />
             <img
-              id={enlargedId}
               src={props.src}
               alt={props.alt}
               style={{

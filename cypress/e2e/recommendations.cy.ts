@@ -1,3 +1,5 @@
+import { namesOf } from "../support/accessibility"
+
 describe("recommendations page", () => {
   it("lists all 10 recommendations, each with a photo, name, employer, title, and summary", () => {
     cy.visit("/recommendations")
@@ -31,16 +33,8 @@ describe("recommendations page", () => {
 
     cy.contains(".MuiCard-root", "Russell Thatcher").contains("button", "Read more").click()
     cy.get('[role="dialog"]').should("contain.text", "Russell Thatcher").and("contain.text", "top tier consultant")
-  })
-
-  // A screen reader calls the dialog by the element its label points at.
-  it("names a full recommendation after the person who wrote it", () => {
-    cy.visit("/recommendations")
-
-    cy.contains(".MuiCard-root", "Russell Thatcher").contains("button", "Read more").click()
-    cy.get('[role="dialog"]')
-      .invoke("attr", "aria-labelledby")
-      .then((id) => cy.get(`[id="${id}"]`).should("have.text", "Russell Thatcher"))
+    // A screen reader says whose recommendation opened.
+    namesOf("dialog").should("deep.equal", ["Russell Thatcher"])
   })
 
   // The button shows only an icon, so a screen reader has nothing else to call it by.
@@ -48,7 +42,9 @@ describe("recommendations page", () => {
     cy.visit("/recommendations")
 
     cy.contains(".MuiCard-root", "Russell Thatcher").contains("button", "Read more").click()
-    cy.get('[role="dialog"] button[aria-label="Close"]').click()
+    cy.get('[role="dialog"] button').should("be.visible")
+    namesOf("button").should("deep.equal", ["Close"])
+    cy.get('[role="dialog"] button').click()
     cy.get('[role="dialog"]').should("not.exist")
   })
 
