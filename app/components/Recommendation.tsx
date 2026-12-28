@@ -17,6 +17,8 @@ import {
   useState,
 } from "react"
 
+const touchScreen = "@media (pointer: coarse), (hover: none)"
+
 const Recommendation: FC<
   PropsWithChildren<{
     id?: string
@@ -175,7 +177,7 @@ const Recommendation: FC<
                 // width, so landscape phones and touch tablets also get
                 // the platform's minimum touch target regardless of
                 // whether they fall under the "sm" width breakpoint.
-                "@media (pointer: coarse), (hover: none)": {
+                [touchScreen]: {
                   width: "44px",
                   height: "44px",
                   minWidth: "44px",
@@ -195,6 +197,9 @@ const Recommendation: FC<
                   // With a mouse the button is 2rem tall, so enlarged text
                   // makes it taller than a fixed padding.
                   paddingTop: `max(${theme.spacing(7)}, 2rem + ${theme.spacing(1.5)})`,
+                  [touchScreen]: {
+                    paddingTop: theme.spacing(7),
+                  },
                 },
               })}
             >
