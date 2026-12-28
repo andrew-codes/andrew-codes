@@ -132,13 +132,13 @@ const TableWrapper = styled("div")({
 const Table = styled("table")({
   width: "100%",
   borderCollapse: "collapse",
-  fontSize: "14px",
+  fontSize: "0.875rem",
   lineHeight: 1.6,
 
   "& thead th": {
     textAlign: "left",
     padding: "10px 16px",
-    fontSize: "11px",
+    fontSize: "0.6875rem",
     fontWeight: 500,
     textTransform: "uppercase",
     letterSpacing: "0.06em",
@@ -166,6 +166,14 @@ const Table = styled("table")({
     color: "#f0ede4",
     fontWeight: 500,
     whiteSpace: "nowrap",
+  },
+
+  // An em is the browser's own text size here, so no phone is this narrow until its reader enlarges text.
+  // On one line, an enlarged first column would fill the screen, and nothing would show that more columns follow.
+  "@media (max-width: 18em)": {
+    "& tbody td:first-child": {
+      whiteSpace: "normal",
+    },
   },
 
   // Undoes the link's own value, which would let a narrow column cut a link into pieces instead of letting the table scroll.

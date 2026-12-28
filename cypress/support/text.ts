@@ -16,3 +16,13 @@ export const enlargeText = () =>
     sheet.replaceSync("html { font-size: 200% }")
     win.document.adoptedStyleSheets = [sheet]
   })
+
+// The reader's own setting. Media queries in em follow it, and not the root
+// size that enlargeText changes. It outlives the test, so set it back to 16.
+export const setBrowserTextSize = (px: number) =>
+  cy.then(() =>
+    Cypress.automation("remote:debugger:protocol", {
+      command: "Page.setFontSizes",
+      params: { fontSizes: { standard: px } },
+    }),
+  )
