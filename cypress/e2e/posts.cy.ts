@@ -361,8 +361,10 @@ describe("posts", () => {
           expect(dateLines, "lines the date takes").to.have.length(2)
           const readingTime = date.nextElementSibling as HTMLElement
           expect(readingTime.textContent).to.contain("min read")
+          const readingTimeLines = textLines(readingTime)
+          expect(readingTimeLines, "lines the reading time takes").to.have.length.above(0)
           const header = date.closest("header")!.getBoundingClientRect()
-          const offsets = [...dateLines, ...textLines(readingTime)].map((line) => Math.abs(line[side] - header[side]))
+          const offsets = [...dateLines, ...readingTimeLines].map((line) => Math.abs(line[side] - header[side]))
           expect(Math.max(...offsets), `furthest a line is from the ${side} edge`).to.be.at.most(1)
         })
       })
