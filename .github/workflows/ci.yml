@@ -64,7 +64,12 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      # Cloudflare builds the preview from the head commit, but the default
+      # checkout is GitHub's merge with main. Its newer tests would fail on a
+      # preview that does not have the site changes they test.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
