@@ -20,7 +20,7 @@ projects:
 Agents can write and run end-to-end tests to verify changes to a desktop app. A test that passes on its own can fail when another test runs on the same desktop, even with separate windows and test data.
 
 In [My Developer Workflow, Delegated](/posts/workflow-delegated), I wrote about running several threads of work at the same time. A worktree gives each agent its own checkout, but it does not give each test its own
-desktop. I built [Backroom](https://github.com/andrew-codes/backroom) to give those tests a desktop of their own.
+desktop. I'll show how [Backroom](https://github.com/andrew-codes/backroom) gives those tests a desktop of their own.
 
 ![A developer's computer beside two guest desktops, each with its own app window and pointer.](./public/files/desktop-test-guests.webp)
 
@@ -48,59 +48,64 @@ pointer. However, if a test needs foreground focus or a [native menu](https://ww
 
 You can run tests that need real desktop input one at a time. That solves the collision between tests, but they can still take focus from you. If you want the tests to run together, give each run its own desktop session.
 
-Backroom starts and removes short-lived virtual machines, or VMs. Your computer is the host, and the operating system inside the VM is the guest. On backends with display and input support, Backroom can
-[capture the guest's screen and send input to it](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/backends/index.md#host-focus), without taking focus from the host. The first test can now finish typing in one
-guest without closing the second test's menu in another.
+I built Backroom around short-lived virtual machines to separate the desktops. In Backroom, the computer running the tool is the host. The operating system inside the VM is the guest. On backends with display and input
+support, Backroom can [capture the guest's screen and send input to it](https://github.com/andrew-codes/backroom/blob/v1.3.1/docs/backends/index.md#host-focus), without taking focus from the host. The first test can now
+finish typing in one guest without closing the second test's menu in another.
 
 ![Without Backroom, test activity shares the developer's desktop. With Backroom, the test runs on a separate guest desktop.](./public/files/shared-versus-guest.webp)
 
 ## How Does a Test Run?
 
-Backroom supplies the guest. Your test runner still drives the app and makes the assertions. For the two tests above, run each in a different guest with the app, test runner, and a usable desktop session.
+I leave the assertions to your test runner. Backroom supplies the desktop, and your test runner drives the app. Run the two tests in different guests, each with a signed-in desktop session.
 
-1. Start each guest with `backroom up`, using a definition with a distinct name for each run.
-2. Run the test in the guest's desktop session. Assert that the message was sent or that selecting the menu item had the expected effect.
+1. Give each guest a distinct name in its `backroom.yaml`. Start the guest with `backroom up`.
+2. If your test can reach the signed-in guest desktop, start it with `backroom exec <name> -- <command>`. Assert that Send posted the message or that the menu item did what you expected.
 3. If the test fails, save the test output. Use `backroom screenshot` to see what is on the guest's screen before you remove it.
 4. When you have the result, remove the guest with `backroom down`.
 
-You can also use `backroom input` to check a step by hand through the [CLI](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/cli/index.md). The illustration shows a check that restarts the app to see if a change
-persists. A test for the context menu does not need a restart.
+The [desktop testing guide](https://github.com/andrew-codes/backroom/blob/v1.3.1/installable_skills/test-desktop-app/SKILL.md) launches the Linux example as the desktop user and sets `DISPLAY`. On Windows, the guest
+agent runs as `SYSTEM`, so an app it starts may not appear on the interactive desktop. Run the app and test from the signed-in guest session when they need that desktop.
+
+I can also use `backroom input` to try a step without changing the test. The [CLI reference](https://github.com/andrew-codes/backroom/blob/v1.3.1/docs/cli/index.md) shows the commands. The illustration shows a check that
+restarts the app to see if a change persists. A test for the context menu does not need a restart.
 
 ![In a guest desktop, take a screenshot, send input, and check the change. Restart the app and check again if the test needs to verify persistence.](./public/files/guest-test-workflow.webp)
 
 ## Configuration and Image
 
-[`backroom.yaml` and the machine image are separate](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/concepts/config-versus-image.md). The YAML file describes the guest you want, including its resources,
-mounts, and first-boot setup. The machine image contains what the guest boots from. Build or fetch it separately, then reference it from the YAML file.
+I borrowed the [split between configuration and image](https://github.com/andrew-codes/backroom/blob/v1.3.1/agent-docs/decisions/0002-config-separate-from-image.md) from hobo, which does this for macOS. In Backroom,
+`backroom.yaml` describes the guest you want, including its resources, mounts, and first-boot setup. The machine image contains what the guest boots from. Build or fetch it separately, then reference it from the YAML
+file.
 
-If a test needs more memory, change the YAML file. You can review that change in a pull request without building a new image. Two runs can boot from the same base image with different configurations. Pin the image by
-digest if you want both runs to start from the same image content.
+If a test needs more memory, I can review that change in `backroom.yaml` without building or uploading a new image. Two runs can boot from the same base image with different configurations. Pin the image by digest if you
+want both runs to start from the same image content.
 
 ![Backroom combines the backroom.yaml definition and a separately built machine image to start a guest VM.](./public/files/config-and-image.webp)
 
 ## What Works Today?
 
-[Backroom 1.3.0](https://github.com/andrew-codes/backroom/releases/tag/v1.3.0) adds copying files in both directions for Hyper-V guests and a command to build a Windows 11 x64 image from an ISO on a Hyper-V PC. Supply a
-Windows ISO you are licensed to use. The release does not include a Windows guest image.
+[Backroom 1.3.1](https://github.com/andrew-codes/backroom/releases/tag/v1.3.1) keeps the display on in newly built Windows images and fixes how `exec` delivers command output. Version 1.3.0 added two-way file copies for
+Hyper-V guests and a command to build a Windows 11 x64 image from an ISO. Backroom does not ship Windows guest images. Supply a Windows ISO you are licensed to use if you build one.
 
-| Host              | Desktop path                                                 | Limit                                                                                               |
-| :---------------- | :----------------------------------------------------------- | :-------------------------------------------------------------------------------------------------- |
-| Apple silicon Mac | Apple Virtualization for macOS or arm64 Linux guests         | Prepare a macOS base image by hand once. You can run at most two macOS guests at a time.            |
-| Windows           | Hyper-V for x64 Windows or Linux guests                      | Hyper-V needs a supported Windows edition. File copies over the guest's serial connection are slow. |
-| Linux             | QEMU for Linux guests, with KVM acceleration where available | Without KVM, QEMU uses slower software emulation.                                                   |
+| Host              | Desktop path                                                              | Limit                                                                                                           |
+| :---------------- | :------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------- |
+| Apple silicon Mac | Apple Virtualization for macOS or arm64 Linux. QEMU for Windows 11 ARM64. | Prepare a macOS base image by hand once. At most two macOS guests run at a time.                                |
+| Windows           | Hyper-V for x64 Windows or Linux guests                                   | Hyper-V needs a supported Windows edition. File copies over the guest's serial connection are slow.             |
+| Linux             | QEMU for Linux. QEMU with KVM for a Windows 11 x64 guest.                 | Without KVM, QEMU uses slower software emulation. The Windows guest also needs UEFI firmware and a virtual TPM. |
 
-A guest that boots does not necessarily have a desktop your tests can use. The [scripted Windows image](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/images/windows-amd64.md#measured) has a locked account,
-and the [x64 Linux disk image](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/images/linux-amd64-disk.md) has a console but no desktop stack. For Hyper-V, the
-[desktop testing guide](https://github.com/andrew-codes/backroom/blob/v1.3.0/installable_skills/test-desktop-app/SKILL.md) reports a pointer click on the Windows sign-in screen, not inside an app. Before moving a suite,
-check that you can launch your app and reach the controls the tests need.
+These are [recorded guest paths](https://github.com/andrew-codes/backroom/blob/v1.3.1/docs/status/index.md), not a promise that every test will run. The Windows ARM64 check did not exercise Backroom's `input type` or
+`input click`. A guest that boots does not necessarily have a desktop your tests can use. The [scripted Windows image](https://github.com/andrew-codes/backroom/blob/v1.3.1/docs/images/windows-amd64.md#measured) has a
+locked account, and the [x64 Linux disk image](https://github.com/andrew-codes/backroom/blob/v1.3.1/docs/images/linux-amd64-disk.md) has a console but no desktop stack. The desktop testing guide reports a Hyper-V pointer
+click on the Windows sign-in screen, not inside an app. Before moving a suite, check that you can launch your app and reach the controls the tests need.
 
-Use [Homebrew](https://github.com/andrew-codes/backroom/blob/v1.3.0/README.md#install) on macOS or Linux. On Windows, use the [Chocolatey package](https://community.chocolatey.org/packages/backroom/1.3.0) or the x64 and
-ARM64 ZIPs on the release page. Check the [backend guide](https://github.com/andrew-codes/backroom/blob/v1.3.0/docs/backends/index.md) before choosing a guest. WSL 2 works for Linux commands on Windows, but it does not
-support Backroom's display or input commands.
+The [getting started guides](https://github.com/andrew-codes/backroom/blob/v1.3.1/docs/getting-started/index.md) cover Homebrew on macOS and Linux. On Windows, use the
+[Chocolatey package](https://community.chocolatey.org/packages/backroom/1.3.1) or the x64 and ARM64 ZIPs on the release page. Check the
+[backend guide](https://github.com/andrew-codes/backroom/blob/v1.3.1/docs/backends/index.md) before choosing a guest. WSL 2 works for Linux commands on Windows, but it does not support Backroom's display or input
+commands.
 
 ## Final Thoughts
 
-The menu test needs a separate desktop session for the same reason it needs separate test data: another test can change the state it is checking. Give it a guest where it can keep focus. That removes another test's
-keyboard input from the list of things you have to rule out.
+A worktree gives each agent its own checkout. With Backroom, I can give each agent's test its own desktop, too. The Send test can finish typing without closing the other test's menu. That is one less thing to rule out
+when the menu test fails.
 
-There is a cost: you need an image with a working desktop, and each guest takes time and memory to run. Start with the tests that need the real desktop. Leave the rest in the runner you already use.
+However, each guest takes time and memory, and you have to prepare an image with a working desktop. I would start with the tests that need real desktop input. Leave the rest in the runner you already use.
