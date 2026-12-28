@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server"
-import { MemoryRouter, Route, Routes } from "react-router"
+import { createStaticHandler, createStaticRouter, StaticRouterProvider } from "react-router"
 import { describe, expect, it, vi } from "vitest"
 import type { MdxListItem } from "../../types"
 import TagsRoute, { loader } from "../tags.$id"
@@ -8,33 +8,43 @@ const listItems = vi.hoisted(() => ({ current: [] as MdxListItem[] }))
 
 vi.mock("../../libs/mdx.server", () => ({ getMdxListItems: async () => listItems.current }))
 
-vi.mock("react-router", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("react-router")>()
-  return {
-    ...actual,
-    useLoaderData: () => ({
-      posts: [
-        {
-          code: "",
-          slug: "my-post",
-          frontmatter: { title: "My Post", description: "A description", category: "engineering", date: "2024-01-01", tags: ["engineering"] },
-        },
-      ],
-    }),
-  }
-})
+// Runs the route's own loader, so the page shows what the loader returned.
+const renderTopicPage = async (id: string) => {
+  const handler = createStaticHandler([{ path: "/tags/:id", loader, Component: TagsRoute }])
+  const context = await handler.query(new Request(`http://localhost/tags/${id}`))
+  if (context instanceof Response) throw context
+
+  return renderToStaticMarkup(<StaticRouterProvider router={createStaticRouter(handler.dataRoutes, context)} context={context} hydrate={false} />)
+}
+
+const devtoolsPosts: MdxListItem[] = [
+  {
+    slug: "devtools-declared",
+    frontmatter: { title: "My Developer Workbench, Declared", category: "engineering", date: "2026-08-10", featured: true, tags: ["devtools", "automation", "nix", "zsh", "ansible"] },
+  },
+  {
+    slug: "devtools-revisited",
+    frontmatter: { title: "My Developer Workbench, Revisited", category: "engineering", date: "2026-04-22", tags: ["devtools", "automation", "ansible"] },
+  },
+]
 
 describe("tags route", () => {
-  it("renders without throwing, listing the posts for that tag", () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter initialEntries={["/tags/engineering"]}>
-        <Routes>
-          <Route path="/tags/:id" element={<TagsRoute />} />
-        </Routes>
-      </MemoryRouter>,
-    )
+  it("renders without throwing, listing the posts for that tag", async () => {
+    listItems.current = devtoolsPosts
 
-    expect(html).toContain("My Post")
+    const html = await renderTopicPage("devtools")
+
+    expect(html).toContain("My Developer Workbench, Declared")
+    expect(html).toContain("My Developer Workbench, Revisited")
+  })
+
+  it("heads the list with the topic's name, whether or not its posts are featured", async () => {
+    listItems.current = devtoolsPosts
+
+    const html = await renderTopicPage("devtools")
+    const headings = [...html.matchAll(/<h2[^>]*>(.*?)<\/h2>/g)].map((match) => match[1])
+
+    expect(headings).toEqual(["Posts tagged Developer tools"])
   })
 })
 
