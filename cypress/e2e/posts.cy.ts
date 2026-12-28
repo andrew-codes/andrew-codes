@@ -1,5 +1,5 @@
 import { namesOf, pressShiftTab, ringedIn } from "../support/accessibility"
-import { textLines } from "../support/text"
+import { setBrowserTextSize, textLines } from "../support/text"
 
 // Space presses a button here, because the Enter of cy.press() does not press the button that has the focus. It does follow a link.
 const { TAB, SPACE, ESC, ENTER } = Cypress.Keyboard.Keys
@@ -30,6 +30,17 @@ const tabToFirstPicture = () => {
   linkBeforeFirstPicture().focus()
   cy.press(TAB)
   firstPictureButton().should("have.focus")
+}
+
+// The text that each drawn line of the element starts with.
+const lineStarts = (element: HTMLElement) => {
+  const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  const drawn: { text: string; left: number; top: number; bottom: number }[] = []
+  while (walker.nextNode()) {
+    const text = walker.currentNode as Text
+    drawn.push(...textLines(text).map((line) => ({ text: text.data, ...line })))
+  }
+  return drawn.filter(({ left, top, bottom }) => !drawn.some((other) => other.left < left && other.top < bottom && other.bottom > top)).map(({ text }) => text)
 }
 
 describe("posts", () => {
@@ -321,5 +332,32 @@ describe("posts", () => {
       .and("have.css", "color", "rgb(26, 25, 23)")
       .and("have.css", "text-decoration-thickness", "3px")
       .and("have.css", "outline-color", "rgba(0, 0, 0, 0)")
+  })
+
+  // Intent: when the tags of a post wrap, the next line starts with a tag and not with the dot between two tags.
+  // Only Chromium has the command that sets its text size.
+  describe("tags that wrap", { browser: { family: "chromium" } }, () => {
+    afterEach(() => {
+      setBrowserTextSize(16)
+    })
+
+    for (const { textSize, post, tags } of [
+      { textSize: 16, post: "devtools-declared", tags: ["devtools", "automation", "nix", "zsh", "ansible"] },
+      // At this size "home assistant" takes two lines, so an ordinary box around it fills the line and pushes the dot onto the next one.
+      { textSize: 48, post: "voice-assistant", tags: ["home assistant", "voice assistant", "ai", "kubernetes"] },
+    ]) {
+      it(`start each line with a tag when the browser's text size is ${textSize}px`, () => {
+        cy.viewport(320, 780)
+        cy.visit(`/posts/${post}`)
+        setBrowserTextSize(textSize)
+        cy.contains("article header a", tags[0]).should("have.css", "font-size", `${textSize}px`)
+        cy.document().its("fonts.status").should("equal", "loaded")
+        cy.get("article header ul").should(([list]) => {
+          const starts = lineStarts(list)
+          expect(starts, "lines").to.have.length.above(1)
+          expect(tags, "tags").to.include.members(starts)
+        })
+      })
+    }
   })
 })
