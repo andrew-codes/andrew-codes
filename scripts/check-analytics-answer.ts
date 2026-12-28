@@ -73,12 +73,20 @@ const mentions = (node: ts.Node, word: string): number => {
 // a second mention could let requests through.
 const hasHook = (support: ts.SourceFile) => support.statements.some((statement) => isHook(statement, support)) && mentions(support, "intercept") === 1
 
-const supportFile = supportFileOf(parse("cypress.config.ts"))
-if (!supportFile || !hasHook(parse(supportFile))) {
+const findProblem = () => {
+  // Yarn loads the branch's .env.yarn here as it does for Cypress, which puts a
+  // variable before its configuration file and before its own arguments.
+  const variable = Object.keys(process.env).find((name) => /^cypress_/i.test(name))
+  if (variable) return `the environment sets ${variable}, which can replace what cypress.config.ts says`
+  const supportFile = supportFileOf(parse("cypress.config.ts"))
+  if (!supportFile) return "cypress.config.ts names no support file in a known form"
+  if (!hasHook(parse(supportFile))) return `${supportFile} has no hook that is known to answer every analytics request`
+}
+
+const problem = findProblem()
+if (problem) {
   console.error(
-    `::error::The tests on this branch could send traffic to live PostHog, so they do not run against the preview: ${
-      supportFile ? `${supportFile} has no hook that is known to answer every analytics request` : "cypress.config.ts names no support file in a known form"
-    }. Update the branch from its target branch. If the branch changes that hook, change scripts/check-analytics-answer.ts too.`,
+    `::error::The tests on this branch could send traffic to live PostHog, so they do not run against the preview: ${problem}. Update the branch from its target branch. If the branch changes that hook, change scripts/check-analytics-answer.ts too.`,
   )
   process.exit(1)
 }

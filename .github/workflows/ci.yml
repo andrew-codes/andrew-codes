@@ -172,6 +172,8 @@ jobs:
             curl -sf "$PREVIEW_URL$path" >/dev/null 2>&1 || true
           done
       - name: Run Cypress against Cloudflare commit preview
+        # Not the branch's cy:run script, which could start Cypress with another
+        # configuration than the one the analytics check read.
         env:
           CYPRESS_BASE_URL: ${{ steps.cf-preview.outputs.preview_url }}
-        run: yarn cy:run
+        run: yarn run -B cypress run --config-file cypress.config.ts
