@@ -17,7 +17,7 @@ Editorial outline, not part of the published post
    Introduce the configuration and image split borrowed from hobo. Show how backroom.yaml and the machine image define the guest. Change and review resource needs without rebuilding the image. Pin the digest when the image content must stay the same.
 
 6. What Works Today?
-   Compare desktop paths on Mac, Windows and Linux. Cover 1.4.0 macOS guest setup and screenshots, what 1.3.0 added, the Windows-on-QEMU limits and starter images. Distinguish the 1.4.0 Windows ZIPs from the approved Chocolatey package.
+   Compare desktop paths on Mac, Windows and Linux. Cover macOS guest setup in 1.4.0, what 1.3.0 added, the Windows-on-QEMU limits, starter images and installation options.
 
 7. Final Thoughts
    Tie the agent's separate checkout to the separate desktop Backroom adds. Return to the two tests, acknowledge the cost of running a guest, and start with tests that need native input.

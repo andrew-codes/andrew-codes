@@ -96,26 +96,26 @@ want both runs to start from the same image content.
 
 ## What Works Today?
 
-[Backroom 1.4.0](https://github.com/andrew-codes/backroom/releases/tag/v1.4.0) can set up a macOS guest without clicks when both the host and a freshly pulled guest image are on macOS 27 or later. It also fixes the black
-screenshots earlier versions returned for macOS guests.
+[Backroom 1.4.0](https://github.com/andrew-codes/backroom/releases/tag/v1.4.0) can set up a macOS guest without clicks when both the host and a freshly pulled guest image are on macOS 27 or later.
 
 Version 1.3.0 added two-way file copies for Hyper-V guests and a command to build a Windows 11 x64 image from an ISO. Backroom does not ship Windows guest images. Supply a Windows ISO you are licensed to use if you build
 one.
 
-| Host              | Desktop path                                                              | Limit                                                                                                                                                                                                                               |
-| :---------------- | :------------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Apple silicon Mac | Apple Virtualization for macOS or arm64 Linux. QEMU for Windows 11 ARM64. | Prepare the base image once. [Older hosts or guest images still need manual setup](https://github.com/andrew-codes/backroom/blob/v1.4.0/docs/backends/macos.md#by-hand-macos-26-and-older). At most two macOS guests run at a time. |
-| Windows           | Hyper-V for x64 Windows or Linux guests                                   | Hyper-V needs a supported Windows edition. File copies over the guest's serial connection are slow.                                                                                                                                 |
-| Linux             | QEMU for Linux. QEMU with KVM for a Windows 11 x64 guest.                 | Without KVM, QEMU uses slower software emulation. The Windows guest also needs UEFI firmware and a virtual TPM.                                                                                                                     |
+| Host              | Desktop path                                                              | Limit                                                                                                                                                                                                                                                  |
+| :---------------- | :------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Apple silicon Mac | Apple Virtualization for macOS or arm64 Linux. QEMU for Windows 11 ARM64. | Prepare a macOS base image once. If the Mac or the image is on macOS 26 or older, [set it up by hand](https://github.com/andrew-codes/backroom/blob/v1.4.0/docs/backends/macos.md#by-hand-macos-26-and-older). At most two macOS guests run at a time. |
+| Windows           | Hyper-V for x64 Windows or Linux guests                                   | Hyper-V needs a supported Windows edition. File copies over the guest's serial connection are slow.                                                                                                                                                    |
+| Linux             | QEMU for Linux. QEMU with KVM for a Windows 11 x64 guest.                 | Without KVM, QEMU uses slower software emulation. The Windows guest also needs UEFI firmware and a virtual TPM.                                                                                                                                        |
 
 These are [recorded guest paths](https://github.com/andrew-codes/backroom/blob/v1.4.0/docs/status/index.md), not a promise that every test will run. The Windows ARM64 check did not exercise Backroom's `input type` or
 `input click`. A guest that boots does not necessarily have a desktop your tests can use. The [scripted Windows image](https://github.com/andrew-codes/backroom/blob/v1.4.0/docs/images/windows-amd64.md#measured) has a
 locked account, and the [x64 Linux disk image](https://github.com/andrew-codes/backroom/blob/v1.4.0/docs/images/linux-amd64-disk.md) has a console but no desktop stack. The desktop testing guide reports a Hyper-V pointer
 click on the Windows sign-in screen, not inside an app. Before moving a suite, check that you can launch your app and reach the controls the tests need.
 
-The [getting started guides](https://github.com/andrew-codes/backroom/blob/v1.4.0/docs/getting-started/index.md) cover Homebrew on macOS and Linux. On Windows, the release page has 1.4.0 ZIPs for x64 and ARM64. The
-approved [Chocolatey package](https://community.chocolatey.org/packages/backroom/1.3.1) is still on 1.3.1. Check the [backend guide](https://github.com/andrew-codes/backroom/blob/v1.4.0/docs/backends/index.md) before
-choosing a guest. WSL 2 works for Linux commands on Windows, but it does not support Backroom's display or input commands.
+The [getting started guides](https://github.com/andrew-codes/backroom/blob/v1.4.0/docs/getting-started/index.md) cover Homebrew on macOS and Linux. On Windows, install the
+[Chocolatey package](https://community.chocolatey.org/packages/backroom) or download the x64 or ARM64 ZIP from the release page. Check the
+[backend guide](https://github.com/andrew-codes/backroom/blob/v1.4.0/docs/backends/index.md) before choosing a guest. WSL 2 works for Linux commands on Windows, but it does not support Backroom's display or input
+commands.
 
 ## Final Thoughts
 
