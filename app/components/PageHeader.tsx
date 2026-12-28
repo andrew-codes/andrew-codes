@@ -54,6 +54,10 @@ const PageHeader: FC<PropsWithChildren<{ portrait?: Portrait }>> = ({ children, 
             <Typography
               level="body-lg"
               sx={(theme) => ({
+                // The text can use the divider's margins, up to the full header width. It wraps only past that, for example with enlarged text.
+                flexShrink: 0,
+                maxWidth: "calc(100% + 8rem)",
+                whiteSpace: "normal",
                 fontSize: "1.5rem",
                 [theme.breakpoints.up("sm")]: {
                   fontSize: "2.25rem",
