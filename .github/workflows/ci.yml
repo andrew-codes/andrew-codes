@@ -76,23 +76,12 @@ jobs:
       - run: corepack enable
       - run: yarn install --immutable
       - name: Check that the tests stay off live analytics
-        # The preview passes analytics on to the live PostHog, so a suite that
-        # does not answer those requests itself would send it test traffic. The
-        # branch's own test for that runs first, against a local page that asks
-        # for each kind of analytics address. The test looks at the requests as
-        # soon as flags/ is done, so that one comes last, after the others were
-        # read to the end. A branch too old to have the test fails here too.
-        env:
-          CYPRESS_BASE_URL: http://localhost:4173
+        # The check comes from the merge, so that it also reads a branch from
+        # before it was added.
         run: |
-          mkdir "$RUNNER_TEMP/page"
-          echo '<!doctype html><script type="module">for (const kind of ["array/", "static/", "e/", "flags/"]) await (await fetch("/afph/" + kind)).text()</script>' > "$RUNNER_TEMP/page/index.html"
-          yarn serve "$RUNNER_TEMP/page" -l 4173 &
-          curl -sf --retry 20 --retry-delay 1 --retry-connrefused "$CYPRESS_BASE_URL" > /dev/null
-          if ! yarn cy:run --spec cypress/e2e/analytics.cy.ts; then
-            echo "::error::The tests on this branch do not keep their requests off live PostHog, so they do not run against the preview. Update the branch from its target branch to run this check." >&2
-            exit 1
-          fi
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout "$GITHUB_SHA" -- scripts/check-analytics-answer.ts
+          yarn node scripts/check-analytics-answer.ts
       - name: Wait for Cloudflare Workers Build check
         id: cf-preview
         env:
