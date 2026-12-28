@@ -13,6 +13,11 @@ const Baseline = ({ children }: PropsWithChildren) => {
           "*": {
             textSizeAdjust: "100%",
           },
+          // Tab scrolls the page only until the focused element touches the edge of the window, and its focus ring reaches 5px further.
+          // A scroll-padding on the page would make room too, but it also shortens every Page Down.
+          ":focus-visible": {
+            scrollMargin: theme.spacing(1),
+          },
           body: {
             margin: "0 auto",
             "@media print": {

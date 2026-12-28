@@ -25,3 +25,6 @@ export const pressShiftTab = () =>
       await devtools("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: 8 })
     }
   })
+
+// Whatever shows a focus ring for this element: itself, or something inside it.
+export const ringedIn = (element: HTMLElement) => [element, ...element.querySelectorAll<HTMLElement>("*")].filter((candidate) => getComputedStyle(candidate).outlineStyle !== "none")
