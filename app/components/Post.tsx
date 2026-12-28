@@ -44,6 +44,8 @@ const Link: FC<PropsWithChildren<{ href: string }>> = (props) => {
       to={props.href}
       sx={{
         textDecoration: "underline",
+        // A link is a flex box, which break-word leaves as wide as its longest word. Only this value lets a linked file name break.
+        overflowWrap: "anywhere",
       }}
     >
       {props.children}
@@ -56,9 +58,10 @@ const H2: FC<PropsWithChildren<object>> = (props) => {
     <Typography
       {...props}
       level="h2"
-      fontSize="xl2"
       fontWeight={700}
       sx={{
+        // Keeps a long word whole when text is enlarged, like the article's title. Text at normal size never reaches the limit.
+        fontSize: "min(var(--joy-fontSize-xl2), 12.5vw)",
         lineHeight: 1.3,
         marginTop: "3rem",
         marginBottom: "0.75rem",
@@ -145,6 +148,11 @@ const Table = styled("table")({
     color: "#f0ede4",
     fontWeight: 500,
     whiteSpace: "nowrap",
+  },
+
+  // Undoes the link's own value, which would let a narrow column cut a link into pieces instead of letting the table scroll.
+  "& a": {
+    overflowWrap: "break-word",
   },
 })
 
