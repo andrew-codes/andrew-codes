@@ -11,31 +11,35 @@ describe("post cards with text enlarged to 200%", () => {
       cy.visit("/posts")
       enlargeText()
 
-      cy.get("time").should(($dates) => {
-        expect($dates.css("font-size"), "enlarged text").to.equal("24px")
+      cy.get(".MuiCard-root").should(($cards) => {
+        $cards.each((index, card) => {
+          const $content = Cypress.$(card).find<HTMLElement>(".MuiCardContent-root")
+          const $category = $content.find<HTMLElement>(".MuiTypography-root").first()
+          const $date = $content.find("time")
+          const labels = `${$category.text()} ${$date.text()}`
+          // A missing label has no lines to measure, so it would pass every check below.
+          expect($category, `category of card ${index + 1}, "${labels}"`).to.be.visible
+          expect($date, `date of card ${index + 1}, "${labels}"`).to.be.visible
+          expect($date.css("font-size"), "enlarged text").to.equal("24px")
 
-        $dates.each((_, time) => {
-          const content = time.closest<HTMLElement>(".MuiCardContent-root")!
-          const category = content.querySelector<HTMLElement>(".MuiTypography-root")!
-          const card = `${category.textContent} ${time.textContent}`
-          const categoryLines = textLines(category)
-          const dateLines = textLines(time)
+          const categoryLines = textLines($category[0])
+          const dateLines = textLines($date[0])
 
-          const { left, right } = content.getBoundingClientRect()
+          const { left, right } = $content[0].getBoundingClientRect()
           categoryLines.concat(dateLines).forEach((line) => {
-            expect(line.left, `left edge of "${card}"`).to.be.at.least(left - 0.5)
-            expect(line.right, `right edge of "${card}"`).to.be.at.most(right + 0.5)
+            expect(line.left, `left edge of "${labels}"`).to.be.at.least(left - 0.5)
+            expect(line.right, `right edge of "${labels}"`).to.be.at.most(right + 0.5)
           })
 
           const dateIsBelow = Math.min(...dateLines.map(({ top }) => top)) >= Math.max(...categoryLines.map(({ bottom }) => bottom)) - 0.5
           if (!dateIsBelow) {
             const gap = Math.min(...dateLines.map((line) => line.left)) - Math.max(...categoryLines.map((line) => line.right))
             // Wider than the space between two words at this size, about 6px.
-            expect(gap, `space inside "${card}"`).to.be.at.least(8)
+            expect(gap, `space inside "${labels}"`).to.be.at.least(8)
           }
         })
 
-        expect($dates[0].ownerDocument.documentElement.scrollWidth, "width the page scrolls to").to.be.at.most(width)
+        expect($cards[0].ownerDocument.documentElement.scrollWidth, "width the page scrolls to").to.be.at.most(width)
       })
     })
   })
