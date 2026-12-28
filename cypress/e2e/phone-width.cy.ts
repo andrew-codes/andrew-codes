@@ -1,3 +1,4 @@
+import { showScrollbar } from "../support/scrollbar"
 import { enlargeText, setBrowserTextSize, textLines } from "../support/text"
 
 const sitemapPaths = () =>
@@ -223,5 +224,47 @@ describe("tables in articles", { browser: { family: "chromium" } }, () => {
         const inView = textLines(cell).filter(({ left, right }) => right > 0 && left < edge)
         expect(inView, `lines of the second column that start before ${edge}px`).not.to.have.length(0)
       })
+  })
+})
+
+// Asked for: no sideways scrollbar at 853px and 1000px where the scrollbar takes up space. A 1280px window zoomed to 150% is 853px wide.
+// The range from 599px to 1000px guards against a regression: the connect page showed the same fault at every width in it.
+describe("pages beside a scrollbar that takes up space", { browser: { family: "chromium" } }, () => {
+  const scrollbar = 15
+
+  const readEveryWidth = (view: Window, page: HTMLElement, from: number, to: number) => {
+    // The frame Cypress shows the page in. This many widths would take cy.viewport() minutes.
+    const frame = window.parent.document.querySelector<HTMLElement>("iframe.aut-iframe")!
+    const notApplied = []
+    const sideways = []
+    for (let width = from; width <= to; width++) {
+      frame.style.width = `${width}px`
+      if (view.innerWidth !== width || view.innerWidth - page.clientWidth !== scrollbar) notApplied.push(width)
+      if (page.scrollWidth > page.clientWidth) sideways.push(width)
+    }
+    frame.style.width = ""
+    return { notApplied, sideways }
+  }
+
+  const expectToFitEveryWidth = (path: string, from: number, to: number) =>
+    cy.document().should(({ defaultView, documentElement }) => {
+      const { notApplied, sideways } = readEveryWidth(defaultView!, documentElement, from, to)
+      expect(notApplied, `widths from ${from}px to ${to}px at which ${path} is not that wide or has no ${scrollbar}px scrollbar`).to.deep.equal([])
+      expect(sideways, `widths from ${from}px to ${to}px at which ${path} scrolls sideways`).to.deep.equal([])
+    })
+
+  it("fit every window from 599px to 1000px wide without scrolling sideways", () => {
+    sitemapPaths().then((listed) => {
+      expect(listed, "pages in the sitemap").to.include.members(["/", "/posts", "/recommendations", "/connect-with-me", "/posts/devtools"])
+
+      listed.concat("/connect").forEach((path) => {
+        cy.visit(path)
+        showScrollbar(scrollbar)
+        expectToFitEveryWidth(path, 599, 1000)
+        // A wide table then grows to the edge of the page.
+        enlargeText()
+        expectToFitEveryWidth(path, 768, 1000)
+      })
+    })
   })
 })

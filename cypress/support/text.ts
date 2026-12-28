@@ -14,7 +14,7 @@ export const enlargeText = () =>
   cy.window().then((win) => {
     const sheet = new win.CSSStyleSheet()
     sheet.replaceSync("html { font-size: 200% }")
-    win.document.adoptedStyleSheets = [sheet]
+    win.document.adoptedStyleSheets = [...win.document.adoptedStyleSheets, sheet]
   })
 
 // The reader's own setting. Media queries in em follow it, and not the root

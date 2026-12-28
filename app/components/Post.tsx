@@ -124,14 +124,22 @@ const H4: FC<PropsWithChildren<object>> = (props) => {
   return <Typography {...props} level="h2" fontSize="xl" fontWeight={700} sx={{ lineHeight: 1.3, marginTop: "2rem", marginBottom: "0.6rem" }} />
 }
 
-// As wide as a picture, in the middle of the page. A table that needs more room
-// first grows to the right edge of the screen, and only then scrolls.
+// Where the browser knows cqw, a table is as wide as a picture, in the middle of the
+// page. One that needs more room first grows to the right edge of the screen, and only
+// then scrolls. cqw measures the box around every page (root.tsx), and unlike vw it
+// leaves out the scrollbar.
 const TableWrapper = styled("div")({
-  "--half-width": "calc(min(50vw, 683px) - 3rem)",
+  // For a browser without cqw: a table reaches at most 24px past the article, which is the page's side margin on a narrow screen. That never reaches the scrollbar, but the table can be narrower than a picture and scrolls sooner.
+  "--half-width": "min(calc(min(50vw, 683px) - 3rem), calc(50% + 24px))",
   margin: "1.5rem 0 1.5rem calc(50% - var(--half-width))",
   width: "min-content",
   minWidth: "calc(2 * var(--half-width))",
-  maxWidth: "calc(50vw + var(--half-width))",
+  maxWidth: "calc(50% + var(--half-width) + 24px)",
+  // Not a second maxWidth: with var() in it, such a browser would accept the value and then drop the limit.
+  "@supports (width: 1cqw)": {
+    "--half-width": "calc(min(50vw, 683px) - 3rem)",
+    maxWidth: "calc(50cqw + var(--half-width))",
+  },
   overflowX: "auto",
   "@media (max-width: 640px)": {
     marginLeft: 0,

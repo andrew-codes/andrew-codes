@@ -63,28 +63,30 @@ const App: FC = () => {
     <CssVarsProvider theme={theme}>
       <InitColorSchemeScript defaultMode="dark" />
       <Baseline>
-        <Box
-          sx={{
-            width: "100vw",
-            [theme.breakpoints.down("lg")]: {
-              margin: 0,
-              padding: theme.spacing(4, 3),
-            },
-            [theme.breakpoints.up("lg")]: {
-              margin: theme.spacing(2, "auto"),
-              maxWidth: "960px",
+        {/* As wide as the page without its scrollbar, which 100vw would include. Wide tables on a post measure the page by this box, in cqw. The box is not `body`, because older browsers place what is fixed to the window, such as an opened picture, inside such a box instead. */}
+        <Box sx={{ containerType: "inline-size" }}>
+          <Box
+            sx={{
+              [theme.breakpoints.down("lg")]: {
+                margin: 0,
+                padding: theme.spacing(4, 3),
+              },
+              [theme.breakpoints.up("lg")]: {
+                margin: theme.spacing(2, "auto"),
+                maxWidth: "960px",
+                "@media print": {
+                  margin: "0 auto",
+                  maxWidth: "unset",
+                },
+              },
               "@media print": {
                 margin: "0 auto",
-                maxWidth: "unset",
+                padding: 0,
               },
-            },
-            "@media print": {
-              margin: "0 auto",
-              padding: 0,
-            },
-          }}
-        >
-          <Outlet />
+            }}
+          >
+            <Outlet />
+          </Box>
         </Box>
       </Baseline>
     </CssVarsProvider>

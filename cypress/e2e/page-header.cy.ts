@@ -4,6 +4,10 @@ const phoneViewport = { width: 390, height: 844 }
 
 const pages = ["/", "/posts", "/posts/devtools-declared", "/recommendations", "/connect-with-me", "/tags/home-assistant"]
 
+// Half of the page, not of the window: a scrollbar that takes up space, as on
+// Linux and Windows, leaves less of the window to the page.
+const middleOfPage = (element: HTMLElement) => element.ownerDocument.documentElement.clientWidth / 2
+
 describe("page header on a phone", () => {
   beforeEach(() => {
     cy.viewport(phoneViewport.width, phoneViewport.height)
@@ -16,12 +20,12 @@ describe("page header on a phone", () => {
       cy.contains("header h1", "Andrew Smith").should(($name) => {
         const lines = textLines($name[0])
         expect(lines, "lines of the name").to.have.length(1)
-        expect(lines[0].center, "name").to.be.closeTo(phoneViewport.width / 2, 1)
+        expect(lines[0].center, "name").to.be.closeTo(middleOfPage($name[0]), 1)
       })
       cy.contains("header p", "Staff Software Engineer").should(($subtitle) => {
         const lines = textLines($subtitle[0])
         expect(lines, "lines of the subtitle").to.have.length(1)
-        expect(lines[0].center, "subtitle").to.be.closeTo(phoneViewport.width / 2, 1)
+        expect(lines[0].center, "subtitle").to.be.closeTo(middleOfPage($subtitle[0]), 1)
       })
     })
   })
