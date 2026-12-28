@@ -308,4 +308,18 @@ describe("posts", () => {
       expect(textLines(link.nextSibling as Text)[0].top, "line the comma is on").to.be.closeTo(lines.at(-1)!.top, 1)
     })
   })
+
+  // The site's focus ring would cover the comma after the link, so the link has its own way to show the focus.
+  it("shows the focus on a link by its background and a thick underline, without a ring over the comma after it", () => {
+    cy.viewport(320, 780)
+    cy.visit("/posts/devtools-declared")
+    cy.get("article header a").last().focus()
+    cy.press(TAB)
+    cy.contains("article a", "My Developer Workbench, Revisited")
+      .should("have.focus")
+      .and("have.css", "background-color", "rgb(255, 255, 255)")
+      .and("have.css", "color", "rgb(26, 25, 23)")
+      .and("have.css", "text-decoration-thickness", "3px")
+      .and("have.css", "outline-color", "rgba(0, 0, 0, 0)")
+  })
 })
