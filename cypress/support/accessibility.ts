@@ -27,4 +27,8 @@ export const pressShiftTab = () =>
   })
 
 // Whatever shows a focus ring for this element: itself, or something inside it.
-export const ringedIn = (element: HTMLElement) => [element, ...element.querySelectorAll<HTMLElement>("*")].filter((candidate) => getComputedStyle(candidate).outlineStyle !== "none")
+export const ringedIn = (element: HTMLElement) =>
+  [element, ...element.querySelectorAll<HTMLElement>("*")].filter((candidate) => {
+    const { outlineStyle, outlineWidth } = getComputedStyle(candidate)
+    return outlineStyle !== "none" && parseFloat(outlineWidth) > 0
+  })

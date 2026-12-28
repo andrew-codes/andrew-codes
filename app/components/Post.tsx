@@ -40,6 +40,7 @@ const PictureLink = styled("a")(({ theme }) => ({
   },
   [theme.focus.selector]: {
     outline: "none",
+    scrollMargin: theme.focus.default.scrollMargin,
     "& > *": {
       borderRadius: theme.radius.md,
       ...theme.focus.default,

@@ -13,10 +13,10 @@ const Baseline = ({ children }: PropsWithChildren) => {
           "*": {
             textSizeAdjust: "100%",
           },
-          // Tab scrolls the page only until the focused element touches the edge of the window, and its focus ring reaches 5px further.
-          // A scroll-padding on the page would make room too, but it also shortens every Page Down.
+          // The browser's own focus ring, on a table or code that scrolls, reaches 2px in Chrome. In Firefox it reaches 3px, but Firefox scrolls to the middle of the window.
+          // The site's ring brings its own margin, in theme.ts.
           ":focus-visible": {
-            scrollMargin: theme.spacing(1),
+            scrollMargin: "2px",
           },
           body: {
             margin: "0 auto",

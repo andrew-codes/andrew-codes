@@ -67,6 +67,9 @@ const theme = extendTheme({
     default: {
       outlineWidth: "3px",
       outlineColor: "#b85c38",
+      // Tab scrolls the page only until the element with this margin is in view. The margin is exactly what the ring needs: its width, and Joy's gap around the element.
+      // With less, the edge of the window cuts the ring. With more, it cuts the ring of a picture that only just fits the window.
+      scrollMargin: "calc(3px + var(--focus-outline-offset, var(--joy-focus-thickness)))",
     },
   },
   fontFamily: {
