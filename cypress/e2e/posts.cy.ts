@@ -1,5 +1,5 @@
 import { namesOf, pressShiftTab, ringedIn } from "../support/accessibility"
-import { textLines } from "../support/text"
+import { setBrowserTextSize, textLines } from "../support/text"
 
 // Space presses a button here, because the Enter of cy.press() does not press the button that has the focus. It does follow a link.
 const { TAB, SPACE, ESC, ENTER } = Cypress.Keyboard.Keys
@@ -30,6 +30,17 @@ const tabToFirstPicture = () => {
   linkBeforeFirstPicture().focus()
   cy.press(TAB)
   firstPictureButton().should("have.focus")
+}
+
+// Every piece of text in the element, once for each line it is drawn on.
+const drawnTexts = (element: HTMLElement) => {
+  const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  const drawn: (ReturnType<typeof textLines>[number] & { text: Text })[] = []
+  while (walker.nextNode()) {
+    const text = walker.currentNode as Text
+    drawn.push(...textLines(text).map((line) => ({ ...line, text })))
+  }
+  return drawn
 }
 
 describe("posts", () => {
@@ -321,5 +332,55 @@ describe("posts", () => {
       .and("have.css", "color", "rgb(26, 25, 23)")
       .and("have.css", "text-decoration-thickness", "3px")
       .and("have.css", "outline-color", "rgba(0, 0, 0, 0)")
+  })
+
+  // Intent: when the tags of a post wrap, the next line starts with a tag and not with the dot between two tags, and every tag and dot stays on the screen.
+  // Only Chromium has the command that sets its text size.
+  describe("tags that wrap", { browser: { family: "chromium" } }, () => {
+    const visitWithTextSize = (post: string, textSize: number, width: number) => {
+      cy.viewport(width, 780)
+      cy.visit(`/posts/${post}`)
+      setBrowserTextSize(textSize)
+      cy.get("article header ul a").first().should("have.css", "font-size", `${textSize}px`)
+      cy.document().its("fonts.status").should("equal", "loaded")
+    }
+
+    afterEach(() => {
+      setBrowserTextSize(16)
+    })
+
+    for (const { textSize, post } of [
+      { textSize: 16, post: "devtools-declared" },
+      // At this size a tag of two words takes two lines, so an ordinary box around it fills the line and pushes the dot onto the next one.
+      { textSize: 48, post: "voice-assistant" },
+      // At this size the longest tag and its dot are together wider than the screen.
+      { textSize: 56, post: "devtools-declared" },
+    ]) {
+      it(`start each line with a tag and stay on the screen when the browser's text size is ${textSize}px`, () => {
+        visitWithTextSize(post, textSize, 320)
+        cy.get("article header ul").should(([list]) => {
+          const drawn = drawnTexts(list)
+          const starts = drawn.filter(({ left, top, bottom }) => !drawn.some((other) => other.left < left && other.top < bottom && other.bottom > top))
+          expect(starts, "lines").to.have.length.above(1)
+          expect(
+            starts.filter(({ text }) => !text.parentElement!.closest("a")).map(({ text }) => text.data),
+            "lines that do not start with a tag",
+          ).to.deep.equal([])
+          expect(Math.max(...drawn.map(({ right }) => right)), "right edge of the tags and dots").to.be.at.most(320)
+        })
+      })
+    }
+
+    // At this width the longest tag fits the screen with its dot, and does not fit with the empty 8px after the dot too.
+    it("keep a tag in one piece when it fits the screen together with its dot", () => {
+      visitWithTextSize("devtools-declared", 56, 355)
+      cy.get("article header ul a").should((tags) => {
+        const broken = tags.toArray().filter((tag) => textLines(tag).length > 1)
+        expect(
+          broken.map((tag) => tag.textContent),
+          "tags on more than one line",
+        ).to.deep.equal([])
+      })
+    })
   })
 })
