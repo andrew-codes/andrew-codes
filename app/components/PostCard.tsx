@@ -27,7 +27,8 @@ const PostCard: FC<{ post: MdxListItem }> = ({ post }) => {
       })}
     >
       <CardContent sx={{ flex: 1 }}>
-        <Stack direction="row" justifyContent="space-between">
+        {/* With enlarged text the two can be wider than the card. The date then takes its own line instead of running past the edge. */}
+        <Stack direction="row" flexWrap="wrap" columnGap={2} justifyContent="space-between">
           <Typography level="body-xs" sx={{ color: "neutral.500", textTransform: "uppercase", letterSpacing: "0.05em" }}>
             {post.frontmatter.category}
           </Typography>
