@@ -18,6 +18,7 @@ const enlargeFirstPicture = () => {
 
 // By its text, which Orca needs in Chromium to say the button when the focus returns.
 const firstPictureButton = () => cy.contains("button", "Enlarge picture: Ansible versus Nix flow diagram")
+const firstPictureButtonWhenNarrow = () => cy.contains("button", "Window too narrow to enlarge picture: Ansible versus Nix flow diagram")
 
 // The button of a picture lies beside it. The page's other buttons do not count.
 const pictureButtonNames = () => namesOf("button", "article img ~ button")
@@ -137,7 +138,7 @@ describe("posts", () => {
     cy.get("article img").eq(1).should("not.have.css", "cursor", "zoom-in")
     cy.press(ESC)
     cy.get('[role="dialog"]').should("not.exist")
-    firstPictureButton()
+    firstPictureButtonWhenNarrow()
       .should("have.focus")
       .and("have.css", "outline-style", "solid")
       .then(([button]) => {
@@ -149,9 +150,23 @@ describe("posts", () => {
     cy.press(SPACE)
     cy.get('[role="dialog"]').should("not.exist")
     cy.press(TAB)
-    firstPictureButton().should("not.exist")
+    firstPictureButtonWhenNarrow().should("not.exist")
     pressShiftTab()
     linkBeforeFirstPicture().should("have.focus")
+  })
+
+  it("keeps the focus on a picture when the window becomes narrow before it opens", () => {
+    visitPictures()
+    tabToFirstPicture()
+
+    cy.viewport(390, 900)
+    firstPictureButtonWhenNarrow().should("have.focus")
+    pictureButtonNames().should("deep.equal", ["Window too narrow to enlarge picture: Ansible versus Nix flow diagram"])
+    cy.press(SPACE)
+    cy.get('[role="dialog"]').should("not.exist")
+    cy.press(TAB)
+    firstPictureButtonWhenNarrow().should("not.exist")
+    pictureButtonNames().should("deep.equal", [])
   })
 
   it("has no button for a picture that does not open", () => {

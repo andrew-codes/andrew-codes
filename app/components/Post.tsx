@@ -276,26 +276,31 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
   const theme = useTheme()
   const picture = useRef<HTMLImageElement>(null)
   const [isOpen, setIsOpen] = useState(false)
-  const [opener, setOpener] = useState<HTMLElement>()
+  // The picture or its button: the one that has the focus, or gets it back on closing.
+  const [focused, setFocused] = useState<HTMLElement>()
   const [isLargeScreen, setIsLargeScreen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const description = props.alt.trim()
 
-  // Zooming the browser can make an open picture's window narrow. The button that
-  // opened it then stays to take the focus back, and goes when the focus leaves it.
-  const hasButton = isLargeScreen || !!opener?.matches("button")
+  // Zooming the browser can make the window narrow while a picture is open or its
+  // button has the focus. The button then stays until the focus leaves it.
+  const hasButton = isLargeScreen || !!focused?.matches("button")
+  const action = isLargeScreen ? "Enlarge picture" : "Window too narrow to enlarge picture"
+
+  const keepFocused = (event: FocusEvent<HTMLElement>) => setFocused(event.currentTarget)
 
   const enlarge = (event: MouseEvent<HTMLElement>) => {
     if (!isLargeScreen) return
-    setOpener(event.currentTarget)
+    // A screen reader can click without moving the focus.
+    setFocused(event.currentTarget)
     setIsOpen(true)
   }
 
-  const forgetOpener = (event: FocusEvent<HTMLElement>) => {
+  const forgetFocused = (event: FocusEvent<HTMLElement>) => {
     // The opened picture takes the focus too, and so does another tab or window.
     // The browser gives it back when the person returns to this page.
     if (isOpen || document.activeElement === event.currentTarget) return
-    setOpener(undefined)
+    setFocused(undefined)
   }
 
   useEffect(() => {
@@ -303,9 +308,9 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
     // The dialog's own way of returning the focus always scrolls to it. That
     // moves the page after a click on a picture that is partly out of view.
     // From the keyboard it is wanted: keys can scroll the page behind the dialog.
-    const preventScroll = opener === picture.current
-    return () => opener?.focus({ preventScroll })
-  }, [isOpen, opener])
+    const preventScroll = focused === picture.current
+    return () => focused?.focus({ preventScroll })
+  }, [isOpen, focused])
 
   useEffect(() => {
     // Intentional: `window.matchMedia` only exists client-side, so this mount
@@ -329,9 +334,10 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
         ref={picture}
         src={props.src}
         alt={props.alt}
-        tabIndex={isLargeScreen || opener ? -1 : undefined}
+        tabIndex={isLargeScreen || focused ? -1 : undefined}
         onClick={enlarge}
-        onBlur={forgetOpener}
+        onFocus={keepFocused}
+        onBlur={forgetFocused}
         style={{
           width: "100%",
           height: "auto",
@@ -344,8 +350,8 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
         }}
       />
       {hasButton && (
-        <EnlargeButton type="button" aria-disabled={!isLargeScreen} onClick={enlarge} onBlur={forgetOpener}>
-          <ButtonName>{description ? `Enlarge picture: ${description}` : "Enlarge picture"}</ButtonName>
+        <EnlargeButton type="button" aria-disabled={!isLargeScreen} onClick={enlarge} onFocus={keepFocused} onBlur={forgetFocused}>
+          <ButtonName>{description ? `${action}: ${description}` : action}</ButtonName>
         </EnlargeButton>
       )}
       {mounted && (
