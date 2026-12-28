@@ -29,10 +29,10 @@ describe("clicking a link while the page starts", () => {
   const mouse = (type: "mousePressed" | "mouseReleased", at: Point) =>
     cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Input.dispatchMouseEvent", params: { type, ...at, button: "left", clickCount: 1 } }))
 
-  // Analytics starts in the last step of the page's startup, so once this
-  // document has its first answer nothing is left to run that could replace the
-  // page. Read from the document because a cy.wait() alias also matches requests
-  // left over from the page before it.
+  // Analytics starts in an effect of the root component, so this document's first
+  // answer shows that the effect has run. It is a checkpoint: work that starts
+  // after that effect is not seen here. Read from the document because a cy.wait()
+  // alias also matches requests left over from the page before it.
   const waitForStartup = () => {
     cy.window().should((page) => {
       const answered = page.performance.getEntriesByType("resource").filter(({ name }) => name.includes("/afph/"))
@@ -88,9 +88,10 @@ describe("clicking a link while the page starts", () => {
     cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Network.setCacheDisabled", params: { cacheDisabled: true } }))
     cy.intercept("/afph/**", { body: "" })
     cy.intercept("/assets/entry.client-*.js", ({ headers }) => {
-      // The page that a click opened asks for this script as well.
+      // The page that a click opened asks for this script as well, and is not held.
       const { pathname } = new URL(String(headers.referer))
-      if (removeTrailingSlash(pathname) === removeTrailingSlash(source)) held = true
+      if (removeTrailingSlash(pathname) !== removeTrailingSlash(source)) return undefined
+      held = true
       return started
     })
   })
