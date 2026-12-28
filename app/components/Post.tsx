@@ -125,13 +125,14 @@ const H4: FC<PropsWithChildren<object>> = (props) => {
 }
 
 // As wide as a picture, in the middle of the page. A table that needs more room
-// first grows to the right edge of the screen, and only then scrolls.
+// first grows to the right edge of the screen, and only then scrolls. cqw measures
+// the box around every page (root.tsx), and unlike vw it leaves out the scrollbar.
 const TableWrapper = styled("div")({
   "--half-width": "calc(min(50vw, 683px) - 3rem)",
   margin: "1.5rem 0 1.5rem calc(50% - var(--half-width))",
   width: "min-content",
   minWidth: "calc(2 * var(--half-width))",
-  maxWidth: "calc(50vw + var(--half-width))",
+  maxWidth: "calc(50cqw + var(--half-width))",
   overflowX: "auto",
   "@media (max-width: 640px)": {
     marginLeft: 0,
