@@ -13,10 +13,9 @@ Cypress.on("window:before:load", (win) => {
 
 // A pull request's preview passes analytics on to the live PostHog, as the site
 // does, so the suite answers these requests itself. The Worker is no place for
-// this, because a person's visit to a preview has to count. The preview job in
-// ci.yml looks for the intercept below, up to its status, and does not run a
-// suite without it. The header marks the answer as the suite's own where the page
-// can read it, since a server can answer with any status.
+// this, because a person's visit to a preview has to count. The header marks the
+// answer as the suite's own where the page can read it, since a server can answer
+// with any status.
 beforeEach(() => {
   cy.intercept("/afph/**", { statusCode: 404, headers: { "server-timing": "cypress" } })
 })
