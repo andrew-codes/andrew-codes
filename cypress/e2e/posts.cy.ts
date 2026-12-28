@@ -1,7 +1,7 @@
 import { namesOf, pressShiftTab } from "../support/accessibility"
 
-// Space, because the Enter of cy.press() does not press the button that has the focus.
-const { TAB, SPACE, ESC } = Cypress.Keyboard.Keys
+// Space presses a button here, because the Enter of cy.press() does not press the button that has the focus. It does follow a link.
+const { TAB, SPACE, ESC, ENTER } = Cypress.Keyboard.Keys
 
 const visitPictures = () => {
   // Pictures open from 1024 pixels up.
@@ -180,5 +180,41 @@ describe("posts", () => {
     cy.viewport(1000, 900)
     cy.get("article img").last().should("not.have.css", "cursor", "zoom-in")
     pictureButtonNames().should("deep.equal", [])
+  })
+
+  it("reaches a picture that is a link with Tab and follows it with Enter", () => {
+    // Answered here, so that no run visits the video.
+    cy.intercept("https://www.loom.com/share/*", { headers: { "content-type": "text/html" }, body: "<title>Video</title>" }).as("video")
+    cy.viewport(1280, 900)
+    cy.visit("/posts/voice-assistant")
+
+    cy.get("article header a").last().focus()
+    cy.press(TAB)
+    cy.get("article a:has(img)")
+      .should("have.focus")
+      .then(([link]) => {
+        // The link is narrower than its picture, so a ring around the link would cross the picture.
+        const { x, y, width, height } = link.querySelector("img")!.getBoundingClientRect()
+        const ringed = [link, ...link.querySelectorAll("*")].filter((element) => getComputedStyle(element).outlineStyle !== "none")
+        expect(ringed).to.have.length(1)
+        expect(ringed[0].getBoundingClientRect()).to.include({ x, y, width, height })
+      })
+
+    cy.press(ENTER)
+    cy.wait("@video")
+  })
+
+  // At this width the text column, and with it the link, is wider than the picture.
+  it("does not follow a picture that is a link from the empty space beside it", () => {
+    cy.viewport(768, 900)
+    cy.visit("/posts/voice-assistant")
+
+    cy.get("article a img")
+      .scrollIntoView()
+      .then(([picture]) => {
+        const { left, right, top } = picture.getBoundingClientRect()
+        const followsLink = [left - 5, left + 5, right - 5, right + 5].map((x) => !!picture.ownerDocument.elementFromPoint(x, top + 20)?.closest("a"))
+        expect(followsLink).to.deep.equal([false, true, true, false])
+      })
   })
 })
