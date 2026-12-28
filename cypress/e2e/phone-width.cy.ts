@@ -224,13 +224,14 @@ describe("a table wider than the screen", () => {
   it("glows halfway down a long table", () => {
     cy.viewport(390, 600)
     cy.visit("/posts/devtools")
+    // Cypress's own scroll to a row stops at the top of the table, because the table's box can scroll too.
     wideTable()
       .find("tbody tr")
-      .then(($rows) => cy.wrap($rows.eq(Math.floor($rows.length / 2))).scrollIntoView())
+      .then(($rows) => $rows.get(Math.floor($rows.length / 2)).scrollIntoView())
     wideTable().should(([box]) => {
       const { top, bottom } = box.getBoundingClientRect()
-      expect(top, "top of the table, above the screen").to.be.lessThan(0)
-      expect(bottom, "bottom of the table, below the screen").to.be.greaterThan(600)
+      expect(top, "top of the table, more than a screen above").to.be.lessThan(-600)
+      expect(bottom, "bottom of the table, more than a screen below").to.be.greaterThan(1200)
     })
     expectGlow(wideTable, { left: false, right: true })
   })
