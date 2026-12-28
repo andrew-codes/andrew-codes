@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "yarn react-router dev",
-    "start:cf": "wrangler pages dev",
+    "start:cf": "yarn build && wrangler dev",
     "clean": "rimraf ./node_modules/.cache ./node_modules/.vite ./build",
     "prebuild": "yarn run clean",
     "build": "yarn react-router build",

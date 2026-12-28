@@ -13,6 +13,7 @@ export default tseslint.config(
       "server-build/**",
       "dist/**",
       ".react-router/**",
+      ".wrangler/**",
       "deployment/dist/**",
       "app/public/files/**",
       ".yarn/**",

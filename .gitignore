@@ -25,6 +25,7 @@ vite.config.js*
 *.log
 
 .react-router
+.wrangler
 app/public/files
 
 cypress/screenshots
