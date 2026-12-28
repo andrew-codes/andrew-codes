@@ -18,12 +18,12 @@ const pageLastmod: Readonly<Record<string, PageLastmod>> = {
   "/": {
     lastmod: "2026-11-19",
     sources: ["app/routes/_index.tsx", "app/data/profile.ts", "app/data/recommendations.ts", "app/public/images/andrew-smith.webp"],
-    hash: "0fb8bc953df39d28ca8275c2fdb6ea9ad6440c6dbd5c7c690a4efa0639be663b",
+    hash: "198306c2deb6470a00e39ae1f7e993f92a06dfb330b944bd53962dc7a64cc793",
   },
   "/recommendations": {
     lastmod: "2026-09-30",
     sources: ["app/routes/recommendations.tsx", "app/data/recommendations.ts"],
-    hash: "e2507d99f682b94c5446ba1f6767981e81d07d0e79c9b864914cb268f92467f5",
+    hash: "0c55618d181d5783fd680c0b2ebab5e4712a0a8a1eea36d20d4cffd419c7d73e",
   },
   "/connect-with-me": {
     lastmod: "2026-09-30",

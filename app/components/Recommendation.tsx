@@ -17,6 +17,8 @@ import {
   useState,
 } from "react"
 
+const touchScreen = "@media (pointer: coarse), (hover: none)"
+
 const Recommendation: FC<
   PropsWithChildren<{
     id?: string
@@ -60,13 +62,17 @@ const Recommendation: FC<
       />
       <Stack
         direction="column"
-        sx={{ textAlign: "left", width: "100%" }}
+        // An enlarged word can be wider than this column on a phone. It breaks instead of widening the column past the edge of the card.
+        sx={{ textAlign: "left", width: "100%", minWidth: 0, overflowWrap: "break-word" }}
         spacing={1}
       >
         <Stack direction="column" spacing={0.25}>
+          {/* With enlarged text the two can be wider than the card. The company then takes its own line instead of running past the edge. */}
           <Stack
             direction="row"
-            spacing={1}
+            flexWrap="wrap"
+            columnGap={1}
+            rowGap={0.5}
             justifyContent="space-between"
           >
             <Typography level="h3" fontSize="lg">
@@ -171,7 +177,7 @@ const Recommendation: FC<
                 // width, so landscape phones and touch tablets also get
                 // the platform's minimum touch target regardless of
                 // whether they fall under the "sm" width breakpoint.
-                "@media (pointer: coarse), (hover: none)": {
+                [touchScreen]: {
                   width: "44px",
                   height: "44px",
                   minWidth: "44px",
@@ -188,7 +194,12 @@ const Recommendation: FC<
                   maxHeight: "100vh",
                   // Clear the close button, which now sits inside the
                   // dialog's top-right corner instead of floating above it.
-                  paddingTop: theme.spacing(7),
+                  // With a mouse the button is 2rem tall, so enlarged text
+                  // makes it taller than a fixed padding.
+                  paddingTop: `max(${theme.spacing(7)}, 2rem + ${theme.spacing(1.5)})`,
+                  [touchScreen]: {
+                    paddingTop: theme.spacing(7),
+                  },
                 },
               })}
             >

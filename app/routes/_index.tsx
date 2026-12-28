@@ -56,7 +56,7 @@ const HomeRoute = () => {
         <CallToAction secondaryTitle="View Recommendations" secondaryAction="/recommendations?priority=featured" tertiaryTitle="Read my Posts" tertiaryAction="/posts" />
       </PageHeader>
       <Section>
-        <SectionHeader title="Recommendations">
+        <SectionHeader title="Recommendations" fitScreen>
           <Button
             variant="plain"
             component={RemixLink}

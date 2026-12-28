@@ -56,7 +56,7 @@ const RecommendationsRoute = () => {
         <CallToAction secondaryTitle="Read my Posts" secondaryAction="/posts" />
       </PageHeader>
       <Section>
-        <SectionHeader title="Recommendations" />
+        <SectionHeader title="Recommendations" fitScreen />
         <Stack direction="column" spacing={2}>
           {displayed.map((recommendation) => (
             <RecommendationCard key={recommendation.id} recommendation={recommendation} />
