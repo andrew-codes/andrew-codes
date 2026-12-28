@@ -270,14 +270,14 @@ const Blockquote: FC<PropsWithChildren<{ children: Array<{ props: Record<string,
   )
 }
 
-// How wide a picture is on the post, and the least it is when opened.
+// Set --post-image-width on a surrounding element to size a picture in the article without changing its enlarged width.
 const PICTURE_WIDTH = "calc(min(100vw, 1366px) - 6rem)"
 
 const ImageWrapper = styled("div")({
   position: "relative",
   left: "50%",
   transform: "translateX(-50%)",
-  width: PICTURE_WIDTH,
+  width: `var(--post-image-width, ${PICTURE_WIDTH})`,
   margin: "1.5rem 0",
   "@media (max-width: 640px)": {
     width: "100%",
