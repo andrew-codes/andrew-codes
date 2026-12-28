@@ -132,8 +132,9 @@ const TableWrapper = styled("div")({
   margin: "1.5rem 0 1.5rem calc(50% - var(--half-width))",
   width: "min-content",
   minWidth: "calc(2 * var(--half-width))",
-  maxWidth: "calc(50vw + var(--half-width))",
-  // Not a second maxWidth: with var() in it, a browser without cqw would accept the value and then drop the limit.
+  // For a browser without cqw: a table ends 24px after the article, which is the page's side margin on a narrow screen. That never reaches the scrollbar, but the table scrolls sooner.
+  maxWidth: "calc(50% + var(--half-width) + 24px)",
+  // Not a second maxWidth: with var() in it, such a browser would accept the value and then drop the limit.
   "@supports (width: 1cqw)": {
     maxWidth: "calc(50cqw + var(--half-width))",
   },
