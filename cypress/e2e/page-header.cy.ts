@@ -1,15 +1,8 @@
+import { enlargeText, textLines } from "../support/text"
+
 const phoneViewport = { width: 390, height: 844 }
 
 const pages = ["/", "/posts", "/posts/devtools-declared", "/recommendations", "/connect-with-me", "/tags/home-assistant"]
-
-// Measures each drawn line, not the element: the h1's box fills the row, so the
-// box stays centered wherever the text sits, and a short second line can drift
-// inside the box of the first.
-const textLines = (element: HTMLElement) => {
-  const range = element.ownerDocument.createRange()
-  range.selectNodeContents(element)
-  return Array.from(range.getClientRects(), ({ left, right }) => ({ left, right, center: (left + right) / 2 }))
-}
 
 describe("page header on a phone", () => {
   beforeEach(() => {
@@ -49,13 +42,7 @@ describe("page header with text enlarged to 200%", () => {
     it(`centers every line of the subtitle under the name on a ${width}px screen`, () => {
       cy.viewport(width, 900)
       cy.visit("/")
-      // An adopted sheet, because React removes an inline style from <html>
-      // shortly after the page loads.
-      cy.window().then((win) => {
-        const sheet = new win.CSSStyleSheet()
-        sheet.replaceSync("html { font-size: 200% }")
-        win.document.adoptedStyleSheets = [sheet]
-      })
+      enlargeText()
 
       cy.get("header").should(($header) => {
         const $subtitle = $header.find('p:contains("Staff Software Engineer")')
