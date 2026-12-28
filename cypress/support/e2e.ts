@@ -13,9 +13,10 @@ Cypress.on("window:before:load", (win) => {
 
 // A pull request's preview passes analytics on to the live PostHog, as the site
 // does, so the suite answers these requests itself. The Worker is no place for
-// this: the preview job can meet a Worker older than this suite, and a person's
-// visit to a preview has to count. The header marks the answer as the suite's own
-// where the page can read it, since a server can answer with any status.
+// this, because a person's visit to a preview has to count. The header marks the
+// answer as the suite's own where the page can read it, since a server can answer
+// with any status. The preview job runs the suite only when
+// scripts/check-analytics-answer.ts finds this hook in the form it knows.
 beforeEach(() => {
   cy.intercept("/afph/**", { statusCode: 404, headers: { "server-timing": "cypress" } })
 })

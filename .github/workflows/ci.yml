@@ -64,12 +64,24 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      # Cloudflare builds the preview from the head commit, but the default
+      # checkout is GitHub's merge with the target branch. That branch's newer
+      # tests would fail on a preview without the site changes they test.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
       - run: corepack enable
       - run: yarn install --immutable
+      - name: Check that the tests stay off live analytics
+        # The check comes from the merge, so that it also reads a branch from
+        # before it was added.
+        run: |
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout "$GITHUB_SHA" -- scripts/check-analytics-answer.ts
+          yarn node scripts/check-analytics-answer.ts
       - name: Wait for Cloudflare Workers Build check
         id: cf-preview
         env:
@@ -160,6 +172,8 @@ jobs:
             curl -sf "$PREVIEW_URL$path" >/dev/null 2>&1 || true
           done
       - name: Run Cypress against Cloudflare commit preview
+        # Not the branch's cy:run script, which could start Cypress with another
+        # configuration than the one the analytics check read.
         env:
           CYPRESS_BASE_URL: ${{ steps.cf-preview.outputs.preview_url }}
-        run: yarn cy:run
+        run: yarn run -B cypress run --config-file cypress.config.ts
