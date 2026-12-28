@@ -1,5 +1,6 @@
 import Stack from "@mui/joy/Stack"
 import Typography from "@mui/joy/Typography"
+import { useSyncExternalStore } from "react"
 import { MetaFunction, useLocation } from "react-router"
 import CallToAction from "../components/CallToAction"
 import PageHeader from "../components/PageHeader"
@@ -20,9 +21,22 @@ const meta: MetaFunction = () => [
   { "script:ld+json": buildReviewJsonLd(recommendations) },
 ]
 
+const subscribeToNothing = () => () => {}
+// False in the prerendered page and while the browser hydrates it, then true.
+const useHydrated = () =>
+  useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  )
+
 const RecommendationsRoute = () => {
   const location = useLocation()
-  const prioritizeFeatured = new URLSearchParams(location.search).get("priority") === "featured"
+  // The page is prerendered once, without a query. Applying the query before
+  // hydration ends would not match that HTML, and React would throw error #418
+  // and rebuild the whole page.
+  const hydrated = useHydrated()
+  const prioritizeFeatured = hydrated && new URLSearchParams(location.search).get("priority") === "featured"
 
   const displayed = prioritizeFeatured ? [...featuredRecommendations, ...otherRecommendations] : [...otherRecommendations, ...featuredRecommendations]
 

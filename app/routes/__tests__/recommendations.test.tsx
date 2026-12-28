@@ -12,12 +12,15 @@ describe("recommendations route", () => {
     expect(html).toContain("Recommendations")
   })
 
-  it("prioritizes featured recommendations when the priority query param is set", () => {
+  // Intent: opening /recommendations?priority=featured must not make React
+  // rebuild the page. The site is prerendered without a query, so the first
+  // render has to ignore it; recommendations.cy.ts owns the order visitors get.
+  it("renders the prerendered order first, whatever the priority query param says", () => {
     const Stub = createRoutesStub([{ path: "/recommendations", Component: RecommendationsRoute }])
 
     const html = renderToStaticMarkup(<Stub initialEntries={["/recommendations?priority=featured"]} />)
 
-    expect(html.indexOf("Denise Architetto")).toBeLessThan(html.indexOf("Keith Gargano"))
+    expect(html.indexOf("Keith Gargano")).toBeLessThan(html.indexOf("Denise Architetto"))
   })
 
   it("does not prioritize featured recommendations when the priority query param is absent", () => {
