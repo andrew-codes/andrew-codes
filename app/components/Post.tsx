@@ -5,14 +5,14 @@ import MuiLink from "@mui/joy/Link"
 import List from "@mui/joy/List"
 import ListItem from "@mui/joy/ListItem"
 import ListItemContent from "@mui/joy/ListItemContent"
-import Modal from "@mui/joy/Modal"
+import Modal, { modalClasses } from "@mui/joy/Modal"
 import ModalClose from "@mui/joy/ModalClose"
 import ModalDialog from "@mui/joy/ModalDialog"
 import { useTheme } from "@mui/joy/styles"
 import styled from "@mui/joy/styles/styled"
 import Typography from "@mui/joy/Typography"
 import { Link as RemixLink } from "react-router"
-import { FC, FocusEvent, Fragment, MouseEvent, PropsWithChildren, ReactNode, useEffect, useRef, useState } from "react"
+import { FC, FocusEvent, Fragment, MouseEvent, PropsWithChildren, ReactNode, RefCallback, useEffect, useRef, useState } from "react"
 
 // Image (below) renders a block-level <div> wrapper for its full-bleed
 // breakout positioning. MDX/remark still wraps a markdown paragraph that
@@ -305,6 +305,19 @@ const CloseButtonHolder = styled("div")({
   height: 0,
 })
 
+// Scrolling on past the end of a picture that is higher than the window must not move the page behind it.
+// Set only for such a picture, because in Chrome it also stops the page behind a picture that fits.
+const keepScrollInside: RefCallback<HTMLImageElement> = (opened) => {
+  const modal = opened?.closest<HTMLElement>(`.${modalClasses.root}`)
+  if (!opened || !modal) return
+  const observer = new ResizeObserver(() => {
+    modal.style.overscrollBehavior = modal.scrollHeight > modal.clientHeight ? "contain" : ""
+  })
+  observer.observe(modal)
+  observer.observe(opened)
+  return () => observer.disconnect()
+}
+
 const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
   const theme = useTheme()
   const picture = useRef<HTMLImageElement>(null)
@@ -400,7 +413,7 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
           disableRestoreFocus
           // A picture that is higher than the window on the post is so here too, and scrolls. Joy's
           // ModalOverflow does this as well, but it takes the focus from the dialog, which names the picture.
-          sx={{ display: "flex", overflow: "auto", overscrollBehavior: "contain" }}
+          sx={{ display: "flex", overflow: "auto" }}
         >
           <ModalDialog
             // ModalDialog's own label points at a DialogTitle, and there is none here.
@@ -424,6 +437,7 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
               <ModalClose variant="solid" aria-label="Close" />
             </CloseButtonHolder>
             <img
+              ref={keepScrollInside}
               src={props.src}
               alt={props.alt}
               onLoad={(event) => readRatio(event.currentTarget)}
