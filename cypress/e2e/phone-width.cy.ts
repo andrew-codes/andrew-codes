@@ -1,4 +1,4 @@
-import { readGlow } from "../support/glow"
+import { readGlow, readHeadingContrast } from "../support/glow"
 import { showScrollbar } from "../support/scrollbar"
 import { enlargeText, setBrowserTextSize, textLines } from "../support/text"
 
@@ -221,6 +221,19 @@ describe("a table wider than the screen", () => {
     expectGlow(table, { left: true, right: false })
   })
 
+  it("keeps its headings readable where they cross a glow", () => {
+    const table = tableWith("VS Code")
+    cy.viewport(390, 600)
+    cy.visit("/posts/workflow-delegated")
+    table().scrollIntoView()
+    table().scrollTo("center")
+    readHeadingContrast(table).then(({ left, right }) => {
+      // Beside a glow, on the page itself, the contrast is 6.3.
+      expect(left, "contrast of a heading on the left glow").to.be.within(4.5, 5.5)
+      expect(right, "contrast of a heading on the right glow").to.be.within(4.5, 5.5)
+    })
+  })
+
   it("glows halfway down a long table", () => {
     cy.viewport(390, 600)
     cy.visit("/posts/devtools")
@@ -277,18 +290,21 @@ describe("tables in articles", { browser: { family: "chromium" } }, () => {
       })
   })
 
-  // The edge of the screen falls exactly between two columns of these tables, so no text is cut off.
   ;[
-    { path: "/posts/devtools-declared", heading: "Ansible", width: 390 },
-    { path: "/posts/workflow-delegated", heading: "VS Code", width: 360 },
-    { path: "/posts/devtools", heading: "Software", width: 320 },
-  ].forEach(({ path, heading, width }) => {
-    it(`glow at the right edge on ${path} on a ${width}px wide phone when the browser's text size is doubled`, () => {
+    // The edge of the screen falls exactly between two columns of these tables, so no text is cut off.
+    { path: "/posts/devtools-declared", heading: "Ansible", width: 390, size: 32 },
+    { path: "/posts/workflow-delegated", heading: "VS Code", width: 360, size: 32 },
+    { path: "/posts/devtools", heading: "Software", width: 320, size: 32 },
+    // The outer screen of a folding phone, the narrowest screen in this file.
+    { path: "/posts/workflow-delegated", heading: "VS Code", width: 280, size: 16 },
+    { path: "/posts/workflow-delegated", heading: "VS Code", width: 280, size: 32 },
+  ].forEach(({ path, heading, width, size }) => {
+    it(`glow at the right edge on ${path} on a ${width}px wide phone when the browser's text size is ${size}px`, () => {
       const table = tableWith(heading)
       cy.viewport(width, 600)
       cy.visit(path)
-      setBrowserTextSize(32)
-      cy.contains("article th", heading).should("have.css", "font-size", "22px")
+      setBrowserTextSize(size)
+      cy.contains("article th", heading).should("have.css", "font-size", `${size * 0.6875}px`)
       table().scrollIntoView()
       expectGlow(table, { left: false, right: true })
     })

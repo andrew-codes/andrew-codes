@@ -163,7 +163,8 @@ const TableWrapper = styled("div")({
   },
   // The page's color is not printed, so a cover would be a dark bar on white paper.
   "@media print": {
-    background: "none",
+    "--glow": "transparent",
+    "--cover": "transparent",
   },
   "@media (max-width: 640px)": {
     marginLeft: 0,
@@ -177,6 +178,11 @@ const Table = styled("table")({
   borderCollapse: "collapse",
   fontSize: "0.875rem",
   lineHeight: 1.6,
+
+  // Softens the glow behind the headings. Their grey is too dark to read on all of it, and has 4.5:1 contrast on what is left. Over the page itself, the page's color changes nothing.
+  "& thead": {
+    background: "color-mix(in srgb, var(--cover) 65%, transparent)",
+  },
 
   "& thead th": {
     textAlign: "left",

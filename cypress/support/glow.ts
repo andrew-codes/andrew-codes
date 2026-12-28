@@ -1,41 +1,81 @@
-export type Glow = { left: number; right: number }
+type Box = () => Cypress.Chainable<JQuery<HTMLElement>>
+type Edges = { left: number; right: number }
+type Color = [red: number, green: number, blue: number]
+type Picture = (x: number, y: number) => Color
 
-const loadPicture = (base64: string) =>
+const decode = (base64: string) =>
   fetch(`data:image/png;base64,${base64}`)
     .then((response) => response.blob())
     .then((blob) => createImageBitmap(blob))
 
-// The share of a box's left and right edge that glows, from 0 to 1, over the
-// part of the box on the screen. Read from a picture: the styles are the same
-// whether a glow shows or its cover hides it.
-export const readGlow = (box: () => Cypress.Chainable<JQuery<HTMLElement>>): Cypress.Chainable<Glow> => {
+// The colors on the screen, by the page's own pixels. A glow is read from a
+// picture, because the styles are the same whether it shows or its cover hides
+// it.
+const takePicture = (): Cypress.Chainable<Picture> => {
   let file = ""
   cy.screenshot({ capture: "viewport", overwrite: true, onAfterScreenshot: (_, { path }) => (file = path) })
-  return box().then(([element]) => {
-    const { left, right, top, bottom } = element.getBoundingClientRect()
-    const { innerWidth, innerHeight } = element.ownerDocument.defaultView!
-
-    return cy
+  return cy.window().then(({ innerWidth }) =>
+    cy
       .then(() => cy.readFile(file, "base64"))
-      .then(loadPicture)
-      .then((picture) => {
+      .then(decode)
+      .then((image) => {
         const canvas = document.createElement("canvas")
-        canvas.width = picture.width
-        canvas.height = picture.height
+        canvas.width = image.width
+        canvas.height = image.height
         const context = canvas.getContext("2d")!
-        context.drawImage(picture, 0, 0)
-        const scale = picture.width / innerWidth
+        context.drawImage(image, 0, 0)
+        const { data } = context.getImageData(0, 0, image.width, image.height)
+        const scale = image.width / innerWidth
 
-        const share = (x: number) => {
-          const from = Math.ceil(Math.max(top, 0) * scale)
-          const to = Math.floor(Math.min(bottom, innerHeight) * scale)
-          const { data } = context.getImageData(Math.floor(x * scale), from, 1, to - from)
-          const warm = Array.from({ length: to - from }, (_, row) => data[row * 4] - data[row * 4 + 2] > 30)
-          return warm.filter(Boolean).length / warm.length
+        return (x: number, y: number): Color => {
+          const start = (Math.floor(y * scale) * image.width + Math.floor(x * scale)) * 4
+          return [data[start], data[start + 1], data[start + 2]]
         }
-
-        // 4px into the box, where a glow is still strong.
-        return { left: share(left + 4), right: share(right - 4) }
-      })
-  })
+      }),
+  )
 }
+
+const between = (from: number, to: number) => Array.from({ length: Math.floor(to) - Math.ceil(from) }, (_, step) => Math.ceil(from) + step)
+
+// The share of a box's left and right edge that glows, from 0 to 1, over the
+// part of the box on the screen.
+export const readGlow = (box: Box): Cypress.Chainable<Edges> =>
+  takePicture().then((colorAt) =>
+    box().then(([element]) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect()
+      const rows = between(Math.max(top, 0), Math.min(bottom, element.ownerDocument.defaultView!.innerHeight))
+
+      // The text of a table is at most 13 more red than blue.
+      const share = (x: number) => rows.map((y) => colorAt(x, y)).filter(([red, , blue]) => red - blue > 15).length / rows.length
+
+      // 4px into the box, where a glow is still strong.
+      return { left: share(left + 4), right: share(right - 4) }
+    }),
+  )
+
+// WCAG 2.2, relative luminance and contrast ratio.
+const luminance = (color: Color) => {
+  const [red, green, blue] = color.map((value) => value / 255).map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+
+const contrast = (one: Color, other: Color) => {
+  const [dark, light] = [luminance(one), luminance(other)].sort((a, b) => a - b)
+  return (light + 0.05) / (dark + 0.05)
+}
+
+// The lowest contrast that the headings of a table have with what is drawn
+// behind them, in the 16px at each edge of its box.
+export const readHeadingContrast = (box: Box): Cypress.Chainable<Edges> =>
+  takePicture().then((colorAt) =>
+    box().then(([element]) => {
+      const { left, right } = element.getBoundingClientRect()
+      const heading = element.querySelector("th")!
+      const text = getComputedStyle(heading).color.match(/\d+/g)!.map(Number) as Color
+      // Above the letters, in the padding of the heading.
+      const y = heading.getBoundingClientRect().top + 4
+      const lowest = (from: number, to: number) => Math.min(...between(from, to).map((x) => contrast(text, colorAt(x, y))))
+
+      return { left: lowest(left, left + 16), right: lowest(right - 16, right) }
+    }),
+  )
