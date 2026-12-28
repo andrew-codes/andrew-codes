@@ -4,7 +4,9 @@ describe("connect with me page", () => {
 
     cy.contains("a", "Connect / Resume").should("have.attr", "href", "/connect-with-me")
     cy.contains("a", "Connect / Resume").click()
-    cy.location("pathname", { timeout: 20000 }).should("eq", "/connect-with-me")
+    // Cloudflare adds the slash when the browser loads the page itself, as it
+    // does for a click that comes before the home page has started.
+    cy.location("pathname", { timeout: 20000 }).should("match", /^\/connect-with-me\/?$/)
     cy.contains("h2", "Connect with Me").should("be.visible")
   })
 

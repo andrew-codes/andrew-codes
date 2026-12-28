@@ -1,3 +1,7 @@
+import { removeTrailingSlash } from "../../app/libs/utils"
+
+// Every path here can end in a slash: Cloudflare adds one when the browser loads
+// a page itself, as it does for a click that comes before the page has started.
 describe("primary navigation", () => {
   it("navigates from the home page to posts and back home", () => {
     cy.visit("/")
@@ -13,7 +17,7 @@ describe("primary navigation", () => {
     // giving them a generous timeout directly - with no network
     // synchronization in between - removes both races.
     cy.contains("a", "Read my Posts").click()
-    cy.location("pathname", { timeout: 20000 }).should("eq", "/posts")
+    cy.location("pathname", { timeout: 20000 }).should("match", /^\/posts\/?$/)
     // /posts.data embeds every post's fully bundled MDX code, making it a
     // multi-megabyte payload - parsing and rendering it after the network
     // resolves can occasionally take longer than defaultCommandTimeout on a
@@ -41,7 +45,7 @@ describe("primary navigation", () => {
     // than it does against localhost, so this assertion gets the same
     // more generous timeout used for other heavy post-transition loads.
     cy.contains("a", "View Recommendations").click()
-    cy.location("pathname", { timeout: 20000 }).should("eq", "/recommendations")
+    cy.location("pathname", { timeout: 20000 }).should("match", /^\/recommendations\/?$/)
     cy.contains("h2", "Recommendations").should("be.visible")
   })
 
@@ -54,22 +58,24 @@ describe("primary navigation", () => {
     cy.get("article h2")
       .invoke("text")
       .then((firstArticleTitle) => {
-        cy.location("pathname").then((firstArticlePath) => {
+        cy.location("pathname").then((pathname) => {
+          const firstArticlePath = removeTrailingSlash(pathname)
           cy.get("a[href^='/tags/']").first().click()
           cy.location("pathname").should("match", /^\/tags\/.+/)
 
           cy.get('a[href^="/posts/"]').not(`[href="${firstArticlePath}"]`).first().click()
 
-          cy.location("pathname")
-            .should("match", /^\/posts\/.+/)
-            .and("not.eq", firstArticlePath)
+          cy.location("pathname").should((path) => {
+            expect(path).to.match(/^\/posts\/.+/)
+            expect(removeTrailingSlash(path)).to.not.eq(firstArticlePath)
+          })
           cy.get("article h2").invoke("text").should("not.eq", firstArticleTitle)
 
           cy.go("back")
           cy.location("pathname").should("match", /^\/tags\/.+/)
 
           cy.go("back")
-          cy.location("pathname").should("eq", firstArticlePath)
+          cy.location("pathname").should((path) => expect(removeTrailingSlash(path)).to.eq(firstArticlePath))
           cy.get("article h2").invoke("text").should("eq", firstArticleTitle)
         })
       })

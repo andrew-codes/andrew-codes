@@ -17,7 +17,7 @@ describe("pageLastmod", () => {
     const actual = hashSources(sources)
     expect(
       hash,
-      `${path} source files changed. Set its lastmod in app/data/page-lastmod.ts to the change date and hash to "${actual}".`,
+      `${path} source files changed. In app/data/page-lastmod.ts, set its hash to "${actual}", and set its lastmod to the change date only if the content of the page changed.`,
     ).toBe(actual)
   })
 })

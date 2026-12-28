@@ -1,15 +1,12 @@
 import "./commands"
 
-// React Router's <Links/> re-renders its modulepreload entries when a
-// client-side transition lands on a prerendered page whose code-split chunks
-// differ from the page you navigated from (this app's routes are each their
-// own chunk). React treats the resulting DOM diff as a hydration-class
-// mismatch (#418) and recovers by discarding and regenerating that subtree -
-// the final rendered content is correct, verified by the specs in
-// cypress/e2e/. Without this, that recoverable, upstream warning would fail
-// every spec that clicks an internal link. Anything else still fails normally.
-Cypress.on("uncaught:exception", (err) => {
-  if (/Minified React error #418/.test(err.message)) {
-    return false
-  }
+// Cypress adds a space and its own script to the start of every page's <head>.
+// React hydrates the whole document and reads that space as a mismatch, so it
+// would throw error #418 and rebuild every page this suite visits, which no
+// visitor's browser does. This runs inside Cypress's script, before any of the
+// site's code, so the page React meets is the one that was prerendered and a
+// real hydration mismatch still fails the spec.
+Cypress.on("window:before:load", (win) => {
+  const added = win.document.currentScript?.previousSibling
+  if (added?.nodeName === "#text" && !added.textContent?.trim()) added.remove()
 })
