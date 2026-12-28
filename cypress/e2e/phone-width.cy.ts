@@ -10,9 +10,35 @@ const articlePaths = () =>
     return articles
   })
 
+const sectionButtons = "article [aria-expanded]"
+
+const openSections = () => {
+  // A click does nothing until the page's code has started. React adds its keys to the button then.
+  cy.get(sectionButtons)
+    .should(($buttons) => {
+      $buttons.each((_, button) => expect(Object.keys(button).join(), "keys React added").to.contain("__reactProps"))
+    })
+    .click({ multiple: true })
+}
+
 const expectToFit = (path: string, width: number) => {
-  cy.contains("h1", "Andrew Smith").should(($name) => {
-    expect($name[0].ownerDocument.documentElement.scrollWidth, `width ${path} scrolls to`).to.be.at.most(width)
+  cy.contains("h1", "Andrew Smith")
+  cy.document().then((page) => {
+    const hasSections = page.querySelector(sectionButtons) !== null
+    if (hasSections) openSections()
+
+    cy.document().should(({ documentElement }) => {
+      expect(documentElement.scrollWidth, `width ${path} scrolls to`).to.be.at.most(width)
+    })
+
+    // An open section cuts off what does not fit, and the page stays as wide as the screen. So its content is measured too.
+    if (hasSections) {
+      cy.get('article [role="region"] > *')
+        .should("be.visible")
+        .and(($contents) => {
+          $contents.each((_, content) => expect(content.scrollWidth, `width of an open section on ${path}`).to.be.at.most(content.clientWidth))
+        })
+    }
   })
 }
 
