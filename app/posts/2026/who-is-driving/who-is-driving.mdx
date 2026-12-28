@@ -31,9 +31,9 @@ When a test runs this scenario, the script is driving. An agent may well have wr
 
 ## What Does It Cost?
 
-Agent-driven scenarios are much more costly than a repeatable test, because you pay for the model's decisions on every run. With Claude, each screenshot adds
-[roughly 1,000 to 1,800 input tokens](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool#manage-screenshot-history). A scenario with 20 screenshots adds 20,000 to 36,000 tokens for the
-pictures alone. Run it on every pull request and you pay for those tokens on every pull request.
+Agent-driven scenarios are much more costly than a repeatable test, because you pay for the model's decisions on every run. With Claude, each screenshot adds roughly
+[1,000 to 1,800 input tokens](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool#manage-screenshot-history). A scenario with 20 screenshots adds 20,000 to 36,000 tokens for the pictures
+alone. Run it on every pull request and you pay for those tokens on every pull request.
 
 A test also costs tokens when an agent writes it, and again when the app changes and the test has to change with it. Between those changes, a run needs a computer and no model. The Cypress tests for this site run twice
 on every pull request, once against a local build and once against the hosted preview. Neither run uses a single token.
@@ -58,14 +58,16 @@ reply of its own, which is called a mock. The test already knows what that reply
 It is not an uncommon approach. Cypress, a tool for testing web apps, has a [command for it](https://docs.cypress.io/api/commands/intercept):
 
 ```js
-cy.intercept("POST", "/api/chat", { body: { reply: "Your order ships on Friday." } })
+cy.intercept("POST", "/api/chat", {
+  body: { reply: "Your order ships on Friday." },
+})
 
 cy.get("[name=message]").type("Where is my order?")
 cy.contains("button", "Send").click()
 cy.contains("Your order ships on Friday.").should("be.visible")
 ```
 
-The first line answers the chat request, so the real bot is never called. For years, Cypress did this with its own proxy between the browser and the server, and it still does for Firefox. As of
+The first command answers the chat request, so the real bot is never called. For years, Cypress did this with its own proxy between the browser and the server, and it still does for Firefox. As of
 [version 16](https://docs.cypress.io/app/guides/native-network-interception), it intercepts the traffic inside the browser for Chrome and Edge. The test controls the reply either way. There is one limit to know about:
 `cy.intercept` cannot mock the messages of a WebSocket, which some chat apps use. [Playwright can](https://playwright.dev/docs/mock#mock-websockets).
 
@@ -97,12 +99,12 @@ others do not.
 
 ## Side by Side
 
-|                       | An agent drives                            | A test drives                              |
-| :-------------------- | :----------------------------------------- | :----------------------------------------- |
-| Cost of another run   | Model tokens, machine time                 | Machine time                               |
-| A reply that varies   | The agent judges it                        | The test mocks it                          |
-| Accounts in use       | One for each run                           | None, with a mocked sign-in                |
-| What a pass tells you | It worked with the real services this time | The app works with the replies you gave it |
+|              | Agent                                      | Test                                       |
+| :----------- | :----------------------------------------- | :----------------------------------------- |
+| Cost per run | Model tokens and machine time              | Machine time                               |
+| Reply varies | The agent judges it                        | The test mocks it                          |
+| Accounts     | One for each run                           | None, with a mocked sign-in                |
+| A pass means | It worked with the real services this time | The app works with the replies you gave it |
 
 ## Final Thoughts
 
