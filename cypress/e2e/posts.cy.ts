@@ -343,6 +343,38 @@ describe("posts", () => {
       .and("have.css", "outline-color", "rgba(0, 0, 0, 0)")
   })
 
+  // Intent: a clear gap always stands between a post's title and the date beside it.
+  describe("a title and the date beside it", { browser: { family: "chromium" } }, () => {
+    afterEach(() => {
+      setBrowserTextSize(16)
+    })
+
+    // From the width where this title and its date fit on one line without a gap, to the width where they fit with it.
+    for (const { textSize, gap, from, to } of [
+      { textSize: 16, gap: 16, from: 384, to: 400 },
+      { textSize: 32, gap: 32, from: 720, to: 752 },
+    ]) {
+      it(`keep a gap of ${gap}px when the browser's text size is ${textSize}px`, () => {
+        visitWithTextSize("agile-forecasting", textSize, from)
+        for (let width = from; width <= to; width++) {
+          cy.viewport(width, 780)
+          cy.get("article header h2").should(([title]) => {
+            expect(title.ownerDocument.defaultView!.innerWidth, "window width").to.equal(width)
+            const date = title.parentElement!.querySelector("time")!
+            const [titleLines, dateLines, readingTimeLines] = [title, date, date.nextElementSibling as HTMLElement].map((element) => textLines(element))
+            expect(titleLines, "lines of the title").to.have.length.above(0)
+            expect(dateLines, "lines of the date").to.have.length.above(0)
+            expect(readingTimeLines, "lines of the reading time").to.have.length.above(0)
+            const titleEnd = Math.max(...titleLines.map(({ right }) => right))
+            const dateStart = Math.min(...[...dateLines, ...readingTimeLines].map(({ left }) => left))
+            // Text widths are fractions of a pixel, so the gap can measure a few hundredths less.
+            expect(dateStart - titleEnd, `gap at ${width}px`).to.be.at.least(gap - 0.1)
+          })
+        }
+      })
+    }
+  })
+
   // Intent: when the date of a post takes two lines, the month, the year and the reading time line up on the same side.
   describe("a date on two lines", { browser: { family: "chromium" } }, () => {
     afterEach(() => {
