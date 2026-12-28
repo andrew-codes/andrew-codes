@@ -168,9 +168,9 @@ const Table = styled("table")({
     whiteSpace: "nowrap",
   },
 
-  // An em is the browser's own text size here, so no phone is this narrow until its reader enlarges text.
-  // On one line, an enlarged first column would fill the screen, and nothing would show that more columns follow.
-  "@media (max-width: 18em)": {
+  // On one line, an enlarged first column would fill a phone's screen, and nothing would show that more columns follow.
+  // An em is the browser's own text size here. The second condition is false for every screen until that size is above 16px.
+  "@media (max-width: 18em) and (max-width: calc(1000em - 16000px))": {
     "& tbody td:first-child": {
       whiteSpace: "normal",
     },

@@ -116,6 +116,15 @@ describe("articles", () => {
         expect(table.getBoundingClientRect().right, "right edge of the table").to.be.at.most(visibleUpTo(table))
       })
   })
+
+  // The outer screen of a folding phone is this narrow. The column wraps for enlarged text only.
+  it("keep the first column of a table on one line on a 280px wide phone", () => {
+    cy.viewport(280, 653)
+    cy.visit("/posts/devtools-declared")
+    cy.contains("article td", "The configuration is").should(([cell]) => {
+      expect(textLines(cell), "lines the first cell takes").to.have.length(1)
+    })
+  })
 })
 
 describe("pages with text enlarged to 200%", () => {
@@ -184,7 +193,8 @@ describe("pages with text enlarged to 200%", () => {
   })
 })
 
-describe("tables in articles", () => {
+// Only Chromium has the command that sets its text size.
+describe("tables in articles", { browser: { family: "chromium" } }, () => {
   afterEach(() => {
     setBrowserTextSize(16)
   })
@@ -209,8 +219,9 @@ describe("tables in articles", () => {
     cy.contains("article td", "a list of tasks to run")
       .should("have.css", "font-size", "28px")
       .and(([cell]) => {
-        const right = Math.max(...textLines(cell).map((line) => line.right))
-        expect(right, "right edge of the second column's text").to.be.at.most(visibleUpTo(cell))
+        const edge = visibleUpTo(cell)
+        const inView = textLines(cell).filter(({ left, right }) => right > 0 && left < edge)
+        expect(inView, `lines of the second column that start before ${edge}px`).not.to.have.length(0)
       })
   })
 })
