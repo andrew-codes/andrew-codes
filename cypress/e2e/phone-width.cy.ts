@@ -19,16 +19,13 @@ const whereSectionsExist = (check: () => void) => {
   })
 }
 
-const openSections = () => {
-  whereSectionsExist(() => {
-    // A click does nothing until the page's code has started. React adds its keys to the button then.
-    cy.get(sectionButtons)
-      .should(($buttons) => {
-        $buttons.each((_, button) => expect(Object.keys(button).join(), "keys React added").to.contain("__reactProps"))
-      })
-      .click({ multiple: true })
+// A click does nothing until the page's code has started. React adds its keys to the button then.
+const startedSectionButtons = () =>
+  cy.get(sectionButtons).should(($buttons) => {
+    $buttons.each((_, button) => expect(Object.keys(button).join(), "keys React added").to.contain("__reactProps"))
   })
-}
+
+const openSections = () => whereSectionsExist(() => startedSectionButtons().click({ multiple: true }))
 
 const expectToFit = (path: string, width: number) => {
   cy.document().should(({ documentElement }) => {
@@ -55,6 +52,8 @@ const expectWholeWord = (title: HTMLElement, word: string, width: number) => {
   expect(lines[0].left, `left edge of "${word}"`).to.be.at.least(0)
   expect(lines[0].right, `right edge of "${word}"`).to.be.at.most(width)
 }
+
+const wideTable = () => cy.contains("th", "Extension Name").closest("table").parent()
 
 describe("pages on a 360px wide phone", () => {
   // Many Android phones are this wide.
@@ -97,6 +96,16 @@ describe("articles", () => {
       .should("have.css", "font-size", "60px")
       .and(([title]) => expectWholeWord(title, "Craftsmanship", 390))
   })
+
+  // This table needs more room than a picture gets here, and less than the screen has.
+  it("show all of a wide table that fits a 675px wide screen", () => {
+    cy.viewport(675, 900)
+    cy.visit("/posts/devtools")
+    wideTable().should(([box]) => {
+      expect(box.scrollWidth, "width of the table").to.be.at.most(box.clientWidth)
+      expect(box.getBoundingClientRect().right, "right edge of the table").to.be.at.most(675)
+    })
+  })
 })
 
 describe("pages with text enlarged to 200%", () => {
@@ -107,7 +116,8 @@ describe("pages with text enlarged to 200%", () => {
       listed.concat("/connect").forEach((path) => {
         cy.visit(path)
         enlargeText()
-        cy.get("html").should("have.css", "font-size", "32px")
+        // An article's own text has to grow too. A page whose text stays small would fit without showing anything.
+        cy.get(path.startsWith("/posts/") ? "article time" : "html").should("have.css", "font-size", "32px")
         openSections()
         ;[320, 360, 390, 768].forEach((width) => {
           cy.viewport(width, 844)
@@ -127,15 +137,24 @@ describe("pages with text enlarged to 200%", () => {
   })
 
   ;[320, 360].forEach((width) => {
-    it(`show the arrow that opens a section on a ${width}px wide phone`, () => {
+    it(`open and close a section with its arrow on a ${width}px wide phone`, () => {
+      const arrow = `${sectionButtons} svg`
+      const content = 'article [role="region"] > *'
       cy.viewport(width, 780)
       cy.visit("/posts/voice-assistant")
       enlargeText()
-      cy.get(`${sectionButtons} svg`).should(([arrow]) => {
-        const { left, right } = arrow.getBoundingClientRect()
-        expect(left, "left edge of the arrow").to.be.at.least(0)
-        expect(right, "right edge of the arrow").to.be.at.most(width)
-      })
+      startedSectionButtons().should("have.css", "font-size", "48px")
+      cy.get(arrow)
+        .should("be.visible")
+        .and(([icon]) => {
+          const { left, right } = icon.getBoundingClientRect()
+          expect(left, "left edge of the arrow").to.be.at.least(0)
+          expect(right, "right edge of the arrow").to.be.at.most(width)
+        })
+      cy.get(arrow).click()
+      cy.get(content).should("be.visible")
+      cy.get(arrow).click()
+      cy.get(content).should("not.be.visible")
     })
   })
 
@@ -143,9 +162,7 @@ describe("pages with text enlarged to 200%", () => {
     cy.viewport(768, 1024)
     cy.visit("/posts/devtools")
     enlargeText()
-    cy.contains("th", "Extension Name")
-      .closest("table")
-      .parent()
+    wideTable()
       .scrollTo("right")
       .should(([box]) => {
         const column = box.querySelector("th:last-child")!.getBoundingClientRect()

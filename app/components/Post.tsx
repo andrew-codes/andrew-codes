@@ -98,19 +98,19 @@ const H4: FC<PropsWithChildren<object>> = (props) => {
   return <Typography {...props} level="h2" fontSize="xl" fontWeight={700} sx={{ lineHeight: 1.3, marginTop: "2rem", marginBottom: "0.6rem" }} />
 }
 
+// As wide as a picture, in the middle of the page. A table that needs more room
+// first grows to the right edge of the screen, and only then scrolls.
 const TableWrapper = styled("div")({
-  position: "relative",
-  left: "50%",
-  transform: "translateX(-50%)",
-  width: "calc(100vw - 6rem)",
-  maxWidth: "calc(1366px - 6rem)",
-  margin: "1.5rem 0",
+  "--half-width": "calc(min(50vw, 683px) - 3rem)",
+  margin: "1.5rem 0 1.5rem calc(50% - var(--half-width))",
+  width: "min-content",
+  minWidth: "calc(2 * var(--half-width))",
+  maxWidth: "calc(50vw + var(--half-width))",
   overflowX: "auto",
   "@media (max-width: 640px)": {
-    position: "static",
-    width: "100%",
-    left: "unset",
-    transform: "none",
+    marginLeft: 0,
+    minWidth: "100%",
+    maxWidth: "100%",
   },
 })
 
