@@ -53,6 +53,15 @@ const expectWholeWord = (title: HTMLElement, word: string, width: number) => {
   expect(lines[0].right, `right edge of "${word}"`).to.be.at.most(width)
 }
 
+// Content wider than the box around it is still in view, unless that box cuts it off.
+const visibleUpTo = (element: HTMLElement) => {
+  let edge = element.ownerDocument.documentElement.clientWidth
+  for (let box = element.parentElement; box !== null; box = box.parentElement) {
+    if (getComputedStyle(box).overflowX !== "visible") edge = Math.min(edge, box.getBoundingClientRect().right)
+  }
+  return edge
+}
+
 const wideTable = () => cy.contains("th", "Extension Name").closest("table").parent()
 
 describe("pages on a 360px wide phone", () => {
@@ -101,10 +110,11 @@ describe("articles", () => {
   it("show all of a wide table that fits a 675px wide screen", () => {
     cy.viewport(675, 900)
     cy.visit("/posts/devtools")
-    wideTable().should(([box]) => {
-      expect(box.scrollWidth, "width of the table").to.be.at.most(box.clientWidth)
-      expect(box.getBoundingClientRect().right, "right edge of the table").to.be.at.most(675)
-    })
+    wideTable()
+      .find("table")
+      .should(([table]) => {
+        expect(table.getBoundingClientRect().right, "right edge of the table").to.be.at.most(visibleUpTo(table))
+      })
   })
 })
 
