@@ -10,3 +10,12 @@ Cypress.on("window:before:load", (win) => {
   const added = win.document.currentScript?.previousSibling
   if (added?.nodeName === "#text" && !added.textContent?.trim()) added.remove()
 })
+
+// A pull request's preview passes analytics on to the live PostHog, as the site
+// does, so the suite answers these requests itself. The Worker is no place for
+// this: the preview job can meet a Worker older than this suite, and a person's
+// visit to a preview has to count. The local static server answers 404 and
+// PostHog 200, so a 403 is always the suite's own.
+beforeEach(() => {
+  cy.intercept("/afph/**", { statusCode: 403 })
+})

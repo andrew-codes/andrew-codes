@@ -86,7 +86,6 @@ describe("clicking a link while the page starts", () => {
   beforeEach(() => {
     // A cached script never reaches cy.intercept, so it could not be held.
     cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Network.setCacheDisabled", params: { cacheDisabled: true } }))
-    cy.intercept("/afph/**", { body: "" })
     cy.intercept("/assets/entry.client-*.js", ({ headers }) => {
       // The page that a click opened asks for this script as well, and is not held.
       const { pathname } = new URL(String(headers.referer))
