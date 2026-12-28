@@ -60,13 +60,17 @@ const Recommendation: FC<
       />
       <Stack
         direction="column"
-        sx={{ textAlign: "left", width: "100%" }}
+        // An enlarged word can be wider than this column on a phone. It breaks instead of widening the column past the edge of the card.
+        sx={{ textAlign: "left", width: "100%", minWidth: 0, overflowWrap: "break-word" }}
         spacing={1}
       >
         <Stack direction="column" spacing={0.25}>
+          {/* With enlarged text the two can be wider than the card. The company then takes its own line instead of running past the edge. */}
           <Stack
             direction="row"
-            spacing={1}
+            flexWrap="wrap"
+            columnGap={1}
+            rowGap={0.5}
             justifyContent="space-between"
           >
             <Typography level="h3" fontSize="lg">
