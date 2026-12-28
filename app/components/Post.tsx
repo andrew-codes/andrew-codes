@@ -28,13 +28,23 @@ const hasImageChild = (children: PropsWithChildren<object>["children"]): boolean
   return nodes.some((node: any) => !!node?.props?.src || hasImageChild(node?.props?.children))
 }
 
+// A block, because an element without a box, such as display: contents, cannot
+// take the focus. The block is as wide as the text column and the picture is
+// wider, so the picture shows the focus ring.
+const PictureLink = styled("a")(({ theme }) => ({
+  display: "block",
+  [theme.focus.selector]: {
+    outline: "none",
+    "& > *": {
+      borderRadius: theme.radius.md,
+      ...theme.focus.default,
+    },
+  },
+}))
+
 const Link: FC<PropsWithChildren<{ href: string }>> = (props) => {
   if (hasImageChild(props.children)) {
-    return (
-      <a href={props.href} style={{ display: "contents" }}>
-        {props.children}
-      </a>
-    )
+    return <PictureLink href={props.href}>{props.children}</PictureLink>
   }
 
   return (

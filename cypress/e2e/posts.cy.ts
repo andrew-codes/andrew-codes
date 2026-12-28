@@ -1,7 +1,7 @@
 import { namesOf, pressShiftTab } from "../support/accessibility"
 
-// Space, because the Enter of cy.press() does not press the button that has the focus.
-const { TAB, SPACE, ESC } = Cypress.Keyboard.Keys
+// Space presses a button here, because the Enter of cy.press() does not press the button that has the focus. It does follow a link.
+const { TAB, SPACE, ESC, ENTER } = Cypress.Keyboard.Keys
 
 const visitPictures = () => {
   // Pictures open from 1024 pixels up.
@@ -180,5 +180,28 @@ describe("posts", () => {
     cy.viewport(1000, 900)
     cy.get("article img").last().should("not.have.css", "cursor", "zoom-in")
     pictureButtonNames().should("deep.equal", [])
+  })
+
+  // Intent: a person who uses only the keyboard can reach a picture that is a link and follow it.
+  it("follows a picture that is a link from the keyboard", () => {
+    // Answered here, so that no run visits the video.
+    cy.intercept("https://www.loom.com/share/*", { headers: { "content-type": "text/html" }, body: "<title>Video</title>" }).as("video")
+    cy.viewport(1280, 900)
+    cy.visit("/posts/voice-assistant")
+
+    cy.get("article header a").last().focus()
+    cy.press(TAB)
+    cy.get("article a:has(img)")
+      .should("have.focus")
+      .then(([link]) => {
+        // The link is narrower than its picture, so a ring around the link would cross the picture.
+        const { x, y, width, height } = link.querySelector("img")!.getBoundingClientRect()
+        const ringed = [link, ...link.querySelectorAll("*")].filter((element) => getComputedStyle(element).outlineStyle !== "none")
+        expect(ringed).to.have.length(1)
+        expect(ringed[0].getBoundingClientRect()).to.include({ x, y, width, height })
+      })
+
+    cy.press(ENTER)
+    cy.wait("@video")
   })
 })
