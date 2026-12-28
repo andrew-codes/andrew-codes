@@ -76,13 +76,13 @@ Cypress tests what runs in a browser. For a desktop app, a proxy such as [mitmpr
 
 - **The traffic**: The app has to send its requests through the proxy. Electron has a [switch](https://www.electronjs.org/docs/latest/api/command-line-switches#--proxy-serveraddressport) for this. Some apps ignore the
   proxy settings of the operating system, and mitmproxy has [other modes](https://docs.mitmproxy.org/stable/concepts/modes/) to capture those.
-- **The trust**: The app has to [trust the proxy's certificate](https://docs.mitmproxy.org/stable/concepts/certificates/), or the proxy cannot read encrypted traffic. An app that only accepts its own certificate, known
-  as certificate pinning, will refuse the connection.
+- **The trust**: The app has to [trust the proxy's certificate](https://docs.mitmproxy.org/stable/concepts/certificates/), or the proxy cannot read encrypted traffic. An app that only accepts the server certificate or
+  key it expects, known as certificate pinning, will refuse the connection.
 
 ### What a Mock Does Not Prove
 
-A mocked reply proves that the app can send a message and show what comes back. It says nothing about whether the real bot answers well, or answers at all. If the service changes the format of its replies, then the
-mocked test will keep passing while the app is broken. To cover this, the Cypress docs [suggest](https://docs.cypress.io/app/guides/network-requests#Stub-Responses) one true end-to-end test with the rest mocked.
+A test with a mocked reply, like the one above, proves that the app shows what comes back. It says nothing about whether the real bot answers well, or answers at all. If the service changes the format of its replies,
+then the mocked test will keep passing while the app is broken. To cover this, the Cypress docs [suggest](https://docs.cypress.io/app/guides/network-requests#Stub-Responses) one true end-to-end test with the rest mocked.
 
 ## Who Gets the Account?
 
@@ -96,6 +96,8 @@ The same drawback applies here. A mocked sign-in does not prove that a real pers
 others do not.
 
 ## Side by Side
+
+This table compares an agent that uses the real services with a test that mocks them.
 
 |              | Agent                                      | Test                                       |
 | :----------- | :----------------------------------------- | :----------------------------------------- |
