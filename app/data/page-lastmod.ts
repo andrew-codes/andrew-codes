@@ -2,14 +2,15 @@
 // used for sitemap <lastmod>. CI and deploy checkouts are shallow, so git
 // history cannot be trusted at build time; these dates are committed instead,
 // and a test (__tests__/page-lastmod.test.ts) fails when a page's source files
-// change without this entry being updated. When it fails: set `lastmod` to
-// the day of the content change and `hash` to the value the test prints.
+// change without this entry being updated. When it fails: set `hash` to the
+// value the test prints, and if the page's content changed, set `lastmod` to
+// the day of that change.
 type PageLastmod = {
   // YYYY-MM-DD of the last real content change.
   lastmod: string
   // Repo-relative files whose content is what the page renders.
   sources: readonly string[]
-  // sha256 of those files' bytes, in order, at `lastmod`.
+  // sha256 of those files' current bytes, in order.
   hash: string
 }
 

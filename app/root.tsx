@@ -3,7 +3,7 @@ import { CssVarsProvider } from "@mui/joy/styles"
 import InitColorSchemeScript from "@mui/material/InitColorSchemeScript"
 import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router"
 import { type FC } from "react"
-import { PHProvider } from "./analytics/PostHogProvider"
+import { useAnalytics } from "./analytics/useAnalytics"
 import Baseline from "./components/Baseline"
 import { feed } from "./data/profile"
 import theme from "./theme"
@@ -57,38 +57,38 @@ export const links = () => [
 ]
 
 const App: FC = () => {
+  useAnalytics()
+
   return (
-    <PHProvider>
-      <CssVarsProvider theme={theme}>
-        <InitColorSchemeScript defaultMode="dark" />
-        <Baseline>
-          <Box
-            sx={{
-              width: "100vw",
-              minWidth: "380px",
-              [theme.breakpoints.down("lg")]: {
-                margin: 0,
-                padding: theme.spacing(4, 3),
-              },
-              [theme.breakpoints.up("lg")]: {
-                margin: theme.spacing(2, "auto"),
-                maxWidth: "960px",
-                "@media print": {
-                  margin: "0 auto",
-                  maxWidth: "unset",
-                },
-              },
+    <CssVarsProvider theme={theme}>
+      <InitColorSchemeScript defaultMode="dark" />
+      <Baseline>
+        <Box
+          sx={{
+            width: "100vw",
+            minWidth: "380px",
+            [theme.breakpoints.down("lg")]: {
+              margin: 0,
+              padding: theme.spacing(4, 3),
+            },
+            [theme.breakpoints.up("lg")]: {
+              margin: theme.spacing(2, "auto"),
+              maxWidth: "960px",
               "@media print": {
                 margin: "0 auto",
-                padding: 0,
+                maxWidth: "unset",
               },
-            }}
-          >
-            <Outlet />
-          </Box>
-        </Baseline>
-      </CssVarsProvider>
-    </PHProvider>
+            },
+            "@media print": {
+              margin: "0 auto",
+              padding: 0,
+            },
+          }}
+        >
+          <Outlet />
+        </Box>
+      </Baseline>
+    </CssVarsProvider>
   )
 }
 

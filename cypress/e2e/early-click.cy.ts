@@ -1,3 +1,5 @@
+import { removeTrailingSlash } from "../../app/libs/utils"
+
 // Intent: a click on a home page link made right after the page loads always
 // navigates, wherever the page's startup falls within that click. The posts page
 // lost early clicks for the same reason, so its first Read more is here too.
@@ -7,6 +9,8 @@ describe("clicking a link while the page starts", () => {
   // Startup is held at the script that hydrates the page until start() is called.
   let start = () => {}
   let started = Promise.resolve()
+  let source = ""
+  let held = false
 
   type Point = { x: number; y: number }
 
@@ -19,8 +23,9 @@ describe("clicking a link while the page starts", () => {
     return { x: page.left + scale * (box.left + box.width / 2), y: page.top + scale * (box.top + box.height / 2) }
   }
 
-  // The browser itself presses and releases: it only fires a click when both
-  // land on the same element, which cy.click() and cy.trigger() do not check.
+  // Real input, so the browser picks what is clicked from where the press and the
+  // release landed. When the link was replaced in between, that is not the link.
+  // cy.click() and cy.trigger() send the click to the link they were given.
   const mouse = (type: "mousePressed" | "mouseReleased", at: Point) =>
     cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Input.dispatchMouseEvent", params: { type, ...at, button: "left", clickCount: 1 } }))
 
@@ -44,8 +49,11 @@ describe("clicking a link while the page starts", () => {
     const visit = () => {
       cy.then(() => {
         started = new Promise((resolve) => (start = resolve))
+        source = path
+        held = false
       })
       cy.visit(path)
+      cy.wrap(null).should(() => expect(held, `startup of ${path} is held`).to.eq(true))
     }
 
     visit()
@@ -58,13 +66,18 @@ describe("clicking a link while the page starts", () => {
           .eq(index)
           .then(($link) => {
             const link = $link[0] as HTMLAnchorElement
-            const { pathname, search, textContent } = link
+            const { search, textContent } = link
+            const pathname = removeTrailingSlash(link.pathname)
             link.scrollIntoView({ block: "center", behavior: "instant" })
             click(centerOf(link))
+            // Cloudflare adds a trailing slash when the browser loads the page
+            // itself, and every page's canonical address ends in one.
             cy.location().should((location) => {
-              expect(location.pathname + location.search, `address after clicking "${textContent}"`).to.eq(pathname + search)
+              expect(removeTrailingSlash(location.pathname) + location.search, `address after clicking "${textContent}"`).to.eq(pathname + search)
             })
-            waitForStartup()
+            cy.get('link[rel="canonical"]').should(($canonical) => {
+              expect(removeTrailingSlash(new URL($canonical.prop("href")).pathname), `page shown after clicking "${textContent}"`).to.eq(pathname)
+            })
           })
       })
     })
@@ -74,7 +87,12 @@ describe("clicking a link while the page starts", () => {
     // A cached script never reaches cy.intercept, so it could not be held.
     cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Network.setCacheDisabled", params: { cacheDisabled: true } }))
     cy.intercept("/afph/**", { body: "" })
-    cy.intercept("/assets/entry.client-*.js", () => started)
+    cy.intercept("/assets/entry.client-*.js", ({ headers }) => {
+      // The page that a click opened asks for this script as well.
+      const { pathname } = new URL(String(headers.referer))
+      if (removeTrailingSlash(pathname) === removeTrailingSlash(source)) held = true
+      return started
+    })
   })
 
   afterEach(() => {
