@@ -18,8 +18,8 @@ describe("post cards with text enlarged to 200%", () => {
           const $date = $content.find("time")
           const labels = `${$category.text()} ${$date.text()}`
           // A missing label has no lines to measure, so it would pass every check below.
-          expect($category, `category of card ${index + 1}, "${labels}"`).to.be.visible
-          expect($date, `date of card ${index + 1}, "${labels}"`).to.be.visible
+          expect($category.filter(":visible"), `visible category on card ${index + 1}, "${labels}"`).to.have.length(1)
+          expect($date.filter(":visible"), `visible date on card ${index + 1}, "${labels}"`).to.have.length(1)
           expect($date.css("font-size"), "enlarged text").to.equal("24px")
 
           const categoryLines = textLines($category[0])
