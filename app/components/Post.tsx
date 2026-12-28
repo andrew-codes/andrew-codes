@@ -128,14 +128,15 @@ const H4: FC<PropsWithChildren<object>> = (props) => {
 // first grows to the right edge of the screen, and only then scrolls. cqw measures
 // the box around every page (root.tsx), and unlike vw it leaves out the scrollbar.
 const TableWrapper = styled("div")({
-  "--half-width": "calc(min(50vw, 683px) - 3rem)",
+  // For a browser without cqw: a table reaches at most 24px past the article, which is the page's side margin on a narrow screen. That never reaches the scrollbar, but the table is narrower than a picture and scrolls sooner.
+  "--half-width": "min(calc(min(50vw, 683px) - 3rem), calc(50% + 24px))",
   margin: "1.5rem 0 1.5rem calc(50% - var(--half-width))",
   width: "min-content",
   minWidth: "calc(2 * var(--half-width))",
-  // For a browser without cqw: a table ends 24px after the article, which is the page's side margin on a narrow screen. That never reaches the scrollbar, but the table scrolls sooner.
   maxWidth: "calc(50% + var(--half-width) + 24px)",
   // Not a second maxWidth: with var() in it, such a browser would accept the value and then drop the limit.
   "@supports (width: 1cqw)": {
+    "--half-width": "calc(min(50vw, 683px) - 3rem)",
     maxWidth: "calc(50cqw + var(--half-width))",
   },
   overflowX: "auto",
