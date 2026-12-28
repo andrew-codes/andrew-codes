@@ -1,4 +1,4 @@
-import { enlargeText } from "../support/text"
+import { enlargeText, setBrowserTextSize, textLines } from "../support/text"
 
 const sitemapPaths = () =>
   cy.request("/sitemap.xml").then((response) => Array.from((response.body as string).matchAll(/<loc>([^<]+)<\/loc>/g), ([, url]) => new URL(url).pathname))
@@ -116,6 +116,15 @@ describe("articles", () => {
         expect(table.getBoundingClientRect().right, "right edge of the table").to.be.at.most(visibleUpTo(table))
       })
   })
+
+  // The outer screen of a folding phone is this narrow. The column wraps for enlarged text only.
+  it("keep the first column of a table on one line on a 280px wide phone", () => {
+    cy.viewport(280, 653)
+    cy.visit("/posts/devtools-declared")
+    cy.contains("article td", "The configuration is").should(([cell]) => {
+      expect(textLines(cell), "lines the first cell takes").to.have.length(1)
+    })
+  })
 })
 
 describe("pages with text enlarged to 200%", () => {
@@ -180,6 +189,39 @@ describe("pages with text enlarged to 200%", () => {
         expect(column.left, "left edge of the last column").to.be.at.least(left)
         // A box scrolls by whole pixels, and a column can end between two.
         expect(column.right, "right edge of the last column").to.be.at.most(right + 1)
+      })
+  })
+})
+
+// Only Chromium has the command that sets its text size.
+describe("tables in articles", { browser: { family: "chromium" } }, () => {
+  afterEach(() => {
+    setBrowserTextSize(16)
+  })
+
+  it("keep their text size, and double it when the browser's text size is doubled", () => {
+    cy.viewport(390, 844)
+    cy.visit("/posts/devtools-declared")
+    const heading = () => cy.contains("article th", "Ansible")
+    const cell = () => cy.contains("article td", "The configuration is")
+    cell().should("have.css", "font-size", "14px")
+    heading().should("have.css", "font-size", "11px")
+    setBrowserTextSize(32)
+    cell().should("have.css", "font-size", "28px")
+    heading().should("have.css", "font-size", "22px")
+  })
+
+  // A first column on one line fills the screen at double size. Nothing then shows that the table has more columns.
+  it("show their second column on a 390px wide phone when the browser's text size is doubled", () => {
+    cy.viewport(390, 844)
+    cy.visit("/posts/devtools-declared")
+    setBrowserTextSize(32)
+    cy.contains("article td", "a list of tasks to run")
+      .should("have.css", "font-size", "28px")
+      .and(([cell]) => {
+        const edge = visibleUpTo(cell)
+        const inView = textLines(cell).filter(({ left, right }) => right > 0 && left < edge)
+        expect(inView, `lines of the second column that start before ${edge}px`).not.to.have.length(0)
       })
   })
 })
