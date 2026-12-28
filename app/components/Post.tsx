@@ -5,14 +5,14 @@ import MuiLink from "@mui/joy/Link"
 import List from "@mui/joy/List"
 import ListItem from "@mui/joy/ListItem"
 import ListItemContent from "@mui/joy/ListItemContent"
-import Modal from "@mui/joy/Modal"
+import Modal, { modalClasses } from "@mui/joy/Modal"
 import ModalClose from "@mui/joy/ModalClose"
 import ModalDialog from "@mui/joy/ModalDialog"
 import { useTheme } from "@mui/joy/styles"
 import styled from "@mui/joy/styles/styled"
 import Typography from "@mui/joy/Typography"
 import { Link as RemixLink } from "react-router"
-import { FC, FocusEvent, Fragment, MouseEvent, PropsWithChildren, ReactNode, useEffect, useRef, useState } from "react"
+import { FC, FocusEvent, Fragment, MouseEvent, PropsWithChildren, ReactNode, RefCallback, useEffect, useRef, useState } from "react"
 
 // Image (below) renders a block-level <div> wrapper for its full-bleed
 // breakout positioning. MDX/remark still wraps a markdown paragraph that
@@ -257,12 +257,14 @@ const Blockquote: FC<PropsWithChildren<{ children: Array<{ props: Record<string,
   )
 }
 
+// How wide a picture is on the post, and the least it is when opened.
+const PICTURE_WIDTH = "calc(min(100vw, 1366px) - 6rem)"
+
 const ImageWrapper = styled("div")({
   position: "relative",
   left: "50%",
   transform: "translateX(-50%)",
-  width: "calc(100vw - 6rem)",
-  maxWidth: "calc(1366px - 6rem)",
+  width: PICTURE_WIDTH,
   margin: "1.5rem 0",
   "@media (max-width: 640px)": {
     width: "100%",
@@ -296,10 +298,33 @@ const ButtonName = styled("span")({
   whiteSpace: "nowrap",
 })
 
+// Keeps the close button in view while an opened picture scrolls.
+const CloseButtonHolder = styled("div")({
+  position: "sticky",
+  top: 0,
+  zIndex: 1,
+  height: 0,
+})
+
+// Scrolling on past the end of a picture that is higher than the window must not move the page behind it.
+// Set only for such a picture, because in Chrome it also stops the page behind a picture that fits.
+const keepScrollInside: RefCallback<HTMLImageElement> = (opened) => {
+  const modal = opened?.closest<HTMLElement>(`.${modalClasses.root}`)
+  if (!opened || !modal) return
+  const observer = new ResizeObserver(() => {
+    modal.style.overscrollBehavior = modal.scrollHeight > modal.clientHeight ? "contain" : ""
+  })
+  observer.observe(modal)
+  observer.observe(opened)
+  return () => observer.disconnect()
+}
+
 const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
   const theme = useTheme()
   const picture = useRef<HTMLImageElement>(null)
   const [isOpen, setIsOpen] = useState(false)
+  // Width divided by height, unknown until the picture has loaded.
+  const [ratio, setRatio] = useState<number>()
   // The picture or its button: the one that has the focus, or gets it back on closing.
   const [focused, setFocused] = useState<HTMLElement>()
   const [isLargeScreen, setIsLargeScreen] = useState(false)
@@ -311,12 +336,15 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
   const hasButton = isLargeScreen || !!focused?.matches("button")
   const action = isLargeScreen ? "Enlarge picture" : "Window too narrow to enlarge picture"
 
+  const readRatio = ({ naturalWidth, naturalHeight }: HTMLImageElement) => setRatio(naturalWidth / naturalHeight || undefined)
+
   const keepFocused = (event: FocusEvent<HTMLElement>) => setFocused(event.currentTarget)
 
   const enlarge = (event: MouseEvent<HTMLElement>) => {
     if (!isLargeScreen) return
     // A screen reader can click without moving the focus.
     setFocused(event.currentTarget)
+    if (picture.current) readRatio(picture.current)
     setIsOpen(true)
   }
 
@@ -379,27 +407,45 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
         </EnlargeButton>
       )}
       {mounted && (
-        <Modal open={isOpen} onClose={() => setIsOpen(false)} disableScrollLock disableRestoreFocus>
+        <Modal
+          open={isOpen}
+          onClose={() => setIsOpen(false)}
+          disableScrollLock
+          disableRestoreFocus
+          // A picture that is higher than the window on the post is so here too, and scrolls. Joy's
+          // ModalOverflow does this as well, but it takes the focus from the dialog, which names the picture.
+          sx={{ display: "flex", overflow: "auto" }}
+        >
           <ModalDialog
             // ModalDialog's own label points at a DialogTitle, and there is none here.
             aria-labelledby={undefined}
             aria-label={description || "Enlarged picture"}
             layout="center"
             sx={{
+              // In the flow, so that the window scrolls to both ends of the picture.
+              position: "static",
+              transform: "none",
+              margin: "auto",
+              maxHeight: "none",
+              gap: 0,
               background: "transparent",
               border: "none",
               boxShadow: "none",
               p: 0,
             }}
           >
-            <ModalClose variant="solid" aria-label="Close" />
+            <CloseButtonHolder>
+              <ModalClose variant="solid" aria-label="Close" />
+            </CloseButtonHolder>
             <img
+              ref={keepScrollInside}
               src={props.src}
               alt={props.alt}
+              onLoad={(event) => readRatio(event.currentTarget)}
               style={{
-                maxWidth: "90vw",
-                maxHeight: "90vh",
-                objectFit: "contain",
+                minWidth: PICTURE_WIDTH,
+                // 90% of the window's height as a width, because a maxHeight beside the minWidth would distort the picture. The 8px are its border.
+                maxWidth: ratio ? `min(90vw, calc((90vh - 8px) * ${ratio} + 8px))` : "90vw",
                 borderRadius: theme.radius.md,
                 border: "4px solid rgba(0, 0, 0, 0.8)",
                 boxShadow: "0 0 0.5rem rgba(0, 0, 0, 0.3)",

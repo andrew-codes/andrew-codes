@@ -169,6 +169,85 @@ describe("posts", () => {
     pictureButtonNames().should("deep.equal", [])
   })
 
+  // Intent: opening a picture never shows it smaller than it is on the post, at any window width where pictures open.
+  for (const { kind, post, index } of [
+    { kind: "wider than the window", post: "devtools-declared", index: 0 },
+    { kind: "narrower than the post shows it", post: "devtools-declared", index: 2 },
+    { kind: "higher than the window", post: "voice-assistant", index: -1 },
+  ]) {
+    it(`never shows an opened picture smaller than on the post, for a file ${kind}`, () => {
+      // Until its file arrives, a picture is only its border, on the post and opened alike.
+      const hasLoaded = ([picture]: JQuery<HTMLImageElement>) => expect(picture.naturalWidth).to.be.greaterThan(0)
+      cy.viewport(1280, 900)
+      cy.visit(`/posts/${post}`)
+      cy.get<HTMLImageElement>("article img").eq(index).should("have.css", "cursor", "zoom-in").and(hasLoaded).click()
+      cy.get<HTMLImageElement>('[role="dialog"] img').should("be.visible").and(hasLoaded)
+
+      cy.get("article img")
+        .eq(index)
+        .then(([onPost]) => {
+          const opened = onPost.ownerDocument.querySelector('[role="dialog"] img')!
+          // Sizes the page's own frame, because cy.viewport() takes too long for this many windows.
+          const frame = window.parent.document.querySelector<HTMLElement>("iframe.aut-iframe")!
+          const frameStyle = frame.style.cssText
+          const smaller: string[] = []
+          for (let width = 1024; width <= 2560; width++) {
+            for (const height of [600, 900, 1440]) {
+              Object.assign(frame.style, { width: `${width}px`, height: `${height}px` })
+              const [before, after] = [onPost, opened].map((picture) => picture.getBoundingClientRect())
+              if (after.width < before.width || after.height < before.height) {
+                smaller.push(`window ${width}x${height}: ${before.width}x${before.height} on the post, ${after.width}x${after.height} opened`)
+              }
+            }
+          }
+          // Cypress keeps the frame for the tests that follow.
+          frame.style.cssText = frameStyle
+          expect(smaller.slice(0, 5)).to.deep.equal([])
+        })
+    })
+  }
+
+  it("scrolls an opened picture that is higher than the window and keeps its close button in view", () => {
+    cy.viewport(1280, 600)
+    cy.visit("/posts/voice-assistant")
+    cy.get("article img").last().should("have.css", "cursor", "zoom-in").click()
+    cy.get('[role="dialog"]').should("have.focus")
+    cy.window().its("scrollY").as("before", { type: "static" })
+
+    const closeButtonIsInView = () =>
+      cy.get('[role="dialog"] button').should(([button]) => {
+        const { left, top, width, height } = button.getBoundingClientRect()
+        expect(button.contains(button.ownerDocument.elementFromPoint(left + width / 2, top + height / 2))).to.equal(true)
+      })
+
+    cy.get('[role="dialog"] img').should(([picture]) => {
+      const { top, bottom } = picture.getBoundingClientRect()
+      expect(top, "top").to.be.within(0, 600)
+      expect(bottom, "bottom").to.be.greaterThan(600)
+    })
+    closeButtonIsInView()
+    cy.press(SPACE)
+    // Scroll positions are whole pixels, so the end can lie a part of a pixel below the window.
+    cy.get('[role="dialog"] img').should(([picture]) => expect(picture.getBoundingClientRect().bottom, "bottom").to.be.within(0, 601))
+    closeButtonIsInView()
+    // Pressed at the picture's end, it must not scroll the page behind instead. A page scrolls in the frames that follow the key.
+    cy.press(SPACE)
+    cy.window().then(async (win) => {
+      for (let frame = 0; frame < 20; frame++) await new Promise((resolve) => win.requestAnimationFrame(resolve))
+    })
+    cy.get("@before").then((before) => cy.window().its("scrollY").should("equal", before))
+  })
+
+  // Intent: only a picture that is higher than the window keeps the scrolling to itself.
+  it("scrolls the post behind an opened picture that fits the window", () => {
+    visitPictures()
+    cy.get("article img").eq(1).click()
+    cy.get('[role="dialog"]').should("have.focus")
+    cy.window().its("scrollY").as("before", { type: "static" })
+    cy.press(SPACE)
+    cy.get("@before").then((before) => cy.window().its("scrollY").should("be.greaterThan", before))
+  })
+
   it("has no button for a picture that does not open", () => {
     cy.viewport(1280, 900)
     cy.visit("/posts/voice-assistant")
