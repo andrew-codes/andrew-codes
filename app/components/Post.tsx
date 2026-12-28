@@ -60,8 +60,8 @@ const Link: FC<PropsWithChildren<{ href: string }>> = (props) => {
       to={props.href}
       sx={{
         textDecoration: "underline",
-        // A link is a flex box, which break-word leaves as wide as its longest word. Only this value lets a linked file name break.
-        overflowWrap: "anywhere",
+        // Joy's own value, inline-flex, makes the link one box. It then moves to the next line as a whole, and a line can break before the comma after it.
+        display: "inline",
       }}
     >
       {props.children}
@@ -175,11 +175,6 @@ const Table = styled("table")({
     "& tbody td:first-child": {
       whiteSpace: "normal",
     },
-  },
-
-  // Undoes the link's own value, which would let a narrow column cut a link into pieces instead of letting the table scroll.
-  "& a": {
-    overflowWrap: "break-word",
   },
 })
 

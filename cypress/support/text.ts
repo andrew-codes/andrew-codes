@@ -1,7 +1,7 @@
 // Measures each drawn line, not the element: an element's box can fill its row
 // wherever the text sits, and a short second line can drift inside the box of
 // the first.
-export const textLines = (element: HTMLElement) => {
+export const textLines = (element: HTMLElement | Text) => {
   const range = element.ownerDocument.createRange()
   range.selectNodeContents(element)
   return Array.from(range.getClientRects(), ({ left, right, top, bottom }) => ({ left, right, top, bottom, center: (left + right) / 2 }))
