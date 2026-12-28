@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import ts from "typescript"
 
 // A preview passes analytics on to the live PostHog, so the preview job runs a
@@ -7,7 +7,9 @@ import ts from "typescript"
 // hook in cypress/support/e2e.ts. Any other form stops the job, even one that
 // works, so a change to the hook has to come with a change here.
 
-const parse = (path: string) => ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest)
+// A missing file reads as an empty one, so an old branch gets the advice below
+// and not a stack trace.
+const parse = (path: string) => ts.createSourceFile(path, existsSync(path) ? readFileSync(path, "utf8") : "", ts.ScriptTarget.Latest)
 
 // Undefined for an object with a spread or a computed or repeated key, since
 // those can replace a value that was already read.

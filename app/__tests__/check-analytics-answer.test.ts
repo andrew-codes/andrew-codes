@@ -54,6 +54,7 @@ describe("the check before a suite runs on a preview", () => {
     ["passes the requests on in a later hook", SUPPORT, HOOK, `${hook}\nbeforeEach(() => {\n  cy.intercept("/afph/**", (req) => req.continue())\n})`],
     ["replaces the command that answers", SUPPORT, HOOK, `${hook}\nCypress.Commands.overwrite("intercept", () => {})`],
     ["loads no support file", CONFIG, SUPPORT_FILE, "supportFile: false"],
+    ["names a support file that is missing", CONFIG, SUPPORT_FILE, `supportFile: "cypress/support/gone.ts"`],
     ["can load another support file", CONFIG, `${SUPPORT_FILE},`, `${SUPPORT_FILE},\n    ...overrides,`],
     ["changes the configuration when it starts", CONFIG, "setupNodeEvents(on) {", "setupNodeEvents(on) {\n      if (process.env.CI) return { supportFile: false }"],
   ])("stops a suite that %s", (_, ...edit) => {
