@@ -47,7 +47,7 @@ const meta: MetaFunction<typeof loader> = ({ data, params }) => {
 }
 
 const TagsRoute = () => {
-  const { posts } = useLoaderData<typeof loader>()
+  const { posts, topic } = useLoaderData<typeof loader>()
 
   return (
     <Stack direction="column" spacing={4}>
@@ -69,7 +69,7 @@ const TagsRoute = () => {
         />
       </PageHeader>
       <Section>
-        <SectionHeader title="Featured" />
+        <SectionHeader title={`Posts tagged ${topic.label}`} />
         <Stack direction="row" flexWrap="wrap" gap={2}>
           {posts.map((post) => (
             <PostCard key={post.slug} post={post} />
