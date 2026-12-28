@@ -1,0 +1,128 @@
+---
+title: Who is driving? Agents vs Tests
+description: >-
+  An agent can click through an app on its own, so why write an end-to-end test? Here is how the two compare, and where an agent is the better choice.
+date: 2026-12-28
+category: engineering
+tags:
+  - ai
+  - testing
+---
+
+## Overview
+
+End-to-end (e2e) tests drive an app the way a user would. They click, they type, and they check what appears on the screen. An agent can do this without a test. Give it a running app and a goal, and it can work out for
+itself which button to press.
+
+So why not let an agent simply exercise the app instead of writing an e2e test to do the same thing? The simple answer is that they do different jobs. An agent is good at finding out what an app does, and a test is good
+at confirming that the app still does it. In this post, I'll compare the two on repeatability, failures, cost, and who can run them later. I'll also cover where an agent is the better choice.
+
+> See [My Developer Workflow, Delegated](/posts/workflow-delegated) for how agents and e2e tests fit into my own workflow.
+
+## Who Is Driving?
+
+Every run needs a driver, something that decides what to do next. When an agent exercises the app, the model is driving. It looks at the screen, picks an action, looks at the result, and decides when it is done. It makes
+those decisions again on every run, so two runs with the same goal can take different steps.
+
+When a test runs, the script is driving. Its author already made those decisions and wrote them down, which means you can read them, review them, and run them again. That author may well have been an agent. What matters
+is that the decisions were made before the run.
+
+Think of a taxi and a train. A taxi driver picks a route on every trip and can go around a closed road. A train follows its track and stops where the track is broken. I would take the taxi to explore a new city. To find
+out whether the track is still in one piece, I need the train.
+
+> An agent decides what to do during the run, while a test has those decisions made before it starts.
+
+## Is It Repeatable?
+
+A test is useful because we expect the same answer for the same code. An agent does not promise that. A [2026 study of computer use agents](https://arxiv.org/abs/2604.17849) had an agent attempt the same set of desktop
+tasks ten times. The agent completed about 78% of the tasks at least once, but only about 36% of them all ten times. The tasks and the model did not change between attempts.
+
+That is a benchmark and not your app, and a newer model may do better. However, if the same code can pass in the morning and fail in the afternoon, I cannot tell a broken app from an unlucky run.
+
+Tests are not perfect here, either. A flaky test is one that both passes and fails with the same code. Google [reported in 2016](https://testing.googleblog.com/2016/05/flaky-tests-at-google-and-how-we.html) that about
+1.5% of its test runs were flaky, and that almost 16% of its tests had some level of flakiness. Two desktop tests that fight over the same mouse and keyboard are one way to get there. The difference is that a flaky test
+is a defect, so we can look for the cause and fix it. An agent that takes a different path on its second run is working as designed.
+
+## What Does a Failure Tell You?
+
+A failed test names the step, what it expected, and what it found. If the script is the same one that passed yesterday, then something else has changed: the app, its data, or the machine it runs on. That is a short list
+to work through.
+
+A failed agent run adds one more suspect, which is the agent. It may have misread the screen or clicked in the wrong place. Anthropic lists this kind of mistake among the
+[limitations of computer use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool#limitations). You have to read back through what the agent did before you know whether the app is broken.
+
+A pass can be even harder to read. Say the Send button in a chat app does nothing when you click it. An agent with the goal of sending a message may notice this, press Enter instead, and report that the message was sent.
+It was! The button is still broken. A test that clicks Send and waits for the message to appear will fail at that step.
+
+> A test fails at the step that broke, even when there is another way to reach the goal.
+
+## What Does Each Run Cost?
+
+An agent pays for its decisions on every run. With Claude, each screenshot adds
+[roughly 1,000 to 1,800 input tokens](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool#manage-screenshot-history). A run with 20 screenshots adds 20,000 to 36,000 tokens for the pictures
+alone, and that is one scenario on one pull request.
+
+A test also costs tokens when an agent writes it or changes it. After that, a run needs a computer and no model. This site is a small example. Its Cypress suite runs twice on every pull request, once against a local
+build and once against the hosted preview. On [one recent pull request](https://github.com/andrew-codes/andrew-codes/pull/252), the job for the local build took just under four minutes, and that includes installing and
+building the site.
+
+Token prices change, so this is the point most likely to age badly. The other three do not depend on it.
+
+## Who Can Run It Later?
+
+A test is a file in the repository. A teammate can run it with one command, and so can the CI server or a different agent next year. It goes through review with the code it checks, and git keeps its history.
+
+You can keep a prompt in the repository as well. However, the prompt is only half of an agent run. The other half is the model, and
+[models are retired](https://platform.claude.com/docs/en/about-claude/model-deprecations) as new ones come out. Giving the same prompt to the next model is giving the same directions to a different driver.
+
+## Side by Side
+
+|                         | An agent exercises the app      | A test runs                      |
+| :---------------------- | :------------------------------ | :------------------------------- |
+| Who picks the steps     | The model, during the run       | The author, before the run       |
+| Same steps next time    | Not guaranteed                  | Yes                              |
+| Suspects in a failure   | The app, its setup or the agent | The app, its setup or the script |
+| Cost of another run     | Model tokens and machine time   | Machine time                     |
+| Who can run it later    | Anyone with access to the model | Anyone with the repository       |
+| The question it answers | What happens if I try this?     | Does this still work?            |
+
+## When Should the Agent Drive?
+
+A test has one large blind spot: it only checks what somebody thought to write down. Finding the rest is called [exploratory testing](https://martinfowler.com/bliki/ExploratoryTesting.html), where you learn about the
+software and choose the next thing to try as you go. This is where an agent is the better choice, and there are a few places I would use one:
+
+- **New features**: Nobody knows yet which steps are worth keeping.
+- **Vague bug reports**: "It broke when I resized the window" needs someone to try things until it breaks again.
+- **Looks and wording**: A label can be present, visible, and still make no sense.
+- **One-time checks**: A script that will only ever run once is rarely worth writing.
+
+This site has a real example. An agent was naming the enlarged pictures on my posts so that a screen reader can announce them. It moved to a picture with a screen reader, heard that the picture was clickable, and pressed
+Return. Nothing happened, because only a mouse could open it. The tests for that same change all passed. They opened the picture with a click, so they had no way to notice.
+
+The [fix](https://github.com/andrew-codes/andrew-codes/pull/248) came with tests that open and close a picture from the keyboard. The agent found the problem once, and those tests now look for it on every pull request.
+
+## Let the Agent Drive First
+
+With both available, the useful question is which one drives first. Here is the order I suggest:
+
+1. Give an agent a goal and let it explore the feature.
+2. Decide which of its findings you want to keep true.
+3. Have the agent write a test for each one.
+4. Break the feature on purpose and watch the test fail.
+5. Run the test on every pull request.
+
+Playwright already ships with this split. Its [test agents](https://playwright.dev/docs/test-agents) include a planner that explores the app and writes a plan, and a generator that turns the plan into test files. A third
+agent, the healer, repairs failing tests. It can also skip a test when it believes the feature is broken, so review its changes before you trust a passing run.
+
+The same order works for desktop apps. Playwright has [experimental support for Electron](https://playwright.dev/docs/api/class-electron), and [xa11y](https://xa11y.dev) drives native apps through the accessibility tree,
+which is the description of the screen that assistive tools read.
+
+> Use an agent to find the behavior and a test to keep it.
+
+## Final Thoughts
+
+None of this makes tests free. Somebody has to update them when the app changes on purpose, and they will never notice a problem that nobody described. This is why I would keep an agent exploring after the tests are
+written.
+
+There is one gap in this article that I have not addressed: where all of this runs. A desktop test can need the mouse and keyboard to itself, and so can an agent that clicks through the app. Two of them on the same
+machine will get in each other's way. I built [Backroom](https://github.com/andrew-codes/backroom), a tool that gives each run a desktop of its own, and I will cover it in an upcoming post.
