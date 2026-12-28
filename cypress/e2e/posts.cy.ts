@@ -1,12 +1,29 @@
 import { namesOf } from "../support/accessibility"
 
-const enlargeFirstPicture = () => {
+// Space, because the Enter of cy.press() does not press the button that has the focus.
+const { TAB, SPACE, ESC } = Cypress.Keyboard.Keys
+
+const visitPictures = () => {
   // Pictures open from 1024 pixels up.
   cy.viewport(1280, 900)
   cy.visit("/posts/devtools-declared")
   // The cursor changes once the page's code has started and the picture can open.
-  cy.get("article img").first().should("have.css", "cursor", "zoom-in").click()
+  cy.get("article img").first().should("have.css", "cursor", "zoom-in")
+}
+
+const enlargeFirstPicture = () => {
+  cy.get("article img").first().click()
   cy.get('[role="dialog"]').should("be.visible")
+}
+
+// By its text, which Orca needs in Chromium to say the button when the focus returns.
+const firstPictureButton = () => cy.contains("button", "Enlarge picture: Ansible versus Nix flow diagram")
+
+// Tab goes to the picture from the last link before it.
+const tabToFirstPicture = () => {
+  cy.contains("article a", "andrew-codes/devtools").focus()
+  cy.press(TAB)
+  firstPictureButton().should("have.focus")
 }
 
 describe("posts", () => {
@@ -31,6 +48,7 @@ describe("posts", () => {
   })
 
   it("names an enlarged picture by its description and names the button that closes it", () => {
+    visitPictures()
     enlargeFirstPicture()
 
     namesOf("dialog").should("deep.equal", ["Ansible versus Nix flow diagram"])
@@ -51,9 +69,84 @@ describe("posts", () => {
         res.body = res.body.replaceAll("Ansible versus Nix flow diagram", "")
       })
     })
+    visitPictures()
+    namesOf("button").its(0).should("equal", "Enlarge picture")
     enlargeFirstPicture()
 
     cy.get('[role="dialog"] img').should("have.attr", "alt", "")
     namesOf("dialog").should("deep.equal", ["Enlarged picture"])
+  })
+
+  // Intent, for the tests below: a person who uses only the keyboard or a screen
+  // reader can open a picture, close it, and land back on that picture.
+  it("opens a picture from the keyboard and returns to it", () => {
+    visitPictures()
+    namesOf("button").should("deep.equal", [
+      "Enlarge picture: Ansible versus Nix flow diagram",
+      "Enlarge picture: home.nix symlinking of agent files",
+      "Enlarge picture: Wezterm with starship prompt",
+      "Enlarge picture: Terminal screenshot of darwin-rebuild --list-generations",
+    ])
+
+    tabToFirstPicture()
+    cy.press(SPACE)
+    cy.get('[role="dialog"]').should("be.visible").and("have.focus")
+    cy.press(TAB)
+    cy.get('[role="dialog"] button').should("have.focus")
+    cy.press(SPACE)
+    cy.get('[role="dialog"]').should("not.exist")
+    firstPictureButton().should("have.focus")
+
+    cy.press(SPACE)
+    cy.get('[role="dialog"]').should("be.visible")
+    cy.press(ESC)
+    cy.get('[role="dialog"]').should("not.exist")
+    firstPictureButton().should("have.focus")
+  })
+
+  // Some screen readers click the picture itself instead of its button.
+  it("returns to a clicked picture without moving the page", () => {
+    visitPictures()
+    // Its top is out of view, so scrolling to it would move the page.
+    cy.get("article img")
+      .eq(1)
+      .then(([picture]) => cy.scrollTo(0, picture.offsetParent!.getBoundingClientRect().top + picture.ownerDocument.defaultView!.scrollY + 250))
+    cy.window().its("scrollY").as("before", { type: "static" })
+
+    cy.get("article img").eq(1).click({ scrollBehavior: false })
+    cy.get('[role="dialog"]').should("be.visible")
+    cy.press(ESC)
+    cy.get('[role="dialog"]').should("not.exist")
+    cy.get("article img").eq(1).should("have.focus")
+    cy.get("@before").then((before) => cy.window().its("scrollY").should("equal", before))
+  })
+
+  // Zooming the browser makes its window narrow in this way.
+  it("returns to a picture when the window became narrow while it was open", () => {
+    visitPictures()
+    tabToFirstPicture()
+    cy.press(SPACE)
+    cy.get('[role="dialog"]').should("be.visible")
+
+    cy.viewport(1000, 900)
+    cy.get("article img").eq(1).should("not.have.css", "cursor", "zoom-in")
+    cy.press(ESC)
+    cy.get('[role="dialog"]').should("not.exist")
+    firstPictureButton().should("have.focus")
+  })
+
+  it("has no button for a picture that does not open", () => {
+    cy.viewport(1280, 900)
+    cy.visit("/posts/voice-assistant")
+    cy.get("article img").last().should("have.css", "cursor", "zoom-in")
+    // The first picture of this post is a link to a video.
+    cy.get("article a img").should("have.length", 1)
+    // The other button opens a section of the post.
+    const section = "Trade-offs and Alternatives"
+    namesOf("button").should("deep.equal", [section, "Enlarge picture: Architecture diagram showing the Android app, Home Assistant, AI services, and Playnite Web"])
+
+    cy.viewport(1000, 900)
+    cy.get("article img").last().should("not.have.css", "cursor", "zoom-in")
+    namesOf("button").should("deep.equal", [section])
   })
 })
