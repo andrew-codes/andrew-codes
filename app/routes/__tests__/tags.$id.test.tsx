@@ -38,7 +38,6 @@ describe("tags route", () => {
     expect(html).toContain("My Developer Workbench, Revisited")
   })
 
-  // Bug: every topic page headed its list "Featured", including posts without the featured flag.
   it("heads the list with the topic's name, whether or not its posts are featured", async () => {
     listItems.current = devtoolsPosts
 
