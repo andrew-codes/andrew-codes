@@ -105,12 +105,12 @@ const TableWrapper = styled("div")({
   width: "calc(100vw - 6rem)",
   maxWidth: "calc(1366px - 6rem)",
   margin: "1.5rem 0",
+  overflowX: "auto",
   "@media (max-width: 640px)": {
     position: "static",
     width: "100%",
     left: "unset",
     transform: "none",
-    overflowX: "auto",
   },
 })
 
@@ -454,6 +454,10 @@ const CollapsibleSection: FC<PropsWithChildren<{ title: string }>> = ({ title, c
       }}
     >
       <AccordionSummary
+        slotProps={{
+          button: { sx: { flexWrap: "wrap", rowGap: 0 } },
+          indicator: { sx: { marginLeft: "auto" } },
+        }}
         sx={{
           fontSize: "var(--joy-fontSize-xl2)",
           fontWeight: 700,
@@ -471,7 +475,8 @@ const CollapsibleSection: FC<PropsWithChildren<{ title: string }>> = ({ title, c
           "--variant-plainActiveColor": "#c97a58",
         }}
       >
-        {title}
+        {/* As narrow as its longest word, then grown to the free space. So the arrow stays beside the title, and takes its own line only where enlarged text leaves no room for both. */}
+        <span style={{ width: "min-content", maxWidth: "100%", flexGrow: 1 }}>{title}</span>
       </AccordionSummary>
       <AccordionDetails sx={{ padding: 0 }}>{children}</AccordionDetails>
     </Accordion>
