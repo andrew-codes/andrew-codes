@@ -1,4 +1,5 @@
 import { namesOf, pressShiftTab, ringedIn } from "../support/accessibility"
+import { textLines } from "../support/text"
 
 // Space presses a button here, because the Enter of cy.press() does not press the button that has the focus. It does follow a link.
 const { TAB, SPACE, ESC, ENTER } = Cypress.Keyboard.Keys
@@ -295,5 +296,30 @@ describe("posts", () => {
         const followsLink = [left - 5, left + 5, right - 5, right + 5].map((x) => !!picture.ownerDocument.elementFromPoint(x, top + 20)?.closest("a"))
         expect(followsLink).to.deep.equal([false, true, true, false])
       })
+  })
+
+  it("breaks a link across lines like the words around it and keeps the comma after it", () => {
+    cy.viewport(320, 780)
+    cy.visit("/posts/devtools-declared")
+    cy.contains("article a", "My Developer Workbench, Revisited").should(([link]) => {
+      const lines = textLines(link)
+      expect(lines, "lines the link takes").to.have.length.above(1)
+      expect(lines[0].top, "line the link starts on").to.be.closeTo(textLines(link.previousSibling as Text).at(-1)!.top, 1)
+      expect(textLines(link.nextSibling as Text)[0].top, "line the comma is on").to.be.closeTo(lines.at(-1)!.top, 1)
+    })
+  })
+
+  // The site's focus ring would cover the comma after the link, so the link has its own way to show the focus.
+  it("shows the focus on a link by its background and a thick underline, without a ring over the comma after it", () => {
+    cy.viewport(320, 780)
+    cy.visit("/posts/devtools-declared")
+    cy.get("article header a").last().focus()
+    cy.press(TAB)
+    cy.contains("article a", "My Developer Workbench, Revisited")
+      .should("have.focus")
+      .and("have.css", "background-color", "rgb(255, 255, 255)")
+      .and("have.css", "color", "rgb(26, 25, 23)")
+      .and("have.css", "text-decoration-thickness", "3px")
+      .and("have.css", "outline-color", "rgba(0, 0, 0, 0)")
   })
 })

@@ -58,11 +58,21 @@ const Link: FC<PropsWithChildren<{ href: string }>> = (props) => {
       {...props}
       component={RemixLink}
       to={props.href}
-      sx={{
+      sx={(theme) => ({
         textDecoration: "underline",
-        // A link is a flex box, which break-word leaves as wide as its longest word. Only this value lets a linked file name break.
-        overflowWrap: "anywhere",
-      }}
+        // Joy's own value, inline-flex, makes the link one box. It then moves to the next line as a whole, and a line can break before the comma after it.
+        display: "inline",
+        [theme.focus.selector]: {
+          // The site's focus ring would cover the comma after the link. It is transparent and not gone, because Windows contrast themes take the background away and draw the ring in a color of their own.
+          outlineColor: "transparent",
+          color: theme.vars.palette.background.body,
+          backgroundColor: theme.vars.palette.neutral.plainColor,
+          textDecorationColor: theme.focus.default.outlineColor,
+          textDecorationThickness: "3px",
+          // Puts the underline and the tails of letters on the background too.
+          paddingBottom: "3px",
+        },
+      })}
     >
       {props.children}
     </MuiLink>
@@ -175,11 +185,6 @@ const Table = styled("table")({
     "& tbody td:first-child": {
       whiteSpace: "normal",
     },
-  },
-
-  // Undoes the link's own value, which would let a narrow column cut a link into pieces instead of letting the table scroll.
-  "& a": {
-    overflowWrap: "break-word",
   },
 })
 
