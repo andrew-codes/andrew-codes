@@ -96,7 +96,7 @@ const PostRoute = () => {
               <Typography level="h2" sx={{ [noRoomBesideTitle]: { alignSelf: "center", width: "min-content", minWidth: "100%", maxWidth: "calc(100% + 48px)" } }}>
                 {frontmatter.title}
               </Typography>
-              <Stack direction="column" alignItems="flex-end" spacing={0.25} sx={{ [noRoomBesideTitle]: { alignItems: "flex-start" } }}>
+              <Stack direction="column" alignItems="flex-end" spacing={0.25} sx={{ textAlign: "end", [noRoomBesideTitle]: { alignItems: "flex-start", textAlign: "start" } }}>
                 {!!frontmatter.date && (
                   <time dateTime={toIsoDate(frontmatter.date)}>
                     {tryFormatDate(frontmatter.date, {

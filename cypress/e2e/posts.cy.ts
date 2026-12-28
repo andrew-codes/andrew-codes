@@ -43,6 +43,15 @@ const drawnTexts = (element: HTMLElement) => {
   return drawn
 }
 
+// Only Chromium has the command that sets its text size.
+const visitWithTextSize = (post: string, textSize: number, width: number) => {
+  cy.viewport(width, 780)
+  cy.visit(`/posts/${post}`)
+  setBrowserTextSize(textSize)
+  cy.get("article header ul a").first().should("have.css", "font-size", `${textSize}px`)
+  cy.document().its("fonts.status").should("equal", "loaded")
+}
+
 describe("posts", () => {
   it("renders the post list and opens a post's detail page", () => {
     cy.visit("/posts")
@@ -334,17 +343,36 @@ describe("posts", () => {
       .and("have.css", "outline-color", "rgba(0, 0, 0, 0)")
   })
 
-  // Intent: when the tags of a post wrap, the next line starts with a tag and not with the dot between two tags, and every tag and dot stays on the screen.
-  // Only Chromium has the command that sets its text size.
-  describe("tags that wrap", { browser: { family: "chromium" } }, () => {
-    const visitWithTextSize = (post: string, textSize: number, width: number) => {
-      cy.viewport(width, 780)
-      cy.visit(`/posts/${post}`)
-      setBrowserTextSize(textSize)
-      cy.get("article header ul a").first().should("have.css", "font-size", `${textSize}px`)
-      cy.document().its("fonts.status").should("equal", "loaded")
-    }
+  // Intent: when the date of a post takes two lines, the month, the year and the reading time line up on the same side.
+  describe("a date on two lines", { browser: { family: "chromium" } }, () => {
+    afterEach(() => {
+      setBrowserTextSize(16)
+    })
 
+    for (const { place, side, textSize, width } of [
+      { place: "beside the title", side: "right", textSize: 16, width: 390 },
+      // At this size the date has no room beside the title.
+      { place: "under the title", side: "left", textSize: 56, width: 320 },
+    ] as const) {
+      it(`lines up with the reading time on the ${side} when it stands ${place}`, () => {
+        visitWithTextSize("guest-presence-detection", textSize, width)
+        cy.get("article header time").should(([date]) => {
+          const dateLines = textLines(date)
+          expect(dateLines, "lines the date takes").to.have.length(2)
+          const readingTime = date.nextElementSibling as HTMLElement
+          expect(readingTime.textContent).to.contain("min read")
+          const readingTimeLines = textLines(readingTime)
+          expect(readingTimeLines, "lines the reading time takes").to.have.length.above(0)
+          const header = date.closest("header")!.getBoundingClientRect()
+          const offsets = [...dateLines, ...readingTimeLines].map((line) => Math.abs(line[side] - header[side]))
+          expect(Math.max(...offsets), `furthest a line is from the ${side} edge`).to.be.at.most(1)
+        })
+      })
+    }
+  })
+
+  // Intent: when the tags of a post wrap, the next line starts with a tag and not with the dot between two tags, and every tag and dot stays on the screen.
+  describe("tags that wrap", { browser: { family: "chromium" } }, () => {
     afterEach(() => {
       setBrowserTextSize(16)
     })
