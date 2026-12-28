@@ -18,6 +18,10 @@ const meta: MetaFunction = () =>
     path: "/connect-with-me",
   })
 
+// rem follows the text size, so a tablet reaches this only with enlarged text. A card's text and button need about 24rem to sit side by side.
+const noRoomBesideText = "@container (max-width: 24rem)"
+const stacked = { flexDirection: "column", alignItems: "stretch" }
+
 const ConnectWithMeRoute = () => {
   return (
     <Stack direction="column" spacing={4}>
@@ -36,7 +40,7 @@ const ConnectWithMeRoute = () => {
       </PageHeader>
       <Section>
         <SectionHeader title="Connect with Me" />
-        <Stack component="ul" direction="column" spacing={2} sx={{ listStyle: "none", m: 0, p: 0 }}>
+        <Stack component="ul" direction="column" spacing={2} sx={{ listStyle: "none", m: 0, p: 0, containerType: "inline-size" }}>
           {socialLinks.map((link) => (
             <Card
               key={link.id}
@@ -47,10 +51,8 @@ const ConnectWithMeRoute = () => {
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: 2,
-                [theme.breakpoints.down("sm")]: {
-                  flexDirection: "column",
-                  alignItems: "stretch",
-                },
+                [theme.breakpoints.down("sm")]: stacked,
+                [noRoomBesideText]: stacked,
               })}
             >
               <Stack direction="column" spacing={0.5}>
@@ -66,7 +68,7 @@ const ConnectWithMeRoute = () => {
                 size="lg"
                 variant="solid"
                 color="primary"
-                sx={(theme) => ({ [theme.breakpoints.up("sm")]: { minWidth: "13rem" } })}
+                sx={(theme) => ({ [theme.breakpoints.up("sm")]: { minWidth: "13rem" }, [noRoomBesideText]: { minWidth: 0 } })}
                 aria-label={`${link.action} (opens in a new tab)`}
               >
                 {link.action}
