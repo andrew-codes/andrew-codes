@@ -10,14 +10,28 @@ const SectionHeader: FC<PropsWithChildren<{ title: string; fitScreen?: boolean }
 }) => {
   return (
     // The margin keeps a link at the right edge, also where it wraps to its own line.
-    <Stack direction="row" flexWrap={fitScreen ? "wrap" : "nowrap"} sx={{ "& > h2 ~ *": { marginLeft: "auto" } }}>
+    <Stack
+      direction="row"
+      flexWrap={fitScreen ? "wrap" : "nowrap"}
+      sx={{
+        // Like an article's title, a word wider than the text column grows into the page's side margins, 24px each, before it breaks.
+        alignSelf: "center",
+        width: "min-content",
+        minWidth: "100%",
+        maxWidth: "calc(100% + 48px)",
+        "& > h2 ~ *": { marginLeft: "auto" },
+      }}
+    >
       <Typography
         level="h2"
         fontWeight={700}
         sx={{
           fontSize: fitScreen ? "min(var(--joy-fontSize-xl2), 10vw)" : "xl2",
+          minWidth: 0,
+          overflowWrap: "break-word",
           borderLeft: "3px solid #b85c38",
-          paddingLeft: "0.75rem",
+          // The screen's width limits this gap when text is enlarged, so a long word gets the room. A 300px or wider screen never limits it at normal size.
+          paddingLeft: "min(0.75rem, 4vw)",
           color: "#f0ede4",
         }}
       >

@@ -12,35 +12,57 @@ const articlePaths = () =>
 
 const sectionButtons = "article [aria-expanded]"
 
-const openSections = () => {
-  // A click does nothing until the page's code has started. React adds its keys to the button then.
-  cy.get(sectionButtons)
-    .should(($buttons) => {
-      $buttons.each((_, button) => expect(Object.keys(button).join(), "keys React added").to.contain("__reactProps"))
-    })
-    .click({ multiple: true })
-}
-
-const expectToFit = (path: string, width: number) => {
+const whereSectionsExist = (check: () => void) => {
   cy.contains("h1", "Andrew Smith")
   cy.document().then((page) => {
-    const hasSections = page.querySelector(sectionButtons) !== null
-    if (hasSections) openSections()
-
-    cy.document().should(({ documentElement }) => {
-      expect(documentElement.scrollWidth, `width ${path} scrolls to`).to.be.at.most(width)
-    })
-
-    // An open section cuts off what does not fit, and the page stays as wide as the screen. So its content is measured too.
-    if (hasSections) {
-      cy.get('article [role="region"] > *')
-        .should("be.visible")
-        .and(($contents) => {
-          $contents.each((_, content) => expect(content.scrollWidth, `width of an open section on ${path}`).to.be.at.most(content.clientWidth))
-        })
-    }
+    if (page.querySelector(sectionButtons) !== null) check()
   })
 }
+
+// A click does nothing until the page's code has started. React adds its keys to the button then.
+const startedSectionButtons = () =>
+  cy.get(sectionButtons).should(($buttons) => {
+    $buttons.each((_, button) => expect(Object.keys(button).join(), "keys React added").to.contain("__reactProps"))
+  })
+
+const openSections = () => whereSectionsExist(() => startedSectionButtons().click({ multiple: true }))
+
+const expectToFit = (path: string, width: number) => {
+  cy.document().should(({ documentElement }) => {
+    expect(documentElement.scrollWidth, `width ${path} scrolls to on a ${width}px wide screen`).to.be.at.most(width)
+  })
+
+  // An open section cuts off what does not fit, and the page stays as wide as the screen. So its content is measured too.
+  whereSectionsExist(() => {
+    cy.get('article [role="region"] > *')
+      .should("be.visible")
+      .and(($contents) => {
+        $contents.each((_, content) => expect(content.scrollWidth, `width of an open section on ${path}`).to.be.at.most(content.clientWidth))
+      })
+  })
+}
+
+const expectWholeWord = (title: HTMLElement, word: string, width: number) => {
+  const text = title.firstChild as Text
+  const range = title.ownerDocument.createRange()
+  range.setStart(text, text.data.indexOf(word))
+  range.setEnd(text, text.data.indexOf(word) + word.length)
+  const lines = Array.from(range.getClientRects())
+  expect(lines, `lines "${word}" takes`).to.have.length(1)
+  expect(lines[0].left, `left edge of "${word}"`).to.be.at.least(0)
+  expect(lines[0].right, `right edge of "${word}"`).to.be.at.most(width)
+}
+
+// Content wider than the box around it is still in view, unless that box cuts it off.
+const visibleUpTo = (element: HTMLElement) => {
+  let edge = element.ownerDocument.documentElement.clientWidth
+  for (let box = element.parentElement; box !== null; box = box.parentElement) {
+    if (getComputedStyle(box).overflowX !== "visible") edge = Math.min(edge, box.getBoundingClientRect().right)
+  }
+  return edge
+}
+
+const wideTable = () => cy.contains("th", "Extension Name").closest("table").parent()
 
 describe("pages on a 360px wide phone", () => {
   // Many Android phones are this wide.
@@ -54,6 +76,7 @@ describe("pages on a 360px wide phone", () => {
       // The sitemap leaves out /connect.
       listed.concat("/connect").forEach((path) => {
         cy.visit(path)
+        openSections()
         expectToFit(path, width)
       })
     })
@@ -67,19 +90,7 @@ describe("articles", () => {
     articlePaths().then((articles) => {
       articles.forEach((path) => {
         cy.visit(path)
-        expectToFit(path, width)
-      })
-    })
-  })
-
-  it("fit a 390px wide phone without scrolling sideways when text is enlarged to 200%", () => {
-    const width = 390
-    cy.viewport(width, 844)
-    articlePaths().then((articles) => {
-      articles.forEach((path) => {
-        cy.visit(path)
-        enlargeText()
-        cy.get("article time").should("have.css", "font-size", "32px")
+        openSections()
         expectToFit(path, width)
       })
     })
@@ -92,15 +103,83 @@ describe("articles", () => {
     enlargeText()
     cy.get("article header h2")
       .should("have.css", "font-size", "60px")
-      .and(([title]) => {
-        const text = title.firstChild as Text
-        const word = title.ownerDocument.createRange()
-        word.setStart(text, text.data.indexOf("Craftsmanship"))
-        word.setEnd(text, text.data.indexOf("Craftsmanship") + "Craftsmanship".length)
-        const lines = Array.from(word.getClientRects())
-        expect(lines, "lines the word takes").to.have.length(1)
-        expect(lines[0].left, "left edge of the word").to.be.at.least(0)
-        expect(lines[0].right, "right edge of the word").to.be.at.most(390)
+      .and(([title]) => expectWholeWord(title, "Craftsmanship", 390))
+  })
+
+  // This table needs more room than a picture gets here, and less than the screen has.
+  it("show all of a wide table that fits a 675px wide screen", () => {
+    cy.viewport(675, 900)
+    cy.visit("/posts/devtools")
+    wideTable()
+      .find("table")
+      .should(([table]) => {
+        expect(table.getBoundingClientRect().right, "right edge of the table").to.be.at.most(visibleUpTo(table))
+      })
+  })
+})
+
+describe("pages with text enlarged to 200%", () => {
+  it("fit phones and tablets without scrolling sideways", () => {
+    sitemapPaths().then((listed) => {
+      expect(listed, "pages in the sitemap").to.include.members(["/posts/devtools", "/posts/voice-assistant", "/tags/craftsmanship"])
+
+      listed.concat("/connect").forEach((path) => {
+        cy.visit(path)
+        enlargeText()
+        // An article's own text has to grow too. A page whose text stays small would fit without showing anything.
+        cy.get(path.startsWith("/posts/") ? "article time" : "html").should("have.css", "font-size", "32px")
+        openSections()
+        ;[320, 360, 390, 768].forEach((width) => {
+          cy.viewport(width, 844)
+          expectToFit(path, width)
+        })
+      })
+    })
+  })
+
+  it("keep a topic's title at full size and its words whole on a 320px wide phone", () => {
+    cy.viewport(320, 780)
+    cy.visit("/tags/craftsmanship")
+    enlargeText()
+    cy.contains("h2", "Posts tagged")
+      .should("have.css", "font-size", "48px")
+      .and(([title]) => expectWholeWord(title, "craftsmanship", 320))
+  })
+
+  ;[320, 360].forEach((width) => {
+    it(`open and close a section with its arrow on a ${width}px wide phone`, () => {
+      const arrow = `${sectionButtons} svg`
+      const content = 'article [role="region"] > *'
+      cy.viewport(width, 780)
+      cy.visit("/posts/voice-assistant")
+      enlargeText()
+      startedSectionButtons().should("have.css", "font-size", "48px")
+      cy.get(arrow)
+        .should("be.visible")
+        .and(([icon]) => {
+          const { left, right } = icon.getBoundingClientRect()
+          expect(left, "left edge of the arrow").to.be.at.least(0)
+          expect(right, "right edge of the arrow").to.be.at.most(width)
+        })
+      cy.get(arrow).click()
+      cy.get(content).should("be.visible")
+      cy.get(arrow).click()
+      cy.get(content).should("not.be.visible")
+    })
+  })
+
+  it("let a wide table scroll to its last column on a 768px wide tablet", () => {
+    cy.viewport(768, 1024)
+    cy.visit("/posts/devtools")
+    enlargeText()
+    wideTable()
+      .scrollTo("right")
+      .should(([box]) => {
+        const column = box.querySelector("th:last-child")!.getBoundingClientRect()
+        const { left, right } = box.getBoundingClientRect()
+        expect(column.left, "left edge of the last column").to.be.at.least(left)
+        // A box scrolls by whole pixels, and a column can end between two.
+        expect(column.right, "right edge of the last column").to.be.at.most(right + 1)
       })
   })
 })
