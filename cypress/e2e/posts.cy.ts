@@ -337,6 +337,14 @@ describe("posts", () => {
   // Intent: when the tags of a post wrap, the next line starts with a tag and not with the dot between two tags, and every tag and dot stays on the screen.
   // Only Chromium has the command that sets its text size.
   describe("tags that wrap", { browser: { family: "chromium" } }, () => {
+    const visitWithTextSize = (post: string, textSize: number, width: number) => {
+      cy.viewport(width, 780)
+      cy.visit(`/posts/${post}`)
+      setBrowserTextSize(textSize)
+      cy.get("article header ul a").first().should("have.css", "font-size", `${textSize}px`)
+      cy.document().its("fonts.status").should("equal", "loaded")
+    }
+
     afterEach(() => {
       setBrowserTextSize(16)
     })
@@ -349,11 +357,7 @@ describe("posts", () => {
       { textSize: 56, post: "devtools-declared" },
     ]) {
       it(`start each line with a tag and stay on the screen when the browser's text size is ${textSize}px`, () => {
-        cy.viewport(320, 780)
-        cy.visit(`/posts/${post}`)
-        setBrowserTextSize(textSize)
-        cy.get("article header ul a").first().should("have.css", "font-size", `${textSize}px`)
-        cy.document().its("fonts.status").should("equal", "loaded")
+        visitWithTextSize(post, textSize, 320)
         cy.get("article header ul").should(([list]) => {
           const drawn = drawnTexts(list)
           const starts = drawn.filter(({ left, top, bottom }) => !drawn.some((other) => other.left < left && other.top < bottom && other.bottom > top))
@@ -366,5 +370,17 @@ describe("posts", () => {
         })
       })
     }
+
+    // At this width the longest tag fits the screen with its dot, and does not fit with the empty 8px after the dot too.
+    it("keep a tag in one piece when it fits the screen together with its dot", () => {
+      visitWithTextSize("devtools-declared", 56, 355)
+      cy.get("article header ul a").should((tags) => {
+        const broken = tags.toArray().filter((tag) => textLines(tag).length > 1)
+        expect(
+          broken.map((tag) => tag.textContent),
+          "tags on more than one line",
+        ).to.deep.equal([])
+      })
+    })
   })
 })
