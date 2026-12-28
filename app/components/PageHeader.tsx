@@ -49,7 +49,8 @@ const PageHeader: FC<PropsWithChildren<{ portrait?: Portrait }>> = ({ children, 
           >
             Andrew Smith
           </Typography>
-          <Divider sx={{ mx: "4rem" }}>
+          {/* On phones the text is wider than the margins leave room for. Centering spills it evenly to both sides; the default spills it all to the right. */}
+          <Divider sx={{ mx: "4rem", justifyContent: "center" }}>
             <Typography
               level="body-lg"
               sx={(theme) => ({
