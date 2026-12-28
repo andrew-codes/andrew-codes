@@ -22,7 +22,11 @@ Agents can write and run end-to-end tests to verify changes to a desktop app. A 
 In [My Developer Workflow, Delegated](/posts/workflow-delegated), I wrote about running several threads of work at the same time. A worktree gives each agent its own checkout, but it does not give each test its own
 desktop. I'll show how [Backroom](https://github.com/andrew-codes/backroom) gives those tests a desktop of their own.
 
+<div style={{ "--post-image-width": "100%" }}>
+
 ![A developer's computer beside two guest desktops, each with its own app window and pointer.](./public/files/desktop-test-guests.webp)
+
+</div>
 
 ## The Problem
 
@@ -52,7 +56,11 @@ I built Backroom around short-lived virtual machines to separate the desktops. I
 support, Backroom can [capture the guest's screen and send input to it](https://github.com/andrew-codes/backroom/blob/v1.4.0/docs/backends/index.md#host-focus), without taking focus from the host. The first test can now
 finish typing in one guest without closing the second test's menu in another.
 
+<div style={{ "--post-image-width": "100%" }}>
+
 ![Without Backroom, test activity shares the developer's desktop. With Backroom, the test runs on a separate guest desktop.](./public/files/shared-versus-guest.webp)
+
+</div>
 
 ## How Does a Test Run?
 
@@ -80,7 +88,11 @@ file.
 If a test needs more memory, I can review that change in `backroom.yaml` without building or uploading a new image. Two runs can boot from the same base image with different configurations. Pin the image by digest if you
 want both runs to start from the same image content.
 
+<div style={{ "--post-image-width": "100%" }}>
+
 ![Backroom combines the backroom.yaml definition and a separately built machine image to start a guest VM.](./public/files/config-and-image.webp)
+
+</div>
 
 ## What Works Today?
 

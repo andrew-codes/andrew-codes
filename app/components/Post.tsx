@@ -277,7 +277,7 @@ const ImageWrapper = styled("div")({
   position: "relative",
   left: "50%",
   transform: "translateX(-50%)",
-  width: PICTURE_WIDTH,
+  width: `var(--post-image-width, ${PICTURE_WIDTH})`,
   margin: "1.5rem 0",
   "@media (max-width: 640px)": {
     width: "100%",
