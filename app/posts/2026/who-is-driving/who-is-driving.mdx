@@ -47,8 +47,9 @@ expects one exact reply can pass on one run and fail on the next, even though th
 
 An agent may be better able to reduce this flake. It can read the reply and judge whether the question was answered, no matter which words the bot picked.
 
-However, an agent brings some variation of its own. A [2026 study of computer use agents](https://arxiv.org/abs/2604.17849) had an agent attempt the same desktop tasks ten times. It completed about 78% of the tasks at
-least once, but only about 36% of them all ten times.
+However, an agent brings some variation of its own. It can misjudge where to click, which Anthropic includes in its
+[limitations of computer use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool#understand-computer-use-limitations). A [2026 study of computer use agents](https://arxiv.org/abs/2604.17849)
+had an agent attempt the same desktop tasks ten times. It completed about 78% of the tasks at least once, but only about 36% of them all ten times.
 
 ### Control the Dependency
 
@@ -67,9 +68,7 @@ cy.contains("button", "Send").click()
 cy.contains("Your order ships on Friday.").should("be.visible")
 ```
 
-The first command answers the chat request, so the real bot is never called. For years, Cypress did this with its own proxy between the browser and the server, and it still does for Firefox. As of
-[version 16](https://docs.cypress.io/app/guides/native-network-interception), it intercepts the traffic inside the browser for Chrome and Edge. The test controls the reply either way. There is one limit to know about:
-`cy.intercept` cannot mock the messages of a WebSocket, which some chat apps use. [Playwright can](https://playwright.dev/docs/mock#mock-websockets).
+The first command intercepts the chat request and answers it, so the real bot is never called. The test controls the reply, and the app does not know the difference.
 
 ### Desktop Apps
 
@@ -83,8 +82,7 @@ Cypress tests what runs in a browser. For a desktop app, a proxy such as [mitmpr
 ### What a Mock Does Not Prove
 
 A mocked reply proves that the app can send a message and show what comes back. It says nothing about whether the real bot answers well, or answers at all. If the service changes the format of its replies, then the
-mocked test will keep passing while the app is broken. The Cypress docs [name this drawback](https://docs.cypress.io/app/guides/network-requests#Stub-Responses) too, and suggest one true end-to-end test with the rest
-mocked.
+mocked test will keep passing while the app is broken. To cover this, the Cypress docs [suggest](https://docs.cypress.io/app/guides/network-requests#Stub-Responses) one true end-to-end test with the rest mocked.
 
 ## Who Gets the Account?
 
