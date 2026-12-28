@@ -157,6 +157,7 @@ const Recommendation: FC<
             })}
           >
             <ModalClose
+              aria-label="Close"
               sx={(theme) => ({
                 position: "absolute",
                 top: "-1rem",

@@ -33,6 +33,15 @@ describe("recommendations page", () => {
     cy.get('[role="dialog"]').should("contain.text", "Russell Thatcher").and("contain.text", "top tier consultant")
   })
 
+  // The button shows only an icon, so a screen reader has nothing else to call it by.
+  it("names the button that closes a full recommendation", () => {
+    cy.visit("/recommendations")
+
+    cy.contains(".MuiCard-root", "Russell Thatcher").contains("button", "Read more").click()
+    cy.get('[role="dialog"] button[aria-label="Close"]').click()
+    cy.get('[role="dialog"]').should("not.exist")
+  })
+
   it("publishes one Review per recommendation as JSON-LD", () => {
     cy.visit("/recommendations")
 
