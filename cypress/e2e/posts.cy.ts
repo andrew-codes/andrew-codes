@@ -1,4 +1,4 @@
-import { namesOf } from "../support/accessibility"
+import { namesOf, pressShiftTab } from "../support/accessibility"
 
 // Space, because the Enter of cy.press() does not press the button that has the focus.
 const { TAB, SPACE, ESC } = Cypress.Keyboard.Keys
@@ -19,9 +19,13 @@ const enlargeFirstPicture = () => {
 // By its text, which Orca needs in Chromium to say the button when the focus returns.
 const firstPictureButton = () => cy.contains("button", "Enlarge picture: Ansible versus Nix flow diagram")
 
-// Tab goes to the picture from the last link before it.
+// The button of a picture lies beside it. The page's other buttons do not count.
+const pictureButtonNames = () => namesOf("button", "article img ~ button")
+
+const linkBeforeFirstPicture = () => cy.contains("article a", "andrew-codes/devtools")
+
 const tabToFirstPicture = () => {
-  cy.contains("article a", "andrew-codes/devtools").focus()
+  linkBeforeFirstPicture().focus()
   cy.press(TAB)
   firstPictureButton().should("have.focus")
 }
@@ -70,7 +74,7 @@ describe("posts", () => {
       })
     })
     visitPictures()
-    namesOf("button").its(0).should("equal", "Enlarge picture")
+    pictureButtonNames().its(0).should("equal", "Enlarge picture")
     enlargeFirstPicture()
 
     cy.get('[role="dialog"] img').should("have.attr", "alt", "")
@@ -81,7 +85,7 @@ describe("posts", () => {
   // reader can open a picture, close it, and land back on that picture.
   it("opens a picture from the keyboard and returns to it", () => {
     visitPictures()
-    namesOf("button").should("deep.equal", [
+    pictureButtonNames().should("deep.equal", [
       "Enlarge picture: Ansible versus Nix flow diagram",
       "Enlarge picture: home.nix symlinking of agent files",
       "Enlarge picture: Wezterm with starship prompt",
@@ -128,11 +132,26 @@ describe("posts", () => {
     cy.press(SPACE)
     cy.get('[role="dialog"]').should("be.visible")
 
-    cy.viewport(1000, 900)
+    // The width of a phone. A picture lies differently in the page there.
+    cy.viewport(390, 900)
     cy.get("article img").eq(1).should("not.have.css", "cursor", "zoom-in")
     cy.press(ESC)
     cy.get('[role="dialog"]').should("not.exist")
-    firstPictureButton().should("have.focus")
+    firstPictureButton()
+      .should("have.focus")
+      .and("have.css", "outline-style", "solid")
+      .then(([button]) => {
+        const { x, y, width, height } = button.ownerDocument.querySelector("article img")!.getBoundingClientRect()
+        expect(button.getBoundingClientRect()).to.include({ x, y, width, height })
+      })
+
+    // It only took the focus back. A picture does not open or stop Tab at this width.
+    cy.press(SPACE)
+    cy.get('[role="dialog"]').should("not.exist")
+    cy.press(TAB)
+    firstPictureButton().should("not.exist")
+    pressShiftTab()
+    linkBeforeFirstPicture().should("have.focus")
   })
 
   it("has no button for a picture that does not open", () => {
@@ -141,12 +160,10 @@ describe("posts", () => {
     cy.get("article img").last().should("have.css", "cursor", "zoom-in")
     // The first picture of this post is a link to a video.
     cy.get("article a img").should("have.length", 1)
-    // The other button opens a section of the post.
-    const section = "Trade-offs and Alternatives"
-    namesOf("button").should("deep.equal", [section, "Enlarge picture: Architecture diagram showing the Android app, Home Assistant, AI services, and Playnite Web"])
+    pictureButtonNames().should("deep.equal", ["Enlarge picture: Architecture diagram showing the Android app, Home Assistant, AI services, and Playnite Web"])
 
     cy.viewport(1000, 900)
     cy.get("article img").last().should("not.have.css", "cursor", "zoom-in")
-    namesOf("button").should("deep.equal", [section])
+    pictureButtonNames().should("deep.equal", [])
   })
 })

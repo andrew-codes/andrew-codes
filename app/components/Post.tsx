@@ -12,7 +12,7 @@ import { useTheme } from "@mui/joy/styles"
 import styled from "@mui/joy/styles/styled"
 import Typography from "@mui/joy/Typography"
 import { Link as RemixLink } from "react-router"
-import { FC, Fragment, MouseEvent, PropsWithChildren, ReactNode, useEffect, useRef, useState } from "react"
+import { FC, FocusEvent, Fragment, MouseEvent, PropsWithChildren, ReactNode, useEffect, useRef, useState } from "react"
 
 // Image (below) renders a block-level <div> wrapper for its full-bleed
 // breakout positioning. MDX/remark still wraps a markdown paragraph that
@@ -241,7 +241,6 @@ const ImageWrapper = styled("div")({
   maxWidth: "calc(1366px - 6rem)",
   margin: "1.5rem 0",
   "@media (max-width: 640px)": {
-    position: "static",
     width: "100%",
     left: "unset",
     transform: "none",
@@ -282,14 +281,21 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
   const [mounted, setMounted] = useState(false)
   const description = props.alt.trim()
 
-  // Zooming the browser can make an open picture's window narrow. The picture
-  // stays openable then, because the focus returns to its button on closing.
-  const canEnlarge = isLargeScreen || !!opener
+  // Zooming the browser can make an open picture's window narrow. The button that
+  // opened it then stays to take the focus back, and goes when the focus leaves it.
+  const hasButton = isLargeScreen || !!opener?.matches("button")
 
   const enlarge = (event: MouseEvent<HTMLElement>) => {
-    if (!canEnlarge) return
+    if (!isLargeScreen) return
     setOpener(event.currentTarget)
     setIsOpen(true)
+  }
+
+  const forgetOpener = (event: FocusEvent<HTMLElement>) => {
+    // The opened picture takes the focus too, and so does another tab or window.
+    // The browser gives it back when the person returns to this page.
+    if (isOpen || document.activeElement === event.currentTarget) return
+    setOpener(undefined)
   }
 
   useEffect(() => {
@@ -323,8 +329,9 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
         ref={picture}
         src={props.src}
         alt={props.alt}
-        tabIndex={canEnlarge ? -1 : undefined}
+        tabIndex={isLargeScreen || opener ? -1 : undefined}
         onClick={enlarge}
+        onBlur={forgetOpener}
         style={{
           width: "100%",
           height: "auto",
@@ -332,12 +339,12 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
           borderRadius: theme.radius.md,
           border: "4px solid rgba(0, 0, 0, 0.8)",
           boxShadow: "0 0 0.5rem rgba(0, 0, 0, 0.3)",
-          cursor: canEnlarge ? "zoom-in" : undefined,
+          cursor: isLargeScreen ? "zoom-in" : undefined,
           outline: "none",
         }}
       />
-      {canEnlarge && (
-        <EnlargeButton type="button" onClick={enlarge}>
+      {hasButton && (
+        <EnlargeButton type="button" aria-disabled={!isLargeScreen} onClick={enlarge} onBlur={forgetOpener}>
           <ButtonName>{description ? `Enlarge picture: ${description}` : "Enlarge picture"}</ButtonName>
         </EnlargeButton>
       )}
