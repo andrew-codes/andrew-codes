@@ -66,7 +66,6 @@ const App: FC = () => {
         <Box
           sx={{
             width: "100vw",
-            minWidth: "380px",
             [theme.breakpoints.down("lg")]: {
               margin: 0,
               padding: theme.spacing(4, 3),

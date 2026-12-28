@@ -15,7 +15,6 @@ const Baseline = ({ children }: PropsWithChildren) => {
           },
           body: {
             margin: "0 auto",
-            minWidth: "390px",
             "@media print": {
               backgroundColor: "transparent !important",
               padding: "0 !important",
@@ -36,7 +35,6 @@ const Baseline = ({ children }: PropsWithChildren) => {
                 margin: "0.25in",
               },
             },
-            minWidth: "390px",
             scrollbarWidth: "thin",
             scrollbarColor: `${theme.palette.text.tertiary} transparent`,
             "&::-webkit-scrollbar": {
