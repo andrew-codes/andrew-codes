@@ -58,10 +58,13 @@ const H2: FC<PropsWithChildren<object>> = (props) => {
     <Typography
       {...props}
       level="h2"
+      fontSize="xl2"
       fontWeight={700}
       sx={{
-        // Keeps a long word whole when text is enlarged, like the article's title. Text at normal size never reaches the limit.
-        fontSize: "min(var(--joy-fontSize-xl2), 12.5vw)",
+        // Like the article's title, a word wider than the text column grows into the page's right margin, 24px, before it breaks.
+        width: "min-content",
+        minWidth: "100%",
+        maxWidth: "calc(100% + 24px)",
         lineHeight: 1.3,
         marginTop: "3rem",
         marginBottom: "0.75rem",

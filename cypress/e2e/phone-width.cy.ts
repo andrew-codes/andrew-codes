@@ -84,4 +84,23 @@ describe("articles", () => {
       })
     })
   })
+
+  // Full size and whole words were chosen over smaller titles and over broken words. At double size "Craftsmanship" is wider than the text column and narrower than the screen.
+  it("keep their title at full size and its words whole on a 390px wide phone when text is enlarged to 200%", () => {
+    cy.viewport(390, 844)
+    cy.visit("/posts/software-craftsmanship")
+    enlargeText()
+    cy.get("article header h2")
+      .should("have.css", "font-size", "60px")
+      .and(([title]) => {
+        const text = title.firstChild as Text
+        const word = title.ownerDocument.createRange()
+        word.setStart(text, text.data.indexOf("Craftsmanship"))
+        word.setEnd(text, text.data.indexOf("Craftsmanship") + "Craftsmanship".length)
+        const lines = Array.from(word.getClientRects())
+        expect(lines, "lines the word takes").to.have.length(1)
+        expect(lines[0].left, "left edge of the word").to.be.at.least(0)
+        expect(lines[0].right, "right edge of the word").to.be.at.most(390)
+      })
+  })
 })

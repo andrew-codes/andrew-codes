@@ -92,8 +92,8 @@ const PostRoute = () => {
         <Stack direction="column" spacing={2}>
           <Stack component="header" direction="column" spacing={0.25} sx={{ marginTop: "1.5rem", containerType: "inline-size" }}>
             <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ [noRoomBesideTitle]: { flexDirection: "column", rowGap: "0.25rem" } }}>
-              {/* One long word cannot wrap, so the screen's width limits the title's size. Text at normal size never reaches the limit. */}
-              <Typography level="h2" sx={{ fontSize: "min(var(--joy-fontSize-xl3), 13.5vw)" }}>
+              {/* With enlarged text, one long word can be wider than the text column. The title then grows into the page's side margins, 24px each, and a word breaks only when the screen itself is too narrow. */}
+              <Typography level="h2" sx={{ [noRoomBesideTitle]: { alignSelf: "center", width: "min-content", minWidth: "100%", maxWidth: "calc(100% + 48px)" } }}>
                 {frontmatter.title}
               </Typography>
               <Stack direction="column" alignItems="flex-end" spacing={0.25} sx={{ [noRoomBesideTitle]: { alignItems: "flex-start" } }}>
