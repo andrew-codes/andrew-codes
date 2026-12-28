@@ -13,6 +13,11 @@ const Baseline = ({ children }: PropsWithChildren) => {
           "*": {
             textSizeAdjust: "100%",
           },
+          // The browser's own focus ring, on a table or code that scrolls, reaches 2px in Chrome. In Firefox it reaches 3px, but Firefox scrolls to the middle of the window.
+          // The site's ring brings its own margin, in theme.ts.
+          ":focus-visible": {
+            scrollMargin: "2px",
+          },
           body: {
             margin: "0 auto",
             "@media print": {

@@ -1,4 +1,4 @@
-import { namesOf, pressShiftTab } from "../support/accessibility"
+import { namesOf, pressShiftTab, ringedIn } from "../support/accessibility"
 
 // Space presses a button here, because the Enter of cy.press() does not press the button that has the focus. It does follow a link.
 const { TAB, SPACE, ESC, ENTER } = Cypress.Keyboard.Keys
@@ -195,7 +195,7 @@ describe("posts", () => {
       .then(([link]) => {
         // The link is narrower than its picture, so a ring around the link would cross the picture.
         const { x, y, width, height } = link.querySelector("img")!.getBoundingClientRect()
-        const ringed = [link, ...link.querySelectorAll("*")].filter((element) => getComputedStyle(element).outlineStyle !== "none")
+        const ringed = ringedIn(link)
         expect(ringed).to.have.length(1)
         expect(ringed[0].getBoundingClientRect()).to.include({ x, y, width, height })
       })
