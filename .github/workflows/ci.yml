@@ -70,6 +70,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+      - name: Check that the tests stay off live analytics
+        # The preview passes analytics on to the live PostHog. A branch from
+        # before the suite answered those requests itself would send it test
+        # traffic.
+        run: |
+          if ! grep -qF '"/afph/' cypress/support/e2e.ts; then
+            echo "::error::The tests on this branch would send traffic to live PostHog, because cypress/support/e2e.ts does not answer the /afph requests. Update the branch from its target branch to run this check." >&2
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
