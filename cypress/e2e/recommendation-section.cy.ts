@@ -18,6 +18,9 @@ describe("recommendations with text enlarged to 200%", () => {
         enlargeText()
 
         cy.contains("section", "Recommendations").should(($section) => {
+          const root = $section[0].ownerDocument.documentElement
+          expect(Cypress.$(root).css("font-size"), "enlarged text").to.equal("32px")
+
           const expectOnScreen = (element: HTMLElement, name: string) => {
             const lines = textLines(element)
             expect(lines, `drawn lines of ${name}`).not.to.have.length(0)
@@ -41,7 +44,9 @@ describe("recommendations with text enlarged to 200%", () => {
             // A missing label has no edges to measure, so it would pass every check below.
             expect($name.filter(":visible"), `visible name of ${label}`).to.have.length(1)
             expect($company.filter(":visible"), `visible company of ${label}`).to.have.length(1)
-            expect($name.css("font-size"), "enlarged text").to.equal("36px")
+            // A label too long for its box ends in an ellipsis, and the box still fits.
+            const [text] = $company.find(".MuiChip-label")
+            expect(text.scrollWidth, `width of the company text of ${label}`).to.be.at.most(text.clientWidth)
 
             const box = card.getBoundingClientRect()
             expect(box.left, `left edge of the card of ${label}`).to.be.at.least(0)
@@ -54,7 +59,7 @@ describe("recommendations with text enlarged to 200%", () => {
               })
           })
 
-          expect($section[0].ownerDocument.documentElement.scrollWidth, "width the page scrolls to").to.be.at.most(width)
+          expect(root.scrollWidth, "width the page scrolls to").to.be.at.most(width)
         })
       })
     })
