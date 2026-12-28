@@ -44,6 +44,7 @@ const mdx = async (mdxFile: MdxPageFile, fileContents: Record<string, string> = 
       options.loader = {
         ...options.loader,
         ".png": "file",
+        ".webp": "file",
         ".svg": "file",
         ".mp4": "file",
         ".jpg": "file",
