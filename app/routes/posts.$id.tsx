@@ -19,6 +19,9 @@ import { toIsoDate, tryFormatDate } from "../libs/utils"
 
 const DEFAULT_POST_DESCRIPTION = "An article by Andrew Smith on technology and software engineering."
 
+// rem follows the text size, so a 320px or wider screen reaches this only with enlarged text. flex-wrap cannot do this: it would also move the date below every title that is longer than one line at normal size.
+const noRoomBesideTitle = "@container (max-width: 16rem)"
+
 const loader = async ({ params, request }: LoaderFunctionArgs) => {
   const { id } = params
   if (!id) {
@@ -82,13 +85,18 @@ const PostRoute = () => {
           width: "min(760px, 100%)",
           margin: "0 auto",
           padding: 0,
+          // Breaks a file name or a command that is wider than a whole line. Tables keep their width and scroll, because break-word does not make their columns narrower.
+          overflowWrap: "break-word",
         }}
       >
         <Stack direction="column" spacing={2}>
-          <Stack component="header" direction="column" spacing={0.25} sx={{ marginTop: "1.5rem" }}>
-            <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
-              <Typography level="h2">{frontmatter.title}</Typography>
-              <Stack direction="column" alignItems="flex-end" spacing={0.25}>
+          <Stack component="header" direction="column" spacing={0.25} sx={{ marginTop: "1.5rem", containerType: "inline-size" }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ [noRoomBesideTitle]: { flexDirection: "column", rowGap: "0.25rem" } }}>
+              {/* With enlarged text, one long word can be wider than the text column. The title then grows into the page's side margins, 24px each, and a word breaks only when the screen itself is too narrow. */}
+              <Typography level="h2" sx={{ [noRoomBesideTitle]: { alignSelf: "center", width: "min-content", minWidth: "100%", maxWidth: "calc(100% + 48px)" } }}>
+                {frontmatter.title}
+              </Typography>
+              <Stack direction="column" alignItems="flex-end" spacing={0.25} sx={{ [noRoomBesideTitle]: { alignItems: "flex-start" } }}>
                 {!!frontmatter.date && (
                   <time dateTime={toIsoDate(frontmatter.date)}>
                     {tryFormatDate(frontmatter.date, {
