@@ -65,6 +65,22 @@ describe("recommendations with text enlarged to 200%", () => {
     })
   })
 
+  it("doubles the text of every company", () => {
+    const expectCompanyText = (size: string) =>
+      cy.get(".MuiCard-root .MuiChip-label").should(($companies) => {
+        expect($companies, "companies").to.have.length(10)
+        $companies.each((_, company) => {
+          expect(Cypress.$(company).css("font-size"), `text size of "${company.textContent}"`).to.equal(size)
+        })
+      })
+
+    cy.viewport(390, 900)
+    cy.visit("/recommendations")
+    expectCompanyText("12px")
+    enlargeText()
+    expectCompanyText("24px")
+  })
+
   // The close button grows with the text, and a long name can reach across to it.
   it("keeps the close button of every full recommendation off the name and the company on a 390px screen", () => {
     cy.viewport(390, 900)

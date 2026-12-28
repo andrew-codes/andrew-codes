@@ -84,7 +84,10 @@ const Recommendation: FC<
                 color: "#c98a2a",
                 border: "0.5px solid rgba(201, 138, 42, 0.35)",
                 borderRadius: "4px",
-                fontSize: "12px",
+                fontSize: "xs",
+                // At 200% text the longest company fits a phone's card on one line only because this padding is in pixels and does not grow. Larger text wraps.
+                paddingInline: 1,
+                whiteSpace: "normal",
               }}
             >
               {company}
