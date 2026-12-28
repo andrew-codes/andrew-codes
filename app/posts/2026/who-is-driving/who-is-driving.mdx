@@ -1,7 +1,7 @@
 ---
 title: Who is driving? Agents vs Tests
 description: >-
-  An agent can click through an app on its own, so why write an end-to-end test? Here is how the two compare, and where an agent is the better choice.
+  An agent can drive your app, or it can write an e2e test that does. Here are the trade-offs in cost, unpredictable replies, and user accounts.
 date: 2026-12-28
 category: engineering
 tags:
@@ -11,118 +11,104 @@ tags:
 
 ## Overview
 
-End-to-end (e2e) tests drive an app the way a user would. They click, they type, and they check what appears on the screen. An agent can do this without a test. Give it a running app and a goal, and it can work out for
-itself which button to press.
+End-to-end (e2e) testing checks an app by using it the way a person would. With agents, there are two ways to do this. You can give an agent access to the app and let it drive the app on the computer. Or, you can have an
+agent write an e2e test and then run that test.
 
-So why not let an agent simply exercise the app instead of writing an e2e test to do the same thing? The simple answer is that they do different jobs. An agent is good at finding out what an app does, and a test is good
-at confirming that the app still does it. In this post, I'll compare the two on repeatability, failures, cost, and who can run them later. I'll also cover where an agent is the better choice.
+You may be asking, why not let an agent simply exercise the app instead of writing an e2e test to do the same thing? You can. In both scenarios, the same user behavior is applied to the app. The difference is in how
+those user actions get applied. That difference comes with trade-offs, and in this post I'll cover three of them: cost, replies that you do not control, and user accounts.
 
 > See [My Developer Workflow, Delegated](/posts/workflow-delegated) for how agents and e2e tests fit into my own workflow.
 
 ## Who Is Driving?
 
-Every run needs a driver, something that decides what to do next. When an agent exercises the app, the model is driving. It looks at the screen, picks an action, looks at the result, and decides when it is done. It makes
-those decisions again on every run, so two runs with the same goal can take different steps.
+Say the app is a chat app and the scenario is a simple one: type a message, click Send, and check the reply.
 
-When a test runs, the script is driving. Its author already made those decisions and wrote them down, which means you can read them, review them, and run them again. That author may well have been an agent. What matters
-is that the decisions were made before the run.
+When an agent runs this scenario, the model is driving. It looks at the screen, picks an action, and looks at the result before it picks the next one. It makes those decisions again on every run.
 
-Think of a taxi and a train. A taxi driver picks a route on every trip and can go around a closed road. A train follows its track and stops where the track is broken. I would take the taxi to explore a new city. To find
-out whether the track is still in one piece, I need the train.
+When a test runs this scenario, the script is driving. An agent may well have written the script, but the decisions were made before the run started. It clicks the same button and checks for the same thing every time.
 
 > An agent decides what to do during the run, while a test has those decisions made before it starts.
 
-## Is It Repeatable?
+## What Does It Cost?
 
-A test is useful because we expect the same answer for the same code. An agent does not promise that. A [2026 study of computer use agents](https://arxiv.org/abs/2604.17849) had an agent attempt the same set of desktop
-tasks ten times. The agent completed about 78% of the tasks at least once, but only about 36% of them all ten times. The tasks and the model did not change between attempts.
+Agent-driven scenarios are much more costly than a repeatable test, because you pay for the model's decisions on every run. With Claude, each screenshot adds
+[roughly 1,000 to 1,800 input tokens](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool#manage-screenshot-history). A scenario with 20 screenshots adds 20,000 to 36,000 tokens for the
+pictures alone. Run it on every pull request and you pay for those tokens on every pull request.
 
-That is a benchmark and not your app, and a newer model may do better. However, if the same code can pass in the morning and fail in the afternoon, I cannot tell a broken app from an unlucky run.
+A test also costs tokens when an agent writes it, and again when the app changes and the test has to change with it. Between those changes, a run needs a computer and no model. The Cypress tests for this site run twice
+on every pull request, once against a local build and once against the hosted preview. Neither run uses a single token.
 
-Tests are not perfect here, either. A flaky test is one that both passes and fails with the same code. Google [reported in 2016](https://testing.googleblog.com/2016/05/flaky-tests-at-google-and-how-we.html) that about
-1.5% of its test runs were flaky, and that almost 16% of its tests had some level of flakiness. Two desktop tests that fight over the same mouse and keyboard are one way to get there. The difference is that a flaky test
-is a defect, so we can look for the cause and fix it. An agent that takes a different path on its second run is working as designed.
+> Write the test once and run it as many times as you need.
 
-## What Does a Failure Tell You?
+## The Chat Bot Problem
 
-A failed test names the step, what it expected, and what it found. If the script is the same one that passed yesterday, then something else has changed: the app, its data, or the machine it runs on. That is a short list
-to work through.
+Some interactions are not in the control of the scenario. A chat bot is a good example. You send a message, and the reply is non-deterministic: the same question can come back with different words each time. A test that
+expects one exact reply can pass on one run and fail on the next, even though the app did not change. This is test flake.
 
-A failed agent run adds one more suspect, which is the agent. It may have misread the screen or clicked in the wrong place. Anthropic lists this kind of mistake among the
-[limitations of computer use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool#limitations). You have to read back through what the agent did before you know whether the app is broken.
+An agent may be better able to reduce this flake. It can read the reply and judge whether the question was answered, no matter which words the bot picked.
 
-A pass can be even harder to read. Say the Send button in a chat app does nothing when you click it. An agent with the goal of sending a message may notice this, press Enter instead, and report that the message was sent.
-It was! The button is still broken. A test that clicks Send and waits for the message to appear will fail at that step.
+However, an agent brings some variation of its own. A [2026 study of computer use agents](https://arxiv.org/abs/2604.17849) had an agent attempt the same desktop tasks ten times. It completed about 78% of the tasks at
+least once, but only about 36% of them all ten times.
 
-> A test fails at the step that broke, even when there is another way to reach the goal.
+### Control the Dependency
 
-## What Does Each Run Cost?
+You can also remove this flake without an agent, by controlling the dependency. The chat bot is a service that the app calls over the network. If the test sits between the two, then it can answer the app's request with a
+reply of its own, which is called a mock. The test already knows what that reply says. This is a man in the middle, placed there on purpose.
 
-An agent pays for its decisions on every run. With Claude, each screenshot adds
-[roughly 1,000 to 1,800 input tokens](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool#manage-screenshot-history). A run with 20 screenshots adds 20,000 to 36,000 tokens for the pictures
-alone, and that is one scenario on one pull request.
+It is not an uncommon approach. Cypress, a tool for testing web apps, has a [command for it](https://docs.cypress.io/api/commands/intercept):
 
-A test also costs tokens when an agent writes it or changes it. After that, a run needs a computer and no model. This site is a small example. Its Cypress suite runs twice on every pull request, once against a local
-build and once against the hosted preview. On [one recent pull request](https://github.com/andrew-codes/andrew-codes/pull/252), the job for the local build took just under four minutes, and that includes installing and
-building the site.
+```js
+cy.intercept("POST", "/api/chat", { body: { reply: "Your order ships on Friday." } })
 
-Token prices change, so this is the point most likely to age badly. The other three do not depend on it.
+cy.get("[name=message]").type("Where is my order?")
+cy.contains("button", "Send").click()
+cy.contains("Your order ships on Friday.").should("be.visible")
+```
 
-## Who Can Run It Later?
+The first line answers the chat request, so the real bot is never called. For years, Cypress did this with its own proxy between the browser and the server, and it still does for Firefox. As of
+[version 16](https://docs.cypress.io/app/guides/native-network-interception), it intercepts the traffic inside the browser for Chrome and Edge. The test controls the reply either way. There is one limit to know about:
+`cy.intercept` cannot mock the messages of a WebSocket, which some chat apps use. [Playwright can](https://playwright.dev/docs/mock#mock-websockets).
 
-A test is a file in the repository. A teammate can run it with one command, and so can the CI server or a different agent next year. It goes through review with the code it checks, and git keeps its history.
+### Desktop Apps
 
-You can keep a prompt in the repository as well. However, the prompt is only half of an agent run. The other half is the model, and
-[models are retired](https://platform.claude.com/docs/en/about-claude/model-deprecations) as new ones come out. Giving the same prompt to the next model is giving the same directions to a different driver.
+Cypress tests what runs in a browser. For a desktop app, a proxy such as [mitmproxy](https://docs.mitmproxy.org/stable/) can answer the requests instead. It needs two things from the app:
+
+- **The traffic**: The app has to send its requests through the proxy. Electron has a [switch](https://www.electronjs.org/docs/latest/api/command-line-switches#--proxy-serveraddressport) for this. Some apps ignore the
+  proxy settings of the operating system, and mitmproxy has [other modes](https://docs.mitmproxy.org/stable/concepts/modes/) to capture those.
+- **The trust**: The app has to [trust the proxy's certificate](https://docs.mitmproxy.org/stable/concepts/certificates/), or the proxy cannot read encrypted traffic. An app that only accepts its own certificate, known
+  as certificate pinning, will refuse the connection.
+
+### What a Mock Does Not Prove
+
+A mocked reply proves that the app can send a message and show what comes back. It says nothing about whether the real bot answers well, or answers at all. If the service changes the format of its replies, then the
+mocked test will keep passing while the app is broken. The Cypress docs [name this drawback](https://docs.cypress.io/app/guides/network-requests#Stub-Responses) too, and suggest one true end-to-end test with the rest
+mocked.
+
+## Who Gets the Account?
+
+Apps that require a sign-in have another constraint: test accounts. I've seen a finite number of accounts available, with each account only able to be signed in at one place at a time. This creates contention between
+you, all of your agents, and the rest of the team. Every run that signs in takes an account away from everyone else until it is done.
+
+An agent that drives the real app needs one of those accounts. An e2e test that controls its dependencies can control the sign-in as well. It answers the sign-in request with a mocked account, and it answers the requests
+that follow with mocked data. The app behaves as if a user is signed in. No real account is in use, so your tests are not waiting on anyone.
+
+The same drawback applies here. A mocked sign-in does not prove that a real person can sign in, or that the server turns away a stranger. Keep a test that signs in for real. That test still needs an account, but the
+others do not.
 
 ## Side by Side
 
-|                         | An agent exercises the app      | A test runs                      |
-| :---------------------- | :------------------------------ | :------------------------------- |
-| Who picks the steps     | The model, during the run       | The author, before the run       |
-| Same steps next time    | Not guaranteed                  | Yes                              |
-| Suspects in a failure   | The app, its setup or the agent | The app, its setup or the script |
-| Cost of another run     | Model tokens and machine time   | Machine time                     |
-| Who can run it later    | Anyone with access to the model | Anyone with the repository       |
-| The question it answers | What happens if I try this?     | Does this still work?            |
-
-## When Should the Agent Drive?
-
-A test has one large blind spot: it only checks what somebody thought to write down. Finding the rest is called [exploratory testing](https://martinfowler.com/bliki/ExploratoryTesting.html), where you learn about the
-software and choose the next thing to try as you go. This is where an agent is the better choice, and there are a few places I would use one:
-
-- **New features**: Nobody knows yet which steps are worth keeping.
-- **Vague bug reports**: "It broke when I resized the window" needs someone to try things until it breaks again.
-- **Looks and wording**: A label can be present, visible, and still make no sense.
-- **One-time checks**: A script that will only ever run once is rarely worth writing.
-
-This site has a real example. An agent was naming the enlarged pictures on my posts so that a screen reader can announce them. It moved to a picture with a screen reader, heard that the picture was clickable, and pressed
-Return. Nothing happened, because only a mouse could open it. The tests for that same change all passed. They opened the picture with a click, so they had no way to notice.
-
-The [fix](https://github.com/andrew-codes/andrew-codes/pull/248) came with tests that open and close a picture from the keyboard. The agent found the problem once, and those tests now look for it on every pull request.
-
-## Let the Agent Drive First
-
-With both available, the useful question is which one drives first. Here is the order I suggest:
-
-1. Give an agent a goal and let it explore the feature.
-2. Decide which of its findings you want to keep true.
-3. Have the agent write a test for each one.
-4. Break the feature on purpose and watch the test fail.
-5. Run the test on every pull request.
-
-Playwright already ships with this split. Its [test agents](https://playwright.dev/docs/test-agents) include a planner that explores the app and writes a plan, and a generator that turns the plan into test files. A third
-agent, the healer, repairs failing tests. It can also skip a test when it believes the feature is broken, so review its changes before you trust a passing run.
-
-The same order works for desktop apps. Playwright has [experimental support for Electron](https://playwright.dev/docs/api/class-electron), and [xa11y](https://xa11y.dev) drives native apps through the accessibility tree,
-which is the description of the screen that assistive tools read.
-
-> Use an agent to find the behavior and a test to keep it.
+|                       | An agent drives                            | A test drives                              |
+| :-------------------- | :----------------------------------------- | :----------------------------------------- |
+| Cost of another run   | Model tokens, machine time                 | Machine time                               |
+| A reply that varies   | The agent judges it                        | The test mocks it                          |
+| Accounts in use       | One for each run                           | None, with a mocked sign-in                |
+| What a pass tells you | It worked with the real services this time | The app works with the replies you gave it |
 
 ## Final Thoughts
 
-None of this makes tests free. Somebody has to update them when the app changes on purpose, and they will never notice a problem that nobody described. This is why I would keep an agent exploring after the tests are
-written.
+I would start with the test, and save the agent for the runs that need the real service. Checking what the real chat bot says is a good job for an agent, and it does not need to happen on every pull request.
 
-There is one gap in this article that I have not addressed: where all of this runs. A desktop test can need the mouse and keyboard to itself, and so can an agent that clicks through the app. Two of them on the same
-machine will get in each other's way. I built [Backroom](https://github.com/andrew-codes/backroom), a tool that gives each run a desktop of its own, and I will cover it in an upcoming post.
+An agent can drive the mocked app, too. Controlling the dependencies is part of how you set up the app, and it works no matter who is driving. That gives the accounts back to your team, but you still pay for every run.
+
+There is one gap in this article that I have not addressed: where all of this runs. Accounts are not the only thing to contend for. A desktop test can need the mouse and keyboard to itself, and so can an agent. I built
+[Backroom](https://github.com/andrew-codes/backroom), a tool that gives each run a desktop of its own, and I will cover it in an upcoming post.
