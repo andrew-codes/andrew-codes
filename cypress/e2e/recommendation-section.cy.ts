@@ -64,4 +64,31 @@ describe("recommendations with text enlarged to 200%", () => {
       })
     })
   })
+
+  // Found while fixing the cards: a name that no longer shares its row with the
+  // company reaches the close button, which grows with the text.
+  it("keeps the close button of every full recommendation off the name and the company on a 390px screen", () => {
+    cy.viewport(390, 900)
+    cy.visit("/recommendations")
+    enlargeText()
+
+    cy.get('.MuiCard-root button:contains("Read more")').each(($button) => {
+      cy.wrap($button).click()
+      cy.get('[role="dialog"]').should(($dialog) => {
+        const close = $dialog.find(".MuiModalClose-root")[0].getBoundingClientRect()
+        expect(close.height, "height of the close button, enlarged").to.equal(64)
+
+        const $name = $dialog.find<HTMLElement>("h3:visible")
+        const $company = $dialog.find<HTMLElement>(".MuiChip-root:visible")
+        expect($name, "visible name").to.have.length(1)
+        expect($company, "visible company").to.have.length(1)
+        ;[...textLines($name[0]), $company[0].getBoundingClientRect()].forEach((box) => {
+          const covered = box.right > close.left && box.top < close.bottom
+          expect(covered, `close button over "${$name.text()} ${$company.text()}"`).to.equal(false)
+        })
+      })
+      cy.get('[role="dialog"] .MuiModalClose-root').click()
+      cy.get('[role="dialog"]').should("not.exist")
+    })
+  })
 })

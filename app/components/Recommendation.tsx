@@ -192,7 +192,9 @@ const Recommendation: FC<
                   maxHeight: "100vh",
                   // Clear the close button, which now sits inside the
                   // dialog's top-right corner instead of floating above it.
-                  paddingTop: theme.spacing(7),
+                  // With a mouse the button is 2rem tall, so enlarged text
+                  // makes it taller than a fixed padding.
+                  paddingTop: `max(${theme.spacing(7)}, 2rem + ${theme.spacing(1.5)})`,
                 },
               })}
             >
