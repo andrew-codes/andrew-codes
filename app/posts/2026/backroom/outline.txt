@@ -1,25 +1,23 @@
 Backroom: A Desktop for Agents to Test On
 Editorial outline, not part of the published post
 
-Lead: A unit test can run in the background. A desktop check needs a screen, a keyboard, and a pointer. Give the guest its own.
+1. Overview
+   Agents run end-to-end tests after changing desktop apps. Two tests can share focus even if they have separate worktrees. Show the host and two guest desktops.
 
-1. Why a Separate Desktop?
-   Follow the delegated-workflow post with the part a worktree cannot separate: a desktop session. Define host and guest, then add why Andrew built Backroom and a real check that made the problem concrete.
+2. The Problem
+   Follow the Send and context-menu tests through the focus change that dismisses the menu. Distinguish Electron renderer input from native focus and menus, and accessibility actions from simulated system input in xa11y. Name Who is driving? Agents vs Tests as upcoming without linking to it.
 
-2. How Does a Test Run?
-   Use the settings dialog to show the guest lifecycle. Capture the result after restarting the app. Replace the example with a real check and a guest-only screenshot when available.
+3. Why a Separate Desktop?
+   Show why serializing the tests on the host still interrupts the person using it. Give each concurrent test its own guest. Compare the shared and separate desktops in the illustration.
 
-3. Keep Images Separate
-   Compare the definition you review with the boot image you build or fetch. Explain when it helps to pin an image digest.
+4. How Does a Test Run?
+   Start each guest, run and assert inside its desktop session, keep evidence, then remove the guest. The illustration shows an optional restart for a persistence check, not a step in the menu test.
 
-4. What Works Today?
-   Compare desktop paths on Mac, Windows, and Linux. Explain which starter images lack a usable desktop and where app input still needs proof. Point to Homebrew, the approved Chocolatey listing, and release ZIPs, not WinGet.
+5. Configuration and Image
+   Show how backroom.yaml and a separate machine image define the guest. Change and review resource needs without rebuilding the image. Pin the digest when the image content must stay the same.
 
-5. Final Thoughts
-   Start with a check that benefits from a screenshot. Leave the desktop out when an exit code is enough. Add a firsthand example of what to delegate next or what still needs a manual check.
+6. What Works Today?
+   Compare desktop paths on Mac, Windows and Linux. Explain the Windows image build and Hyper-V file copies in 1.3.0, the limits of starter images and the published installation options.
 
-Editorial choices
-
-Angle: Keep the desktop testing workflow. It gives the reader a problem and a test to follow. An architecture-first version would explain more backend decisions, with less space for the workflow.
-
-Audience: Write for desktop app developers who already run tests. Keep one technical example and explain host, guest, and image. A first-time VM audience would get more setup context and fewer backend details.
+7. Final Thoughts
+   Treat the desktop as part of the test setup when focus affects the assertion. Account for the time, memory and image setup before moving tests that do not need a desktop.
