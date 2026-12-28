@@ -288,6 +288,9 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
       {mounted && (
         <Modal open={isOpen} onClose={() => setIsOpen(false)} disableScrollLock>
           <ModalDialog
+            // ModalDialog's own label points at a DialogTitle, and there is none here.
+            aria-labelledby={undefined}
+            aria-label={props.alt.trim() || "Enlarged picture"}
             layout="center"
             sx={{
               background: "transparent",
@@ -296,7 +299,7 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
               p: 0,
             }}
           >
-            <ModalClose variant="solid" />
+            <ModalClose variant="solid" aria-label="Close" />
             <img
               src={props.src}
               alt={props.alt}
