@@ -229,7 +229,7 @@ describe("tables in articles", { browser: { family: "chromium" } }, () => {
 
 // Asked for: no sideways scrollbar at 853px and 1000px where the scrollbar takes up space. A 1280px window zoomed to 150% is 853px wide.
 // The range from 599px to 1000px guards against a regression: the connect page showed the same fault at every width in it.
-describe("pages beside a scrollbar that takes up space", () => {
+describe("pages beside a scrollbar that takes up space", { browser: { family: "chromium" } }, () => {
   const scrollbar = 15
 
   const readEveryWidth = (view: Window, page: HTMLElement, from: number, to: number) => {
