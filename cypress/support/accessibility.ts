@@ -1,10 +1,27 @@
+const devtools = (command: string, params: object) => Cypress.automation("remote:debugger:protocol", { command, params })
+
 // The names the browser computes for every element of this role on the open page. Elements hidden from its accessibility tree are left out.
+// A selector limits it to the elements that match and what they hold.
 // It reads the page once and does not retry, so wait for the element first. Chromium browsers only, Electron included.
-export const namesOf = (role: string) =>
+export const namesOf = (role: string, selector = ":root") =>
   cy.then(async () => {
-    const devtools = (command: string, params: object) => Cypress.automation("remote:debugger:protocol", { command, params })
     // Cypress shows the page in a frame of its own window.
-    const page = await devtools("Runtime.evaluate", { expression: 'document.querySelector("iframe.aut-iframe").contentDocument' })
-    const { nodes } = await devtools("Accessibility.queryAXTree", { objectId: page.result.objectId, role })
-    return (nodes as { ignored: boolean; name?: { value: string } }[]).filter(({ ignored }) => !ignored).map(({ name }) => name?.value ?? "")
+    const found = await devtools("Runtime.evaluate", {
+      expression: `[...document.querySelector("iframe.aut-iframe").contentDocument.querySelectorAll(${JSON.stringify(selector)})]`,
+    })
+    const { result } = await devtools("Runtime.getProperties", { objectId: found.result.objectId, ownProperties: true })
+    const names: string[] = []
+    for (const { value } of (result as { value?: { subtype?: string; objectId: string } }[]).filter(({ value }) => value?.subtype === "node")) {
+      const { nodes } = await devtools("Accessibility.queryAXTree", { objectId: value!.objectId, role })
+      names.push(...(nodes as { ignored: boolean; name?: { value: string } }[]).filter(({ ignored }) => !ignored).map(({ name }) => name?.value ?? ""))
+    }
+    return names
+  })
+
+// A real key press, which cy.press() can send only without Shift. Chromium browsers only, Electron included.
+export const pressShiftTab = () =>
+  cy.then(async () => {
+    for (const type of ["rawKeyDown", "keyUp"]) {
+      await devtools("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: 8 })
+    }
   })

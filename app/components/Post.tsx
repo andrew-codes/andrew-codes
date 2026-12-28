@@ -12,7 +12,7 @@ import { useTheme } from "@mui/joy/styles"
 import styled from "@mui/joy/styles/styled"
 import Typography from "@mui/joy/Typography"
 import { Link as RemixLink } from "react-router"
-import { FC, Fragment, MouseEvent, PropsWithChildren, ReactNode, useEffect, useState } from "react"
+import { FC, FocusEvent, Fragment, MouseEvent, PropsWithChildren, ReactNode, useEffect, useRef, useState } from "react"
 
 // Image (below) renders a block-level <div> wrapper for its full-bleed
 // breakout positioning. MDX/remark still wraps a markdown paragraph that
@@ -241,30 +241,76 @@ const ImageWrapper = styled("div")({
   maxWidth: "calc(1366px - 6rem)",
   margin: "1.5rem 0",
   "@media (max-width: 640px)": {
-    position: "static",
     width: "100%",
     left: "unset",
     transform: "none",
   },
 })
 
+// Lies over the picture so that its focus ring surrounds it. The mouse passes
+// through to the picture, which a right-click can then still save or copy.
+const EnlargeButton = styled("button")(({ theme }) => ({
+  position: "absolute",
+  inset: 0,
+  padding: 0,
+  border: "none",
+  borderRadius: theme.radius.md,
+  background: "none",
+  pointerEvents: "none",
+  userSelect: "none",
+  [theme.focus.selector]: theme.focus.default,
+}))
+
+// A real text instead of an aria-label. Without one, the Orca screen reader fails
+// in Chromium when the focus returns to the button, and says nothing.
+const ButtonName = styled("span")({
+  position: "absolute",
+  width: 1,
+  height: 1,
+  overflow: "hidden",
+  clipPath: "inset(50%)",
+  whiteSpace: "nowrap",
+})
+
 const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
   const theme = useTheme()
+  const picture = useRef<HTMLImageElement>(null)
   const [isOpen, setIsOpen] = useState(false)
+  // The picture or its button: the one that has the focus, or gets it back on closing.
+  const [focused, setFocused] = useState<HTMLElement>()
   const [isLargeScreen, setIsLargeScreen] = useState(false)
   const [mounted, setMounted] = useState(false)
+  const description = props.alt.trim()
 
-  const handleImageClick = (event: MouseEvent<HTMLImageElement>) => {
-    if (!isLargeScreen) {
-      return
-    }
+  // Zooming the browser can make the window narrow while a picture is open or its
+  // button has the focus. The button then stays until the focus leaves it.
+  const hasButton = isLargeScreen || !!focused?.matches("button")
+  const action = isLargeScreen ? "Enlarge picture" : "Window too narrow to enlarge picture"
 
-    if (event.currentTarget.closest("a")) {
-      return
-    }
+  const keepFocused = (event: FocusEvent<HTMLElement>) => setFocused(event.currentTarget)
 
+  const enlarge = (event: MouseEvent<HTMLElement>) => {
+    if (!isLargeScreen) return
+    // A screen reader can click without moving the focus.
+    setFocused(event.currentTarget)
     setIsOpen(true)
   }
+
+  const forgetFocused = (event: FocusEvent<HTMLElement>) => {
+    // The opened picture takes the focus too, and so does another tab or window.
+    // The browser gives it back when the person returns to this page.
+    if (isOpen || document.activeElement === event.currentTarget) return
+    setFocused(undefined)
+  }
+
+  useEffect(() => {
+    if (!isOpen) return
+    // The dialog's own way of returning the focus always scrolls to it. That
+    // moves the page after a click on a picture that is partly out of view.
+    // From the keyboard it is wanted: keys can scroll the page behind the dialog.
+    const preventScroll = focused === picture.current
+    return () => focused?.focus({ preventScroll })
+  }, [isOpen, focused])
 
   useEffect(() => {
     // Intentional: `window.matchMedia` only exists client-side, so this mount
@@ -273,6 +319,8 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
     // against.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true)
+    // A picture inside a link follows the link instead of opening.
+    if (picture.current?.closest("a")) return
     const mq = window.matchMedia("(min-width: 1024px)")
     setIsLargeScreen(mq.matches)
     const handler = (e: MediaQueryListEvent) => setIsLargeScreen(e.matches)
@@ -283,9 +331,13 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
   return (
     <ImageWrapper>
       <img
+        ref={picture}
         src={props.src}
         alt={props.alt}
-        onClick={handleImageClick}
+        tabIndex={isLargeScreen || focused ? -1 : undefined}
+        onClick={enlarge}
+        onFocus={keepFocused}
+        onBlur={forgetFocused}
         style={{
           width: "100%",
           height: "auto",
@@ -293,15 +345,21 @@ const Image: FC<PropsWithChildren<{ src: string; alt: string }>> = (props) => {
           borderRadius: theme.radius.md,
           border: "4px solid rgba(0, 0, 0, 0.8)",
           boxShadow: "0 0 0.5rem rgba(0, 0, 0, 0.3)",
-          cursor: isLargeScreen ? "zoom-in" : "default",
+          cursor: isLargeScreen ? "zoom-in" : undefined,
+          outline: "none",
         }}
       />
+      {hasButton && (
+        <EnlargeButton type="button" aria-disabled={!isLargeScreen} onClick={enlarge} onFocus={keepFocused} onBlur={forgetFocused}>
+          <ButtonName>{description ? `${action}: ${description}` : action}</ButtonName>
+        </EnlargeButton>
+      )}
       {mounted && (
-        <Modal open={isOpen} onClose={() => setIsOpen(false)} disableScrollLock>
+        <Modal open={isOpen} onClose={() => setIsOpen(false)} disableScrollLock disableRestoreFocus>
           <ModalDialog
             // ModalDialog's own label points at a DialogTitle, and there is none here.
             aria-labelledby={undefined}
-            aria-label={props.alt.trim() || "Enlarged picture"}
+            aria-label={description || "Enlarged picture"}
             layout="center"
             sx={{
               background: "transparent",
