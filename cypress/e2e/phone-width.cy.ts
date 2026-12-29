@@ -109,8 +109,8 @@ describe("articles", () => {
   })
 
   // This table needs more room than a picture gets here, and less than the screen has.
-  it("show all of a wide table that fits a 675px wide screen", () => {
-    cy.viewport(675, 900)
+  it("show all of a wide table that fits a 645px wide screen", () => {
+    cy.viewport(645, 900)
     cy.visit("/posts/devtools")
     wideTable()
       .find("table")
@@ -296,7 +296,7 @@ describe("tables in articles", { browser: { family: "chromium" } }, () => {
     // The edge of the screen falls exactly between two columns of these tables, so no text is cut off.
     { path: "/posts/devtools-declared", heading: "Ansible", width: 390, size: 32 },
     { path: "/posts/workflow-delegated", heading: "VS Code", width: 360, size: 32 },
-    { path: "/posts/devtools", heading: "Software", width: 320, size: 32 },
+    { path: "/posts/devtools", heading: "Software", width: 280, size: 32 },
     // The outer screen of a folding phone, the narrowest screen in this file.
     { path: "/posts/workflow-delegated", heading: "VS Code", width: 280, size: 16 },
     { path: "/posts/workflow-delegated", heading: "VS Code", width: 280, size: 32 },

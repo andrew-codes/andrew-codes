@@ -59,6 +59,8 @@ const Link: FC<PropsWithChildren<{ href: string }>> = (props) => {
       {...props}
       component={RemixLink}
       to={props.href}
+      // Joy's own Typography and Table pass their text size on to a link. The table in an article is a plain one, and a link in it would get Joy's default size, body-md.
+      level="inherit"
       sx={(theme) => ({
         textDecoration: "underline",
         // Joy's own value, inline-flex, makes the link one box. It then moves to the next line as a whole, and a line can break before the comma after it.
