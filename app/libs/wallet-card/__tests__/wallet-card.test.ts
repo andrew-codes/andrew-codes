@@ -77,7 +77,11 @@ describe("signing the Wallet card", () => {
     await writeFile(join(directory, "manifest.json"), entry(card, "manifest.json"))
     await writeFile(join(directory, "signature"), entry(card, "signature"))
     const verify = () =>
-      execFileSync("openssl", ["smime", "-verify", "-binary", "-inform", "DER", "-in", join(directory, "signature"), "-content", join(directory, "manifest.json"), "-CAfile", join(directory, "ca.pem"), "-purpose", "any", "-out", "/dev/null"], { stdio: "pipe" })
+      execFileSync(
+        "openssl",
+        ["smime", "-verify", "-binary", "-inform", "DER", "-in", join(directory, "signature"), "-content", join(directory, "manifest.json"), "-CAfile", join(directory, "ca.pem"), "-purpose", "any", "-out", "/dev/null"],
+        { stdio: "pipe" },
+      )
     expect(verify).not.toThrow()
   })
 

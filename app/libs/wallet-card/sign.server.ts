@@ -43,7 +43,25 @@ const writeWalletCard = async (output: string, { certificate, intermediate, priv
     await writeFile(join(outside, "intermediate.pem"), intermediate)
     execFileSync(
       "openssl",
-      ["smime", "-sign", "-binary", "-md", "sha256", "-in", join(work, "manifest.json"), "-signer", join(outside, "certificate.pem"), "-inkey", join(outside, "key.pem"), "-certfile", join(outside, "intermediate.pem"), "-outform", "DER", "-out", join(work, "signature")],
+      [
+        "smime",
+        "-sign",
+        "-binary",
+        "-md",
+        "sha256",
+        "-in",
+        join(work, "manifest.json"),
+        "-signer",
+        join(outside, "certificate.pem"),
+        "-inkey",
+        join(outside, "key.pem"),
+        "-certfile",
+        join(outside, "intermediate.pem"),
+        "-outform",
+        "DER",
+        "-out",
+        join(work, "signature"),
+      ],
       { stdio: "pipe" },
     )
 

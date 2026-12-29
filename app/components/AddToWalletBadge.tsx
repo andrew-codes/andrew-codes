@@ -1,15 +1,17 @@
 import Box from "@mui/joy/Box"
-import { useEffect, useState, type FC } from "react"
+import { useSyncExternalStore, type FC } from "react"
 import { walletCard } from "../data/profile"
 
 // Only an iPhone has a Wallet that takes this card. The page is prerendered, so
 // the device is read after it loads: what is served and what is first drawn
 // must match.
-const useIsIPhone = () => {
-  const [isIPhone, setIsIPhone] = useState(false)
-  useEffect(() => setIsIPhone(/\biPhone\b/.test(window.navigator.userAgent)), [])
-  return isIPhone
-}
+const useIsIPhone = () =>
+  useSyncExternalStore(
+    // The device does not change while the page is open.
+    () => () => {},
+    () => /\biPhone\b/.test(window.navigator.userAgent),
+    () => false,
+  )
 
 const AddToWalletBadge: FC = () =>
   useIsIPhone() ? (
