@@ -86,6 +86,14 @@ describe("contact file", () => {
     expect(scanText(file, "write to jas@andrew.codes").map((v) => v.match)).toEqual(["jas@andrew.codes"])
   })
 
+  it.each([
+    "EMAIL;X-ALT=other@example.com:jas@andrew.codes",
+    `EMAIL;X-ALT="other@example.com";TYPE=WORK:jas@andrew.codes`,
+    "item1.EMAIL;X-ALT=other@exa\r\n mple.com:jas@andrew.codes",
+  ])("reports another address in an email property's parameters: %s", (line) => {
+    expect(scanText("andrew-smith.vcf", `${line}\r\n`).map((v) => v.match)).toEqual([expect.stringContaining("other@example.com")])
+  })
+
   // Rule: wherever vCard folding breaks a line, the scan reads the address
   // whole. Every break point of both lines is tried.
   it("reads an address the same wherever folding splits its line", () => {

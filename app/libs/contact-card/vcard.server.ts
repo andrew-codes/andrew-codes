@@ -41,22 +41,22 @@ const buildVCard = (photoJpeg: Buffer) => {
     .join("\r\n")
 }
 
-const EMAIL_PROPERTY = /^(?:[A-Za-z0-9-]+\.)?EMAIL(?:;(?:"[^"]*"|[^":])*)?:(.*)$/i
+const EMAIL_PROPERTY = /^((?:[A-Za-z0-9-]+\.)?EMAIL(?:;(?:"[^"]*"|[^":])*)?:)(.*)$/i
 
 // The file as the privacy scan has to read it: folded lines joined, so that a
 // detail cannot hide across a line break. Each email property's value is given
-// whole, because not every valid address looks like one to a pattern. In the
-// remaining lines the photo's base64 is dropped, since random letters there can
+// whole, because not every valid address looks like one to a pattern. The rest
+// keeps every line, without those values, so that a property's parameters are
+// searched too. The photo's base64 is dropped, since random letters there can
 // look like a phone number, and a space follows each property name, so that a
 // match starts at the value.
 const readVCard = (vcard: string) => {
   const lines = vcard.replace(/\r?\n[ \t]/g, "").split(/\r?\n/)
 
   return {
-    emails: lines.map((line) => EMAIL_PROPERTY.exec(line)?.[1] ?? "").filter(Boolean),
+    emails: lines.map((line) => EMAIL_PROPERTY.exec(line)?.[2] ?? "").filter(Boolean),
     rest: lines
-      .filter((line) => !EMAIL_PROPERTY.test(line))
-      .map((line) => line.replace(/^(PHOTO;ENCODING=b[^:]*:)[A-Za-z0-9+/=]+$/i, "$1").replace(/^([^:]+):/, "$1: "))
+      .map((line) => line.replace(EMAIL_PROPERTY, "$1").replace(/^(PHOTO;ENCODING=b[^:]*:)[A-Za-z0-9+/=]+$/i, "$1").replace(/^([^:]+):/, "$1: "))
       .join("\n"),
   }
 }

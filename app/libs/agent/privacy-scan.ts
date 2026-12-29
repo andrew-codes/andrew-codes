@@ -4,11 +4,12 @@ import { contactCard } from "../../data/profile"
 import { CONTACT_EMAIL, readVCard } from "../contact-card/vcard.server"
 
 // Privacy gate shared by the Vitest suite and the Cypress e2e task. It walks a
-// build directory and scans every text artifact and browser script for contact
-// details the site must not expose: email addresses, mailto/tel links, phone
-// numbers and street addresses. The exceptions are listed in ALLOWED, each by
-// exact file and match. Artifacts are found by extension so anything a later
-// task adds to the build output is covered without a hand-kept list.
+// build directory for contact details the site must not expose: text artifacts
+// are scanned for email addresses, mailto/tel links, phone numbers and street
+// addresses, browser scripts for email addresses only, and binary files and
+// stylesheets are not read. The exceptions are listed in ALLOWED, each by exact
+// file and match. Files are found by extension so anything a later task adds to
+// the build output is covered without a hand-kept list.
 
 export const FORBIDDEN: Record<string, RegExp> = {
   email: /[^\s@"'<>()[\]\\]+@[^\s@"'<>()[\]\\]+\.[a-z]{2,}/i,
