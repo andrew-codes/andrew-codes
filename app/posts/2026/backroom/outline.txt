@@ -5,7 +5,7 @@ Editorial outline, not part of the published post
    Agents run end-to-end tests after changing desktop apps. Two tests can share focus even if they have separate worktrees. Show the host and two guest desktops.
 
 2. The Problem
-   Follow the Send and context-menu tests through the focus change that dismisses the menu. Distinguish Electron renderer input from native focus and menus, and accessibility actions from simulated system input in xa11y. Name Who is driving? Agents vs Tests as upcoming without linking to it.
+   Follow the Send and context-menu tests through the focus change that dismisses the menu. Distinguish Electron renderer input from native focus and menus, and accessibility actions from simulated system input in xa11y. Link the aside to Who is driving? Agents vs Tests.
 
 3. Why a Separate Desktop?
    Show why serializing the tests on the host still interrupts the person using it. Give each concurrent test its own guest. Compare the shared and separate desktops in the illustration.
