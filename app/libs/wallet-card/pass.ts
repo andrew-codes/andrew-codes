@@ -1,0 +1,64 @@
+import { getSocialLink, profile } from "../../data/profile.ts"
+
+// The page the QR code opens, typed here rather than built with toCanonicalUrl:
+// the signing script runs under plain Node, which cannot load app/libs/meta.ts.
+const CARD_PAGE_URL = `${profile.url}/connect/`
+
+// The site's theme colors (app/theme.ts), in the only form a pass accepts.
+const BACKGROUND = "rgb(26, 25, 23)"
+const TEXT = "rgb(226, 224, 216)"
+const LABEL = "rgb(158, 155, 145)"
+
+type PassIdentity = { passTypeIdentifier: string; teamIdentifier: string }
+
+const link = (key: string, label: string, url: string, words: string) => ({
+  key,
+  label,
+  value: words,
+  attributedValue: `<a href='${url}'>${words}</a>`,
+})
+
+const buildPass = ({ passTypeIdentifier, teamIdentifier }: PassIdentity) => {
+  const { title, company } = profile.currentRole
+  const linkedin = getSocialLink("linkedin")
+  const github = getSocialLink("github")
+
+  const name = { key: "name", value: profile.displayName }
+  const role = { key: "title", label: "Title", value: title }
+  const employer = { key: "company", label: "Company", value: company }
+  // Links show what they do rather than their address: the LinkedIn address
+  // spells a name the card does not use.
+  const backFields = [
+    link("website", "My card", CARD_PAGE_URL, CARD_PAGE_URL.replace(/^https:\/\/|\/$/g, "")),
+    link("linkedin", linkedin.label, linkedin.url, linkedin.action),
+    link("github", github.label, github.url, github.action),
+  ]
+
+  return {
+    formatVersion: 1,
+    passTypeIdentifier,
+    teamIdentifier,
+    // Wallet replaces an installed card with a new one only when this matches.
+    serialNumber: "andrew-smith",
+    organizationName: profile.displayName,
+    description: `${profile.displayName}'s business card`,
+    backgroundColor: BACKGROUND,
+    foregroundColor: TEXT,
+    labelColor: LABEL,
+    barcodes: [{ format: "PKBarcodeFormatQR", message: CARD_PAGE_URL, messageEncoding: "iso-8859-1" }],
+    // iOS 27 draws posterGeneric; earlier versions skip it and draw generic.
+    posterGeneric: {
+      primaryFields: [name, role, employer],
+      backFields,
+    },
+    generic: {
+      primaryFields: [name],
+      secondaryFields: [role],
+      auxiliaryFields: [employer],
+      backFields,
+    },
+  }
+}
+
+export { buildPass }
+export type { PassIdentity }

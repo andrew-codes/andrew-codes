@@ -1,16 +1,27 @@
 import { showScrollbar } from "../support/scrollbar"
 import { setBrowserTextSize } from "../support/text"
 
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1"
+const ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Mobile Safari/537.36"
+
+const visitAs = (userAgent: string) =>
+  cy.visit("/connect", {
+    onBeforeLoad: (window) => {
+      Object.defineProperty(window.navigator, "userAgent", { value: userAgent })
+    },
+  })
+
 describe("connect page", () => {
   const labels = ["Save my contact", "LinkedIn", "GitHub", "Resume", "My posts"]
   const buttons = () => cy.get("h1").parent().find("a.MuiButton-root")
   const boxes = ($buttons: JQuery<HTMLElement>) => Array.from($buttons, (button) => button.getBoundingClientRect())
 
   // Intent: the whole card, QR code included, is on one phone screen: the
-  // contact button across it, then two rows of two equal buttons.
-  it("fits the card on an iPhone screen without scrolling", () => {
+  // contact button across it, then two rows of two equal buttons, then Apple's
+  // Wallet badge, which only iPhones are shown.
+  it("fits the card on an iPhone screen without scrolling, with the Wallet badge", () => {
     cy.viewport(393, 690)
-    cy.visit("/connect")
+    visitAs(IPHONE)
 
     cy.contains("h1", "Andrew Smith").should("be.visible")
     cy.contains("Principal Software Engineer").should("be.visible")
@@ -30,6 +41,7 @@ describe("connect page", () => {
       expect(resume.top - linkedin.bottom, "gap between rows").to.be.closeTo(12, 1)
     })
     buttons().each(($button) => cy.wrap($button).should("have.css", "font-size", "16px"))
+    cy.get('img[alt="Add to Apple Wallet"]').should("be.visible").and(([badge]) => expect((badge as HTMLImageElement).naturalWidth).to.be.greaterThan(0))
     cy.document().should(({ documentElement }) => {
       expect(documentElement.scrollHeight).to.be.at.most(690)
       expect(documentElement.scrollWidth).to.be.at.most(393)
@@ -139,6 +151,25 @@ describe("connect page", () => {
     cy.get("h1").should("have.text", "Privacy")
     cy.contains("h2", "My card in Apple Wallet").should("be.visible")
     cy.contains("h2", "Visits to this site").should("be.visible")
+  })
+
+  it("offers no Wallet card on Android", () => {
+    visitAs(ANDROID)
+
+    cy.contains("a", "Save my contact").should("be.visible")
+    cy.get('a[href$=".pkpass"]').should("not.exist")
+  })
+
+  it("serves the card file the badge links to", () => {
+    visitAs(IPHONE)
+
+    cy.get('img[alt="Add to Apple Wallet"]')
+      .parent("a")
+      .invoke("attr", "href")
+      .then((href) => cy.request({ url: href!, encoding: "binary" }))
+      .its("body")
+      // Every zip file, and so every pass, starts with these two bytes.
+      .should("match", /^PK/)
   })
 
   it("serves the contact file its button links to", () => {

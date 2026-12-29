@@ -1,0 +1,76 @@
+import { join, resolve } from "node:path"
+import sharp from "sharp"
+import { profile } from "../../data/profile.ts"
+
+const BACKGROUND = "#1a1917"
+const RUST = "#b85c38"
+
+// On macOS text is drawn by CoreText, which ignores a font file and uses a
+// stand-in for Lato, unless fontconfig is chosen and given a setup of its own.
+// Both are read once, when the first picture is drawn.
+process.env.PANGOCAIRO_BACKEND = "fontconfig"
+process.env.FONTCONFIG_FILE = resolve("app/libs/wallet-card/fonts.conf")
+
+const headshotPath = () => join("app/public", profile.image)
+
+// The headshot in a circle with the rust ring, on a transparent square.
+const ringedHeadshot = async (size: number) => {
+  const ring = Math.round(size / 55)
+  const radius = size / 2
+  const photo = await sharp(headshotPath())
+    .resize(size, size)
+    .composite([{ input: Buffer.from(`<svg width="${size}" height="${size}"><circle cx="${radius}" cy="${radius}" r="${radius}"/></svg>`), blend: "dest-in" }])
+    .png()
+    .toBuffer()
+
+  return sharp(photo)
+    .composite([{ input: Buffer.from(`<svg width="${size}" height="${size}"><circle cx="${radius}" cy="${radius}" r="${radius - ring / 2}" fill="none" stroke="${RUST}" stroke-width="${ring}"/></svg>`) }])
+    .png()
+    .toBuffer()
+}
+
+// The background of the iOS 27 layout, 358 by 448 points. Wallet lays its QR
+// tile over the lower middle from 253 points down and a panel from 376, so the
+// headshot sits between the logo and the tile.
+const artwork = async (scale: number) => {
+  const diameter = 165 * scale
+  return sharp({ create: { width: 358 * scale, height: 448 * scale, channels: 4, background: BACKGROUND } })
+    .composite([{ input: await ringedHeadshot(diameter), left: Math.round((358 * scale - diameter) / 2), top: Math.round(60.5 * scale) }])
+    .png()
+    .toBuffer()
+}
+
+// The site's name in its own font, fitted within a logo's box.
+const wordmark = (width: number, height: number) =>
+  sharp({
+    text: {
+      text: `<span foreground="#e2e0d8">andrew</span><span foreground="#c97a58">.codes</span>`,
+      font: "Lato Black",
+      fontfile: "app/public/fonts/Lato-Black.ttf",
+      rgba: true,
+      width,
+      height,
+    },
+  })
+    .png()
+    .toBuffer()
+
+// Every picture in the card, by the file name Wallet looks for.
+const buildPassImages = async (): Promise<Record<string, Buffer>> => {
+  const images: Record<string, Buffer> = {
+    "icon.png": await sharp(headshotPath()).resize(38, 38).png().toBuffer(),
+  }
+  for (const scale of [2, 3]) {
+    images[`icon@${scale}x.png`] = await sharp(headshotPath())
+      .resize(38 * scale, 38 * scale)
+      .png()
+      .toBuffer()
+    images[`artwork@${scale}x.png`] = await artwork(scale)
+    images[`logo@${scale}x.png`] = await wordmark(136 * scale, 30 * scale)
+    images[`primaryLogo@${scale}x.png`] = await wordmark(126 * scale, 30 * scale)
+    images[`thumbnail@${scale}x.png`] = await ringedHeadshot(90 * scale)
+  }
+  return images
+}
+
+export { buildPassImages }
