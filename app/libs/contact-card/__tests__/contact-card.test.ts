@@ -4,7 +4,7 @@ import { join } from "node:path"
 import sharp from "sharp"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { buildVCard } from "../vcard.server"
-import { writeContactCard } from "../write-contact-card.server"
+import { contactPhoto, writeContactCard } from "../write-contact-card.server"
 
 // Intent: "Save my contact" gives a vCard 3.0 file with the name, company,
 // title, work email, the three labelled links and the headshot as a 512 pixel
@@ -44,11 +44,23 @@ describe("contact card file", () => {
     ])
   })
 
-  it("carries the headshot as a 512 pixel JPEG without camera metadata", async () => {
+  it("carries the headshot as a 512 pixel JPEG", async () => {
     const photo = lines.find((line) => line.startsWith("PHOTO;ENCODING=b;TYPE=JPEG:"))!
     const metadata = await sharp(Buffer.from(photo.split(":")[1], "base64")).metadata()
 
     expect(metadata).toMatchObject({ format: "jpeg", width: 512, height: 512 })
+  })
+
+  // Intent: the public file gives away nothing beyond the listed details, so a
+  // headshot replaced by a camera original must not bring its metadata.
+  it("leaves behind the source picture's metadata", async () => {
+    const source = await sharp("app/public/images/andrew-smith.webp")
+      .withExif({ IFD0: { Copyright: "Andrew Smith" }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "33/1 45/1 0/1" } })
+      .toBuffer()
+    expect((await sharp(source).metadata()).exif).toBeDefined()
+
+    const metadata = await sharp(await contactPhoto(source)).metadata()
+
     expect(metadata.exif).toBeUndefined()
     expect(metadata.xmp).toBeUndefined()
   })

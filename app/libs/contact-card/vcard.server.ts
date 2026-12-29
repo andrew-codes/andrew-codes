@@ -7,8 +7,9 @@ const CONTACT_EMAIL = "jas@andrew.codes"
 
 const escapeText = (value: string) => value.replace(/[\\,;]/g, "\\$&").replace(/\n/g, "\\n")
 
-// RFC 2426 limits a line to 75 octets; a longer one continues on the next line
-// after a single space.
+// RFC 2426 recommends folding after 75 characters, continuing after a single
+// space. This writer counts octets, which is never longer and never splits a
+// character.
 const fold = (line: string) => {
   const lines = [""]
   for (const char of line) {
@@ -40,14 +41,24 @@ const buildVCard = (photoJpeg: Buffer) => {
     .join("\r\n")
 }
 
-// The file as the privacy scan has to read it: folded lines joined, so that a
-// detail cannot hide across a line break; the photo's base64 dropped, since
-// random letters there can look like a phone number; and a space after each
-// property name, so that a match starts at the value.
-const readableVCard = (vcard: string) =>
-  vcard
-    .replace(/\r?\n[ \t]/g, "")
-    .replace(/^(PHOTO;ENCODING=b[^:\r\n]*:)[A-Za-z0-9+/=]+$/gm, "$1")
-    .replace(/^([^:\r\n]+):/gm, "$1: ")
+const EMAIL_PROPERTY = /^(?:[A-Za-z0-9-]+\.)?EMAIL(?:;(?:"[^"]*"|[^":])*)?:(.*)$/i
 
-export { CONTACT_EMAIL, buildVCard, readableVCard }
+// The file as the privacy scan has to read it: folded lines joined, so that a
+// detail cannot hide across a line break. Each email property's value is given
+// whole, because not every valid address looks like one to a pattern. In the
+// remaining lines the photo's base64 is dropped, since random letters there can
+// look like a phone number, and a space follows each property name, so that a
+// match starts at the value.
+const readVCard = (vcard: string) => {
+  const lines = vcard.replace(/\r?\n[ \t]/g, "").split(/\r?\n/)
+
+  return {
+    emails: lines.map((line) => EMAIL_PROPERTY.exec(line)?.[1] ?? "").filter(Boolean),
+    rest: lines
+      .filter((line) => !EMAIL_PROPERTY.test(line))
+      .map((line) => line.replace(/^(PHOTO;ENCODING=b[^:]*:)[A-Za-z0-9+/=]+$/i, "$1").replace(/^([^:]+):/, "$1: "))
+      .join("\n"),
+  }
+}
+
+export { CONTACT_EMAIL, buildVCard, readVCard }

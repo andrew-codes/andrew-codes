@@ -8,7 +8,7 @@ import { formatViolations, scanBuildDir } from "../privacy-scan"
 const buildDir = join(__dirname, "../../../../build/client")
 
 describe.skipIf(!existsSync(buildDir))("built artifacts", () => {
-  it("expose no email, phone, address or resume PDF reference", () => {
+  it("expose no contact details but the card's address in its file, and no resume PDF reference", () => {
     const { scanned, violations } = scanBuildDir(buildDir)
     expect(scanned.length).toBeGreaterThan(0)
     expect(formatViolations(violations)).toEqual([])

@@ -44,7 +44,8 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
     sx={{
       alignSelf: "center",
       width: "calc(100% - 2rem)",
-      maxWidth: "20rem",
+      // The name is larger from tablets up and needs the room to stay on one line.
+      maxWidth: { xs: "20rem", sm: "32rem" },
       mx: "auto",
       textAlign: "center",
     }}
@@ -61,14 +62,23 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
         mb: 1,
       }}
     />
-    <Typography level="h1" fontWeight={900}>
+    <Typography
+      level="h1"
+      fontWeight={900}
+      sx={(theme) => ({
+        [theme.breakpoints.up("sm")]: {
+          fontSize: "4rem",
+        },
+      })}
+    >
       {profile.displayName}
     </Typography>
     <Typography level="body-lg">{profile.currentRole.title}</Typography>
     <Typography level="body-lg">@ {profile.currentRole.company}</Typography>
-    <Stack spacing={1.5} sx={{ alignSelf: "stretch", mt: 2 }}>
+    <Stack spacing={1.5} sx={{ width: "100%", maxWidth: "20rem", mt: 2 }}>
       {/* A plain link with no `download`: an iPhone then previews the contact instead of filing it. */}
-      <Button component="a" href={contactCard.path} size="lg" startDecorator={<PersonAddIcon />}>
+      {/* White on the lighter hover color is hard to read. */}
+      <Button component="a" href={contactCard.path} size="lg" startDecorator={<PersonAddIcon />} sx={{ "&:hover": { color: "background.body" }, "&:active": { color: "common.white" } }}>
         Save my contact
       </Button>
       {profileLinks.map(({ id, url, action, Icon }) => (

@@ -100,15 +100,39 @@ describe("contact file", () => {
     }
   })
 
+  it.each([
+    ["andrew-smith.vcf", `EMAIL:"john doe"@example.com`, `"john doe"@example.com`],
+    ["andrew-smith.vcf", "item4.email;type=home:someone@localhost", "someone@localhost"],
+    ["OTHER.VCF", "EMAIL:some\r\n one@example.com", "someone@example.com"],
+  ])("reports the whole value of an email property in %s: %s", (file, line, value) => {
+    expect(scanText(file, `${line}\r\n`).map((v) => v.match)).toEqual([value])
+  })
+
   it("does not read the photo's base64 as a phone number", () => {
     expect(scanText("andrew-smith.vcf", "PHOTO;ENCODING=b;TYPE=JPEG:9j/4AAQ/+12345\r\n /9k=\r\nEND:VCARD")).toEqual([])
   })
 })
 
+// Intent: the address is in the contact file only, so a browser script that
+// carried it would fail the build too.
+describe("browser scripts", () => {
+  it("fail the scan when one carries the published address", () => {
+    const dir = buildDir({ "assets/connect-a1b2.js": `const e="jas@andrew.codes";export{e}` })
+
+    expect(formatViolations(scanBuildDir(dir).violations)).toEqual([`assets/connect-a1b2.js: email "jas@andrew.codes"`])
+  })
+
+  it("pass with minified text that only looks like a phone link, and a link to the resume PDF", () => {
+    const dir = buildDir({ "assets/a.js": `var a={tel:1},b="+1 470 535 9093",c="/Resume.pdf"` })
+
+    expect(scanBuildDir(dir).violations).toEqual([])
+  })
+})
+
 describe("scanBuildDir", () => {
   it("discovers text artifacts by extension, including ones added later", () => {
-    const dir = buildDir({ "a.html": "", "agent/x.json": "{}", "llms.txt": "", "later/new.md": "", "img.png": "", "app.js": "", "r.pdf": "" })
-    expect(discoverArtifacts(dir).map((p) => p.slice(dir.length + 1))).toEqual(["a.html", "agent/x.json", "later/new.md", "llms.txt"])
+    const dir = buildDir({ "a.html": "", "agent/x.json": "{}", "llms.txt": "", "later/new.md": "", "img.png": "", "assets/app.js": "", "css/a.css": "", "r.pdf": "" })
+    expect(discoverArtifacts(dir).map((p) => p.slice(dir.length + 1))).toEqual(["a.html", "agent/x.json", "assets/app.js", "later/new.md", "llms.txt"])
   })
 
   it("fails on a planted violation in any discovered artifact", () => {
