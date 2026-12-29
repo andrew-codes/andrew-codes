@@ -11,6 +11,7 @@ import ModalDialog from "@mui/joy/ModalDialog"
 import { useTheme } from "@mui/joy/styles"
 import styled from "@mui/joy/styles/styled"
 import Typography from "@mui/joy/Typography"
+import { alpha } from "@mui/material/styles"
 import { Link as RemixLink } from "react-router"
 import { FC, FocusEvent, Fragment, MouseEvent, PropsWithChildren, ReactNode, RefCallback, useEffect, useRef, useState } from "react"
 
@@ -128,7 +129,7 @@ const H4: FC<PropsWithChildren<object>> = (props) => {
 // page. One that needs more room first grows to the right edge of the screen, and only
 // then scrolls. cqw measures the box around every page (root.tsx), and unlike vw it
 // leaves out the scrollbar.
-const TableWrapper = styled("div")({
+const TableWrapper = styled("div")(({ theme }) => ({
   // For a browser without cqw: a table reaches at most 24px past the article, which is the page's side margin on a narrow screen. That never reaches the scrollbar, but the table can be narrower than a picture and scrolls sooner.
   "--half-width": "min(calc(min(50vw, 683px) - 3rem), calc(50% + 24px))",
   margin: "1.5rem 0 1.5rem calc(50% - var(--half-width))",
@@ -146,6 +147,9 @@ const TableWrapper = styled("div")({
   // A glow keeps 1px away from the edges of the box. On a screen scaled to 150%, for example, a browser can round a cover to one pixel less than the box, and a line of the glow would then show on every table.
   "--glow": "rgba(201, 122, 88, 0.6)",
   "--cover": "var(--joy-palette-background-body)",
+  // Lies over the glow behind the headings. Their grey is too dark to read on all of it, and has 4.5:1 contrast on what is left. On the page itself it changes nothing.
+  // Not color-mix(): Safari before 16.2 shows the glow and does not know that function.
+  "--heading-cover": alpha(theme.palette.background.body, 0.65),
   background: `
     linear-gradient(to left, var(--cover) 16px, transparent) right / 24px 100% no-repeat local,
     linear-gradient(to right, var(--cover) 16px, transparent) left / 24px 100% no-repeat local,
@@ -165,13 +169,14 @@ const TableWrapper = styled("div")({
   "@media print": {
     "--glow": "transparent",
     "--cover": "transparent",
+    "--heading-cover": "transparent",
   },
   "@media (max-width: 640px)": {
     marginLeft: 0,
     minWidth: "100%",
     maxWidth: "100%",
   },
-})
+}))
 
 const Table = styled("table")({
   width: "100%",
@@ -179,9 +184,8 @@ const Table = styled("table")({
   fontSize: "0.875rem",
   lineHeight: 1.6,
 
-  // Softens the glow behind the headings. Their grey is too dark to read on all of it, and has 4.5:1 contrast on what is left. Over the page itself, the page's color changes nothing.
   "& thead": {
-    background: "color-mix(in srgb, var(--cover) 65%, transparent)",
+    background: "var(--heading-cover)",
   },
 
   "& thead th": {

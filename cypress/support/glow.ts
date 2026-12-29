@@ -1,5 +1,5 @@
 type Box = () => Cypress.Chainable<JQuery<HTMLElement>>
-type Edges = { left: number; right: number }
+type Edges<T> = { left: T; right: T }
 type Color = [red: number, green: number, blue: number]
 type Picture = (x: number, y: number) => Color
 
@@ -35,18 +35,19 @@ const takePicture = (): Cypress.Chainable<Picture> => {
   )
 }
 
+// The text of a table is at most 13 more red than blue.
+const isGlow = ([red, , blue]: Color) => red - blue > 15
+
 const between = (from: number, to: number) => Array.from({ length: Math.floor(to) - Math.ceil(from) }, (_, step) => Math.ceil(from) + step)
 
 // The share of a box's left and right edge that glows, from 0 to 1, over the
 // part of the box on the screen.
-export const readGlow = (box: Box): Cypress.Chainable<Edges> =>
+export const readGlow = (box: Box): Cypress.Chainable<Edges<number>> =>
   takePicture().then((colorAt) =>
     box().then(([element]) => {
       const { left, right, top, bottom } = element.getBoundingClientRect()
       const rows = between(Math.max(top, 0), Math.min(bottom, element.ownerDocument.defaultView!.innerHeight))
-
-      // The text of a table is at most 13 more red than blue.
-      const share = (x: number) => rows.map((y) => colorAt(x, y)).filter(([red, , blue]) => red - blue > 15).length / rows.length
+      const share = (x: number) => rows.map((y) => colorAt(x, y)).filter(isGlow).length / rows.length
 
       // 4px into the box, where a glow is still strong.
       return { left: share(left + 4), right: share(right - 4) }
@@ -64,9 +65,9 @@ const contrast = (one: Color, other: Color) => {
   return (light + 0.05) / (dark + 0.05)
 }
 
-// The lowest contrast that the headings of a table have with what is drawn
-// behind them, in the 16px at each edge of its box.
-export const readHeadingContrast = (box: Box): Cypress.Chainable<Edges> =>
+// What is drawn behind the headings of a table, in the 16px at each edge of its
+// box: whether it glows, and the lowest contrast that the headings have with it.
+export const readHeadings = (box: Box): Cypress.Chainable<Edges<{ glows: boolean; contrast: number }>> =>
   takePicture().then((colorAt) =>
     box().then(([element]) => {
       const { left, right } = element.getBoundingClientRect()
@@ -74,8 +75,12 @@ export const readHeadingContrast = (box: Box): Cypress.Chainable<Edges> =>
       const text = getComputedStyle(heading).color.match(/\d+/g)!.map(Number) as Color
       // Above the letters, in the padding of the heading.
       const y = heading.getBoundingClientRect().top + 4
-      const lowest = (from: number, to: number) => Math.min(...between(from, to).map((x) => contrast(text, colorAt(x, y))))
 
-      return { left: lowest(left, left + 16), right: lowest(right - 16, right) }
+      const read = (from: number, to: number) => {
+        const colors = between(from, to).map((x) => colorAt(x, y))
+        return { glows: colors.some(isGlow), contrast: Math.min(...colors.map((color) => contrast(text, color))) }
+      }
+
+      return { left: read(left, left + 16), right: read(right - 16, right) }
     }),
   )

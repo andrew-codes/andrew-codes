@@ -1,4 +1,4 @@
-import { readGlow, readHeadingContrast } from "../support/glow"
+import { readGlow, readHeadings } from "../support/glow"
 import { showScrollbar } from "../support/scrollbar"
 import { enlargeText, setBrowserTextSize, textLines } from "../support/text"
 
@@ -227,10 +227,11 @@ describe("a table wider than the screen", () => {
     cy.visit("/posts/workflow-delegated")
     table().scrollIntoView()
     table().scrollTo("center")
-    readHeadingContrast(table).then(({ left, right }) => {
-      // Beside a glow, on the page itself, the contrast is 6.3.
-      expect(left, "contrast of a heading on the left glow").to.be.within(4.5, 5.5)
-      expect(right, "contrast of a heading on the right glow").to.be.within(4.5, 5.5)
+    readHeadings(table).then(({ left, right }) => {
+      expect(left.glows, "a glow behind the heading at the left edge").to.equal(true)
+      expect(left.contrast, "contrast of the heading with the left glow").to.be.at.least(4.5)
+      expect(right.glows, "a glow behind the heading at the right edge").to.equal(true)
+      expect(right.contrast, "contrast of the heading with the right glow").to.be.at.least(4.5)
     })
   })
 
