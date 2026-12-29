@@ -156,11 +156,14 @@ const TableWrapper = styled("div")(({ theme }) => ({
     linear-gradient(to left, var(--glow), transparent) right 1px top 1px / 15px calc(100% - 2px) no-repeat scroll,
     linear-gradient(to right, var(--glow), transparent) left 1px top 1px / 15px calc(100% - 2px) no-repeat scroll
   `,
+  // A scrollbar that takes up space, as on Linux and Windows, lies over the glows but not over their covers. The site's other scrollbars have a transparent track. Through one here, both glows would show all the time.
+  scrollbarColor: `${theme.palette.text.tertiary} var(--cover)`,
   // Where a reader has set their own contrast colors, a browser removes every gradient unless the element opts out. The table inside takes the reader's colors as before.
   "@media (forced-colors: active)": {
     "--glow": "Highlight",
     "--cover": "Canvas",
     forcedColorAdjust: "none",
+    scrollbarColor: "auto",
     "& > table": {
       forcedColorAdjust: "auto",
     },

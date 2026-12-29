@@ -40,17 +40,27 @@ const isGlow = ([red, , blue]: Color) => red - blue > 15
 
 const between = (from: number, to: number) => Array.from({ length: Math.floor(to) - Math.ceil(from) }, (_, step) => Math.ceil(from) + step)
 
-// The share of a box's left and right edge that glows, from 0 to 1, over the
-// part of the box on the screen.
-export const readGlow = (box: Box): Cypress.Chainable<Edges<number>> =>
+// Where the edges of a table's box glow, over the part of the box on the screen:
+// the share of the table's left and right edge, from 0 to 1, and how many rows of
+// pixels at the ends of its scrollbar. Only a scrollbar that takes up space has
+// rows of its own, as on Linux and Windows.
+export const readGlow = (box: Box): Cypress.Chainable<Edges<number> & { scrollbar: number }> =>
   takePicture().then((colorAt) =>
     box().then(([element]) => {
       const { left, right, top, bottom } = element.getBoundingClientRect()
-      const rows = between(Math.max(top, 0), Math.min(bottom, element.ownerDocument.defaultView!.innerHeight))
-      const share = (x: number) => rows.map((y) => colorAt(x, y)).filter(isGlow).length / rows.length
+      const tableEnd = bottom - (element.offsetHeight - element.clientHeight)
+      const onScreen = (from: number, to: number) => between(Math.max(from, 0), Math.min(to, element.ownerDocument.defaultView!.innerHeight))
+      const table = onScreen(top, tableEnd)
+      const scrollbar = onScreen(tableEnd, bottom)
+      const glowing = (x: number, rows: number[]) => rows.filter((y) => isGlow(colorAt(x, y))).length
 
       // 4px into the box, where a glow is still strong.
-      return { left: share(left + 4), right: share(right - 4) }
+      const [atLeft, atRight] = [left + 4, right - 4]
+      return {
+        left: glowing(atLeft, table) / table.length,
+        right: glowing(atRight, table) / table.length,
+        scrollbar: glowing(atLeft, scrollbar) + glowing(atRight, scrollbar),
+      }
     }),
   )
 

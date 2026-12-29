@@ -205,6 +205,7 @@ const expectGlow = (box: () => Cypress.Chainable<JQuery<HTMLElement>>, { left, r
     else expect(glow.left, "share of the left edge that glows").to.equal(0)
     if (right) expect(glow.right, "share of the right edge that glows").to.be.greaterThan(0.9)
     else expect(glow.right, "share of the right edge that glows").to.equal(0)
+    expect(glow.scrollbar, "rows of the table's scrollbar that glow").to.equal(0)
   })
 
 // Asked for: a table that continues past the edge of the screen shows that it does, at any text size. A glowing edge was chosen over a line of words and a position bar, because it shows at every point of a long table.
