@@ -1,5 +1,6 @@
 import { showScrollbar } from "../support/scrollbar"
 import { setBrowserTextSize } from "../support/text"
+import { waitForStartup } from "../support/commands"
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1"
 const ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Mobile Safari/537.36"
@@ -156,14 +157,16 @@ describe("connect page", () => {
   it("offers no Wallet card on Android", () => {
     visitAs(ANDROID)
 
-    cy.contains("a", "Save my contact").should("be.visible")
+    // The badge is added once the page has started, so its absence means
+    // nothing before that.
+    waitForStartup()
     cy.get('a[href$=".pkpass"]').should("not.exist")
   })
 
   it("offers no Wallet card on a desktop", () => {
     cy.visit("/connect")
 
-    cy.contains("a", "Save my contact").should("be.visible")
+    waitForStartup()
     cy.get('a[href$=".pkpass"]').should("not.exist")
   })
 

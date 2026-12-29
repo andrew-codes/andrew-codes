@@ -108,6 +108,8 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
         width: "10.5rem",
         maxWidth: "100%",
         mt: 2,
+        // Smaller below the Wallet badge, so that the card still fits an iPhone screen.
+        'a[href$=".pkpass"] + &': { width: "9rem", mt: 1.5 },
         borderRadius: "md",
         overflow: "hidden",
         "& svg": {

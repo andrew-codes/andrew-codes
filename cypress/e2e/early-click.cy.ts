@@ -1,4 +1,5 @@
 import { removeTrailingSlash } from "../../app/libs/utils"
+import { waitForStartup } from "../support/commands"
 
 // Intent: a click on a home page link made right after the page loads always
 // navigates, wherever the page's startup falls within that click. The posts page
@@ -28,17 +29,6 @@ describe("clicking a link while the page starts", () => {
   // cy.click() and cy.trigger() send the click to the link they were given.
   const mouse = (type: "mousePressed" | "mouseReleased", at: Point) =>
     cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Input.dispatchMouseEvent", params: { type, ...at, button: "left", clickCount: 1 } }))
-
-  // Analytics starts in an effect of the root component, so this document's first
-  // answer shows that the effect has run. It is a checkpoint: work that starts
-  // after that effect is not seen here. Read from the document because a cy.wait()
-  // alias also matches requests left over from the page before it.
-  const waitForStartup = () => {
-    cy.window().should((page) => {
-      const answered = page.performance.getEntriesByType("resource").filter(({ name }) => name.includes("/afph/"))
-      expect(answered.length, "analytics requests answered").to.be.greaterThan(0)
-    })
-  }
 
   const finishStartup = () => {
     cy.then(() => start())
