@@ -11,6 +11,7 @@ import ModalDialog from "@mui/joy/ModalDialog"
 import { useTheme } from "@mui/joy/styles"
 import styled from "@mui/joy/styles/styled"
 import Typography from "@mui/joy/Typography"
+import { alpha } from "@mui/material/styles"
 import { Link as RemixLink } from "react-router"
 import { FC, FocusEvent, Fragment, MouseEvent, PropsWithChildren, ReactNode, RefCallback, useEffect, useRef, useState } from "react"
 
@@ -128,7 +129,7 @@ const H4: FC<PropsWithChildren<object>> = (props) => {
 // page. One that needs more room first grows to the right edge of the screen, and only
 // then scrolls. cqw measures the box around every page (root.tsx), and unlike vw it
 // leaves out the scrollbar.
-const TableWrapper = styled("div")({
+const TableWrapper = styled("div")(({ theme }) => ({
   // For a browser without cqw: a table reaches at most 24px past the article, which is the page's side margin on a narrow screen. That never reaches the scrollbar, but the table can be narrower than a picture and scrolls sooner.
   "--half-width": "min(calc(min(50vw, 683px) - 3rem), calc(50% + 24px))",
   margin: "1.5rem 0 1.5rem calc(50% - var(--half-width))",
@@ -141,18 +142,54 @@ const TableWrapper = styled("div")({
     maxWidth: "calc(50cqw + var(--half-width))",
   },
   overflowX: "auto",
+  // An edge glows while more of the table lies past it. The two glows stay at the edges of the box. Each has a cover in the page's color that moves with the table, and lies over the glow once the table ends there.
+  // The first 16px of a cover hide a glow, and are as wide as a cell's padding. So the glow shows as soon as text is cut off, and it stays faint where only padding is.
+  // A glow keeps 1px away from the edges of the box. On a screen scaled to 150%, for example, a browser can round a cover to one pixel less than the box, and a line of the glow would then show on every table.
+  "--glow": "rgba(201, 122, 88, 0.6)",
+  "--cover": "var(--joy-palette-background-body)",
+  // Lies over the glow behind the headings. Their grey is too dark to read on all of it, and has 4.5:1 contrast on what is left. On the page itself it changes nothing.
+  // Not color-mix(): Safari before 16.2 shows the glow and does not know that function.
+  "--heading-cover": alpha(theme.palette.background.body, 0.65),
+  background: `
+    linear-gradient(to left, var(--cover) 16px, transparent) right / 24px 100% no-repeat local,
+    linear-gradient(to right, var(--cover) 16px, transparent) left / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--glow), transparent) right 1px top 1px / 15px calc(100% - 2px) no-repeat scroll,
+    linear-gradient(to right, var(--glow), transparent) left 1px top 1px / 15px calc(100% - 2px) no-repeat scroll
+  `,
+  // A scrollbar that takes up space, as on Linux and Windows, lies over the glows but not over their covers. The site's other scrollbars have a transparent track. Through one here, both glows would show all the time.
+  scrollbarColor: `${theme.palette.text.tertiary} var(--cover)`,
+  // Where a reader has set their own contrast colors, a browser removes every gradient unless the element opts out. The table inside takes the reader's colors as before.
+  "@media (forced-colors: active)": {
+    "--glow": "Highlight",
+    "--cover": "Canvas",
+    forcedColorAdjust: "none",
+    scrollbarColor: "auto",
+    "& > table": {
+      forcedColorAdjust: "auto",
+    },
+  },
+  // The page's color is not printed, so a cover would be a dark bar on white paper.
+  "@media print": {
+    "--glow": "transparent",
+    "--cover": "transparent",
+    "--heading-cover": "transparent",
+  },
   "@media (max-width: 640px)": {
     marginLeft: 0,
     minWidth: "100%",
     maxWidth: "100%",
   },
-})
+}))
 
 const Table = styled("table")({
   width: "100%",
   borderCollapse: "collapse",
   fontSize: "0.875rem",
   lineHeight: 1.6,
+
+  "& thead": {
+    background: "var(--heading-cover)",
+  },
 
   "& thead th": {
     textAlign: "left",
@@ -187,7 +224,7 @@ const Table = styled("table")({
     whiteSpace: "nowrap",
   },
 
-  // On one line, an enlarged first column would fill a phone's screen, and nothing would show that more columns follow.
+  // On one line, an enlarged first column would fill a phone's screen and leave no room for the second.
   // An em is the browser's own text size here. The second condition is false for every screen until that size is above 16px.
   "@media (max-width: 18em) and (max-width: calc(1000em - 16000px))": {
     "& tbody td:first-child": {

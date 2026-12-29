@@ -1,3 +1,4 @@
+import { readGlow, readHeadings } from "../support/glow"
 import { showScrollbar } from "../support/scrollbar"
 import { enlargeText, setBrowserTextSize, textLines } from "../support/text"
 
@@ -195,6 +196,70 @@ describe("pages with text enlarged to 200%", () => {
   })
 })
 
+const tableWith = (heading: string) => () => cy.contains("article th", heading).closest("table").parent()
+
+// The lines between rows are drawn over a glow, so it never fills an edge.
+const expectGlow = (box: () => Cypress.Chainable<JQuery<HTMLElement>>, { left, right }: { left: boolean; right: boolean }) =>
+  readGlow(box).then((glow) => {
+    if (left) expect(glow.left, "share of the left edge that glows").to.be.greaterThan(0.9)
+    else expect(glow.left, "share of the left edge that glows").to.equal(0)
+    if (right) expect(glow.right, "share of the right edge that glows").to.be.greaterThan(0.9)
+    else expect(glow.right, "share of the right edge that glows").to.equal(0)
+    expect(glow.scrollbar, "rows of the table's scrollbar that glow").to.equal(0)
+  })
+
+// Asked for: a table that continues past the edge of the screen shows that it does, at any text size. A glowing edge was chosen over a line of words and a position bar, because it shows at every point of a long table.
+describe("a table wider than the screen", () => {
+  it("glows at each edge that columns lie past, before, during and after a sideways scroll", () => {
+    const table = tableWith("VS Code")
+    cy.viewport(390, 600)
+    cy.visit("/posts/workflow-delegated")
+    table().scrollIntoView()
+    expectGlow(table, { left: false, right: true })
+    table().scrollTo("center")
+    expectGlow(table, { left: true, right: true })
+    table().scrollTo("right")
+    expectGlow(table, { left: true, right: false })
+  })
+
+  it("keeps its headings readable where they cross a glow", () => {
+    const table = tableWith("VS Code")
+    cy.viewport(390, 600)
+    cy.visit("/posts/workflow-delegated")
+    table().scrollIntoView()
+    table().scrollTo("center")
+    readHeadings(table).then(({ left, right }) => {
+      expect(left.glows, "a glow behind the heading at the left edge").to.equal(true)
+      expect(left.contrast, "contrast of the heading with the left glow").to.be.at.least(4.5)
+      expect(right.glows, "a glow behind the heading at the right edge").to.equal(true)
+      expect(right.contrast, "contrast of the heading with the right glow").to.be.at.least(4.5)
+    })
+  })
+
+  it("glows halfway down a long table", () => {
+    cy.viewport(390, 600)
+    cy.visit("/posts/devtools")
+    // Cypress's own scroll to a row stops at the top of the table, because the table's box can scroll too.
+    wideTable()
+      .find("tbody tr")
+      .then(($rows) => $rows.get(Math.floor($rows.length / 2)).scrollIntoView())
+    wideTable().should(([box]) => {
+      const { top, bottom } = box.getBoundingClientRect()
+      expect(top, "top of the table, more than a screen above").to.be.lessThan(-600)
+      expect(bottom, "bottom of the table, more than a screen below").to.be.greaterThan(1200)
+    })
+    expectGlow(wideTable, { left: false, right: true })
+  })
+
+  it("does not glow on a screen that it fits", () => {
+    const table = tableWith("VS Code")
+    cy.viewport(1000, 600)
+    cy.visit("/posts/workflow-delegated")
+    table().scrollIntoView()
+    expectGlow(table, { left: false, right: false })
+  })
+})
+
 // Only Chromium has the command that sets its text size.
 describe("tables in articles", { browser: { family: "chromium" } }, () => {
   afterEach(() => {
@@ -213,7 +278,7 @@ describe("tables in articles", { browser: { family: "chromium" } }, () => {
     heading().should("have.css", "font-size", "22px")
   })
 
-  // A first column on one line fills the screen at double size. Nothing then shows that the table has more columns.
+  // A first column on one line fills the screen at double size, and leaves no room for the second.
   it("show their second column on a 390px wide phone when the browser's text size is doubled", () => {
     cy.viewport(390, 844)
     cy.visit("/posts/devtools-declared")
@@ -225,6 +290,26 @@ describe("tables in articles", { browser: { family: "chromium" } }, () => {
         const inView = textLines(cell).filter(({ left, right }) => right > 0 && left < edge)
         expect(inView, `lines of the second column that start before ${edge}px`).not.to.have.length(0)
       })
+  })
+
+  ;[
+    // The edge of the screen falls exactly between two columns of these tables, so no text is cut off.
+    { path: "/posts/devtools-declared", heading: "Ansible", width: 390, size: 32 },
+    { path: "/posts/workflow-delegated", heading: "VS Code", width: 360, size: 32 },
+    { path: "/posts/devtools", heading: "Software", width: 320, size: 32 },
+    // The outer screen of a folding phone, the narrowest screen in this file.
+    { path: "/posts/workflow-delegated", heading: "VS Code", width: 280, size: 16 },
+    { path: "/posts/workflow-delegated", heading: "VS Code", width: 280, size: 32 },
+  ].forEach(({ path, heading, width, size }) => {
+    it(`glow at the right edge on ${path} on a ${width}px wide phone when the browser's text size is ${size}px`, () => {
+      const table = tableWith(heading)
+      cy.viewport(width, 600)
+      cy.visit(path)
+      setBrowserTextSize(size)
+      cy.contains("article th", heading).should("have.css", "font-size", `${size * 0.6875}px`)
+      table().scrollIntoView()
+      expectGlow(table, { left: false, right: true })
+    })
   })
 })
 
