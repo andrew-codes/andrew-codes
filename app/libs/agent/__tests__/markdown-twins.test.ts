@@ -49,6 +49,11 @@ describe("renderPostMarkdown", () => {
     expect(markdown.endsWith("## A section\n\n## Read next\n\n- [Title of old](https://andrew.codes/posts/old.md): 2023-02-03 - About old\n\n[All posts](https://andrew.codes/posts.md)\n")).toBe(true)
   })
 
+  // Asked for: a post with no earlier post ends with a later one, in the twin as on the page.
+  it("ends the oldest post with the next later one", () => {
+    expect(renderPostMarkdown(graph, post("old"), "Body.")).toContain("## Read next\n\n- [Title of new](https://andrew.codes/posts/new.md)")
+  })
+
   it("omits what a post does not have instead of inventing it", () => {
     const bare = renderPostMarkdown(graph, post("undated"), "Body.")
 

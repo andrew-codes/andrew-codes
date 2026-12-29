@@ -1,6 +1,8 @@
-// The next reads of a post whose writer picked none. Only posts dated strictly
-// earlier are candidates, so that publishing a post never changes what an
-// older one shows.
+// The next reads of a post whose writer picked none. Posts dated strictly
+// earlier are the candidates, so that publishing a post never changes what an
+// older one shows. A post with nothing earlier gets the nearest later-dated one
+// rather than ending empty, and the nearest so that newer posts do not replace
+// it.
 
 type NextReadCandidate = {
   slug: string
@@ -20,10 +22,12 @@ const automaticNextReads = (post: NextReadCandidate, posts: readonly NextReadCan
   const { date } = post
   if (!date) return []
 
-  const ranked = posts
-    .filter((candidate) => candidate.date !== undefined && candidate.date < date)
-    .map((candidate) => ({ slug: candidate.slug, date: candidate.date as string, score: score(post, candidate) }))
-    .sort((a, b) => b.score - a.score || b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug))
+  const dated = posts.flatMap((candidate) => (candidate.date === undefined ? [] : [{ slug: candidate.slug, date: candidate.date, score: score(post, candidate) }]))
+  const ranked = dated.filter((candidate) => candidate.date < date).sort((a, b) => b.score - a.score || b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug))
+  if (ranked.length === 0) {
+    const later = dated.filter((candidate) => candidate.date > date).sort((a, b) => a.date.localeCompare(b.date) || b.score - a.score || a.slug.localeCompare(b.slug))
+    return later.slice(0, 1).map((candidate) => candidate.slug)
+  }
   const related = ranked.filter((candidate) => candidate.score > 0).slice(0, MAX_NEXT_READS)
   if (related.length > 0) return related.map((candidate) => candidate.slug)
 

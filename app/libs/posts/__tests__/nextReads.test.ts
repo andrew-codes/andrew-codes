@@ -34,15 +34,30 @@ describe("automaticNextReads", () => {
     expect(automaticNextReads(subject, [unrelated("older", "2022-01-01"), unrelated("newer", "2023-01-01")])).toEqual(["newer"])
   })
 
-  it("ignores posts dated the same day, later or not at all", () => {
-    const posts = [post("same-day", "2024-06-01"), post("later", "2025-01-01"), post("undated", undefined)]
+  // Asked for: a post with no earlier post gets a later one rather than ending empty.
+  it("shows the nearest later post when no post is earlier", () => {
+    const posts = [post("newest", "2025-02-01", { projects: ["tool"] }), post("nearest", "2024-07-01", { category: "agility" }), post("same-day", "2024-06-01")]
 
-    expect(automaticNextReads(subject, posts)).toEqual([])
+    expect(automaticNextReads(subject, posts)).toEqual(["nearest"])
+  })
+
+  it("chooses between later posts of the nearest date by score, then by slug", () => {
+    const posts = [post("a", "2024-07-01", { category: "agility" }), post("c", "2024-07-01"), post("b", "2024-07-01")]
+
+    expect(automaticNextReads(subject, posts)).toEqual(["b"])
+  })
+
+  it("ignores posts dated the same day or not at all, and later ones while a post is earlier", () => {
+    const posts = [post("same-day", "2024-06-01"), post("later", "2025-01-01"), post("earlier", "2023-01-01"), post("undated", undefined)]
+
+    expect(automaticNextReads(subject, posts)).toEqual(["earlier"])
+    expect(automaticNextReads(subject, [post("same-day", "2024-06-01"), post("undated", undefined)])).toEqual([])
+
     expect(automaticNextReads(post("undated-subject", undefined), [post("old", "2020-01-01")])).toEqual([])
   })
 })
 
-// Asked for: no post recommends itself, a missing post or the same post twice, and a later post never changes an earlier post's automatic set.
+// Asked for: no post recommends itself, a missing post or the same post twice, and a later post never changes the automatic set of a post that has an earlier one. A post with nothing earlier still gets a next read, which only a post dated no later than it can replace.
 // Every set of one to four posts, where each post has one of three dates and may or may not share a project, a topic and the category.
 describe("automaticNextReads on every set of up to four posts", () => {
   const variants = ["2024-01-01", "2024-02-01", "2024-03-01"].flatMap((date) =>
@@ -65,8 +80,13 @@ describe("automaticNextReads on every set of up to four posts", () => {
         const real = picks.every((pick) => pick !== subject.slug && posts.some((candidate) => candidate.slug === pick))
         if (picks.length > 2 || !real || new Set(picks).size !== picks.length) broken.push({ rule: "real, distinct, not itself", subject, posts, picks })
 
+        const first = !posts.some((candidate) => candidate.date! < subject.date!)
+        const elsewhen = posts.some((candidate) => candidate.date !== subject.date)
+        if (elsewhen && picks.length === 0) broken.push({ rule: "not empty", subject, posts })
+
         // Publishing each later post is the reverse of taking it away.
-        for (const later of posts.filter((candidate) => candidate.date! > subject.date!)) {
+        const nextDate = first ? posts.find((candidate) => candidate.slug === picks[0])?.date : subject.date
+        for (const later of posts.filter((candidate) => nextDate !== undefined && candidate.date! > nextDate)) {
           const before = automaticNextReads(
             subject,
             posts.filter((candidate) => candidate !== later),
