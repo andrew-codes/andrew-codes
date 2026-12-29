@@ -59,6 +59,8 @@ const Link: FC<PropsWithChildren<{ href: string }>> = (props) => {
       {...props}
       component={RemixLink}
       to={props.href}
+      // Joy gives a link its own text size, body-md, everywhere but inside a Typography. A table cell is not one.
+      level="inherit"
       sx={(theme) => ({
         textDecoration: "underline",
         // Joy's own value, inline-flex, makes the link one box. It then moves to the next line as a whole, and a line can break before the comma after it.

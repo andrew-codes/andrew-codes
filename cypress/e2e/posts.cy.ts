@@ -1,5 +1,5 @@
 import { namesOf, pressShiftTab, ringedIn } from "../support/accessibility"
-import { setBrowserTextSize, textLines } from "../support/text"
+import { enlargeText, setBrowserTextSize, textLines } from "../support/text"
 
 // Space presses a button here, because the Enter of cy.press() does not press the button that has the focus. It does follow a link.
 const { TAB, SPACE, ESC, ENTER } = Cypress.Keyboard.Keys
@@ -341,6 +341,27 @@ describe("posts", () => {
       .and("have.css", "color", "rgb(26, 25, 23)")
       .and("have.css", "text-decoration-thickness", "3px")
       .and("have.css", "outline-color", "rgba(0, 0, 0, 0)")
+  })
+
+  // Asked for: a link in a table is as large as the text around it, at normal and at enlarged text size, and links in paragraphs and lists keep the size they had, which is that of their text too.
+  it("shows a link in a table, a paragraph and a list as large as the text around it, also when text is enlarged", () => {
+    const expectSizeOfTextAround = () => {
+      const links = [
+        ["td", "git-shortcuts"],
+        ["p", "entrypoint script"],
+        ["li", "macOS ARM64"],
+      ]
+      links.forEach(([place, text]) => {
+        cy.contains(`article ${place} a`, text).should(([link]) => {
+          expect(getComputedStyle(link).fontSize, `text size of the link "${text}"`).to.equal(getComputedStyle(link.parentElement!).fontSize)
+        })
+      })
+    }
+    cy.visit("/posts/devtools-revisited")
+    expectSizeOfTextAround()
+    enlargeText()
+    cy.get("html").should("have.css", "font-size", "32px")
+    expectSizeOfTextAround()
   })
 
   // Intent: a clear gap always stands between a post's title and the date beside it.
