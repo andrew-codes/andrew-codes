@@ -31,6 +31,7 @@ describe("buildSiteGraph", () => {
         projects: [],
         technologies: [],
         readingMinutes: 3,
+        nextReads: [],
       },
     ])
   })
@@ -189,6 +190,52 @@ describe("projects and companies", () => {
     const bad = buildSiteGraph(sources([page("a", { tags: ["featured"], companies: ["initech"] }), page("b", { projects: ["ghost"] })]))
 
     expect(bad.problems).toHaveLength(3)
+  })
+})
+
+// Asked for: each post recommends next reads. The writer's picks are used in order, a bad pick stops the build naming the post, and a post without picks gets earlier posts.
+describe("next reads", () => {
+  const nextReads = (graph: ReturnType<typeof buildSiteGraph>, slug: string) => graph.posts.find((post) => post.slug === slug)?.nextReads
+  const posts = (picks: unknown) => sources([page("old-post", { date: "2023-01-01" }), page("picker", { date: "2024-01-01", nextReads: picks as string[] }), page("new-post", { date: "2025-01-01" })])
+
+  it("uses the writer's picks in the order written, including a later post", () => {
+    const graph = buildSiteGraph(posts(["new-post", "old-post"]))
+
+    expect(graph.problems).toEqual([])
+    expect(nextReads(graph, "picker")).toEqual(["new-post", "old-post"])
+  })
+
+  it("picks from earlier posts for a post without picks, comparing built and used projects", () => {
+    const tool = { slug: "tool", name: "Tool", role: "user" as const }
+    const graph = buildSiteGraph(
+      sources([
+        page("uses-tool", { date: "2022-01-01", category: "agility", projects: [tool] }),
+        page("same-category", { date: "2023-01-01" }),
+        page("newest", { date: "2024-01-01", projects: ["tool"] }),
+      ]),
+    )
+
+    expect(nextReads(graph, "newest")).toEqual(["uses-tool", "same-category"])
+  })
+
+  it.each([
+    ["a slug that is not a post", ["missing"], "post `picker`: `nextReads` picks `missing`, which is not a post"],
+    ["a repeated slug", ["old-post", "old-post"], "post `picker`: `nextReads` lists `old-post` twice"],
+    ["the post itself", ["picker"], "post `picker`: `nextReads` picks the post itself"],
+    ["a third pick", ["old-post", "new-post", "old-post-2"], "post `picker`: `nextReads` has 3 picks, at most 2 are shown"],
+    ["an empty list", [], "post `picker`: `nextReads` must be a list of one or two post slugs (leave the field out to have them picked)"],
+    ["a single slug that is not a list", "old-post", "post `picker`: `nextReads` must be a list of one or two post slugs (leave the field out to have them picked)"],
+  ])("rejects %s, naming the post", (_, picks, problem) => {
+    const graph = buildSiteGraph([...posts(picks), ...sources([page("old-post-2", { date: "2022-01-01" })])])
+
+    expect(graph.problems).toEqual([problem])
+  })
+
+  it("leaves a pick of an unreadable post to that post's own failure", () => {
+    const graph = buildSiteGraph([...posts(["broken-post", "old-post"]), broken("broken-post")])
+
+    expect(graph.problems).toEqual([])
+    expect(nextReads(graph, "picker")).toEqual(["old-post"])
   })
 })
 

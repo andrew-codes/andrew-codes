@@ -11,6 +11,7 @@ vi.mock("react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-router")>()
   return {
     ...actual,
+    useRouteLoaderData: () => ({ posts: [] }),
     useLoaderData: () => ({
       code: "",
       slug: "my-post",
@@ -22,6 +23,7 @@ vi.mock("react-router", async (importOriginal) => {
       },
       readTime: { text: "3 min read", minutes: 3, time: 180000, words: 600 },
       codeAssets: {},
+      nextReads: [],
     }),
   }
 })
