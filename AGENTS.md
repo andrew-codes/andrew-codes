@@ -49,8 +49,9 @@ post slug, every tag, plus `/robots.txt`, `/sitemap.xml`, `/feed.xml`, `/agent/r
     as its header says, or phones keep the old card.
 - The Apple Wallet card (`app/public/andrew-smith.pkpass`) is signed by hand and
   committed. After changing the name, job, links or headshot, sign it again with
-  `yarn sign:wallet-card` (see `scripts/sign-wallet-card.ts`). Its signing key
-  stays out of this repository.
+  the command at the top of `scripts/sign-wallet-card.ts`, not through `yarn`,
+  so that fewer processes hold the signing key. The key stays out of this
+  repository.
 - `yarn start` (the Vite dev server) does per-request SSR and is **not**
 representative of production rendering behavior for anything time-, locale-,
 or environment-sensitive. To reproduce a production-only rendering bug

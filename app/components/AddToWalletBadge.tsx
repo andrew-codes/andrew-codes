@@ -2,7 +2,7 @@ import Box from "@mui/joy/Box"
 import { useSyncExternalStore, type FC } from "react"
 import { walletCard } from "../data/profile"
 
-// Only an iPhone has a Wallet that takes this card. The page is prerendered, so
+// The card page offers the card on iPhones only. The page is prerendered, so
 // the device is read after it loads: what is served and what is first drawn
 // must match.
 const useIsIPhone = () =>

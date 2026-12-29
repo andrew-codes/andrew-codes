@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -12,15 +13,42 @@ const entry = (card: string, name: string) => execFileSync("unzip", ["-p", card,
 const entries = (card: string) => execFileSync("unzip", ["-Z1", card]).toString().trim().split("\n")
 const passOf = (card: string) => JSON.parse(entry(card, "pass.json").toString())
 
-// A throwaway authority and a certificate shaped like Apple's Pass Type ID
-// certificate, since the real key is not in the project.
+// A throwaway root, intermediate and a certificate shaped like Apple's Pass
+// Type ID certificate, since the real key is not in the project.
 const standInCertificates = (directory: string) => {
   const path = (name: string) => join(directory, name)
   const openssl = (...args: string[]) => execFileSync("openssl", args, { stdio: "pipe" })
+  const issue = (name: string, subject: string, issuer: string, extensions: string) => {
+    openssl("req", "-newkey", "rsa:2048", "-nodes", "-subj", subject, "-keyout", path(`${name}-key.pem`), "-out", path(`${name}-request.pem`))
+    openssl(
+      "x509",
+      "-req",
+      "-in",
+      path(`${name}-request.pem`),
+      "-CA",
+      path(`${issuer}.pem`),
+      "-CAkey",
+      path(`${issuer}-key.pem`),
+      "-CAcreateserial",
+      "-days",
+      "1",
+      "-extfile",
+      path(extensions),
+      "-out",
+      path(`${name}.pem`),
+    )
+  }
 
-  openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=Stand-in authority", "-keyout", path("ca-key.pem"), "-out", path("ca.pem"))
-  openssl("req", "-newkey", "rsa:2048", "-nodes", "-subj", "/UID=pass.test.card/CN=Pass Type ID: pass.test.card/OU=TEAM123456/O=Stand In/C=US", "-keyout", path("key.pem"), "-out", path("request.pem"))
-  openssl("x509", "-req", "-in", path("request.pem"), "-CA", path("ca.pem"), "-CAkey", path("ca-key.pem"), "-CAcreateserial", "-days", "1", "-out", path("certificate.pem"))
+  writeFileSync(path("authority.cnf"), "basicConstraints=critical,CA:true\n")
+  writeFileSync(path("leaf.cnf"), "basicConstraints=CA:false\n")
+  openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=Stand-in root", "-keyout", path("root-key.pem"), "-out", path("root.pem"))
+  issue("intermediate", "/CN=Stand-in intermediate", "root", "authority.cnf")
+  issue("leaf", "/UID=pass.test.card/CN=Pass Type ID: pass.test.card/OU=TEAM123456/O=Stand In/C=US", "intermediate", "leaf.cnf")
+}
+
+const standInMaterial = async (directory: string) => {
+  const read = (name: string) => readFile(join(directory, name), "utf8")
+  return { certificate: await read("leaf.pem"), intermediate: await read("intermediate.pem"), privateKey: await read("leaf-key.pem") }
 }
 
 // Intent: one script signs a card for Wallet in the site's look, with the poster
@@ -34,40 +62,37 @@ describe("signing the Wallet card", () => {
     directory = await mkdtemp(join(tmpdir(), "wallet-card-test-"))
     standInCertificates(directory)
     card = join(directory, "card.pkpass")
-    const read = (name: string) => readFile(join(directory, name), "utf8")
-    await writeWalletCard(card, { certificate: await read("certificate.pem"), intermediate: await read("ca.pem"), privateKey: await read("key.pem") })
+    await writeWalletCard(card, await standInMaterial(directory))
   }, 30_000)
 
   afterAll(() => rm(directory, { recursive: true, force: true }))
 
-  it("says who Andrew Smith is, with the card page in the QR code and the links in the details", () => {
-    const links = [
-      { key: "website", label: "My card", value: "andrew.codes/connect", attributedValue: "<a href='https://andrew.codes/connect/'>andrew.codes/connect</a>" },
-      { key: "linkedin", label: "LinkedIn", value: "Connect on LinkedIn", attributedValue: "<a href='https://linkedin.com/in/JamesAndrewSmith'>Connect on LinkedIn</a>" },
-      { key: "github", label: "GitHub", value: "Follow on GitHub", attributedValue: "<a href='https://github.com/andrew-codes'>Follow on GitHub</a>" },
-    ]
-    const name = { key: "name", value: "Andrew Smith" }
-    const title = { key: "title", label: "Title", value: "Principal Software Engineer" }
-    const company = { key: "company", label: "Company", value: "Atlassian" }
+  it("is a pass with the site's colors, a QR code, both layouts, no featured actions and sharing left on", () => {
+    const fields = (group: { key: string }[]) => group.map((field) => field.key)
+    const { posterGeneric, generic, ...pass } = passOf(card)
 
-    // The whole file is named, so a featured action or a sharing ban added to
-    // it fails here.
-    expect(passOf(card)).toEqual({
+    // Every top-level key is named, so featured actions or a sharing ban added
+    // to the pass fail here.
+    expect(pass).toEqual({
       formatVersion: 1,
       passTypeIdentifier: "pass.test.card",
       teamIdentifier: "TEAM123456",
       serialNumber: "andrew-smith",
-      organizationName: "Andrew Smith",
-      description: "Andrew Smith's business card",
+      organizationName: expect.any(String),
+      description: expect.any(String),
       backgroundColor: "rgb(26, 25, 23)",
       foregroundColor: "rgb(226, 224, 216)",
       labelColor: "rgb(158, 155, 145)",
-      barcodes: [{ format: "PKBarcodeFormatQR", message: "https://andrew.codes/connect/", messageEncoding: "iso-8859-1" }],
-      posterGeneric: { primaryFields: [name, title, company], backFields: links },
-      generic: { primaryFields: [name], secondaryFields: [title], auxiliaryFields: [company], backFields: links },
+      barcodes: [{ format: "PKBarcodeFormatQR", message: expect.any(String), messageEncoding: "iso-8859-1" }],
     })
+    expect(Object.keys(posterGeneric)).toEqual(["primaryFields", "backFields"])
+    expect(fields(posterGeneric.primaryFields)).toEqual(["name", "title", "company"])
+    expect(Object.keys(generic)).toEqual(["primaryFields", "secondaryFields", "auxiliaryFields", "backFields"])
+    expect([generic.primaryFields, generic.secondaryFields, generic.auxiliaryFields].map(fields)).toEqual([["name"], ["title"], ["company"]])
   })
 
+  // The verifier trusts only the root, as a phone does, so the signature has to
+  // carry the intermediate itself.
   it("lists every file in the manifest with its digest, and signs the manifest", async () => {
     const files = entries(card).filter((name) => name !== "manifest.json" && name !== "signature")
     const manifest = JSON.parse(entry(card, "manifest.json").toString())
@@ -79,7 +104,23 @@ describe("signing the Wallet card", () => {
     const verify = () =>
       execFileSync(
         "openssl",
-        ["smime", "-verify", "-binary", "-inform", "DER", "-in", join(directory, "signature"), "-content", join(directory, "manifest.json"), "-CAfile", join(directory, "ca.pem"), "-purpose", "any", "-out", "/dev/null"],
+        [
+          "smime",
+          "-verify",
+          "-binary",
+          "-inform",
+          "DER",
+          "-in",
+          join(directory, "signature"),
+          "-content",
+          join(directory, "manifest.json"),
+          "-CAfile",
+          join(directory, "root.pem"),
+          "-purpose",
+          "any",
+          "-out",
+          "/dev/null",
+        ],
         { stdio: "pipe" },
       )
     expect(verify).not.toThrow()
@@ -125,20 +166,107 @@ describe("signing the Wallet card", () => {
 // the site serves was made before the profile changed.
 describe("the signed card the site serves", () => {
   const served = join("app/public", walletCard.path)
+  const pageUrl = `${profile.url}/connect/`
+  const words = {
+    name: profile.displayName,
+    title: profile.currentRole.title,
+    company: profile.currentRole.company,
+  }
+  const link = (url: string, shown: string) => ({ value: shown, attributedValue: `<a href='${url}'>${shown}</a>` })
+  const [linkedin, github] = [getSocialLink("linkedin"), getSocialLink("github")]
 
   it.each(["posterGeneric", "generic"])("says in its %s layout what the profile says", (layout) => {
-    const pass = passOf(served)
-    const front = Object.values(pass[layout])
-      .flat()
-      .map((field: any) => field.value)
+    const { backFields, ...front } = passOf(served)[layout]
+    const shown = Object.fromEntries(Object.values<any>(front).flatMap((group) => group.map((field: any) => [field.key, field.value])))
 
-    expect(front).toEqual(expect.arrayContaining([profile.displayName, profile.currentRole.title, profile.currentRole.company]))
-    expect(pass[layout].backFields.map((field: any) => field.attributedValue)).toEqual([
-      expect.stringContaining(`href='${profile.url}/connect/'`),
-      expect.stringContaining(`href='${getSocialLink("linkedin").url}'`),
-      expect.stringContaining(`href='${getSocialLink("github").url}'`),
+    expect(shown).toEqual(words)
+    expect(backFields).toEqual([
+      expect.objectContaining(link(pageUrl, pageUrl.replace(/^https:\/\/|\/$/g, ""))),
+      expect.objectContaining({ label: linkedin.label, ...link(linkedin.url, linkedin.action) }),
+      expect.objectContaining({ label: github.label, ...link(github.url, github.action) }),
     ])
+  })
+
+  it("names the profile's owner and opens the card page from its QR code", () => {
+    const pass = passOf(served)
+
     expect(pass.organizationName).toBe(profile.displayName)
-    expect(pass.barcodes[0].message).toBe(`${profile.url}/connect/`)
+    expect(pass.description).toBe(`${profile.displayName}'s business card`)
+    expect(pass.barcodes[0].message).toBe(pageUrl)
+  })
+})
+
+// Intent: the signing key never leaves the signing step, and a failed signing
+// leaves the card the site serves as it was.
+describe("handling the signing key", () => {
+  let directory: string
+  let temporary: string
+  let shims: string
+  let card: string
+  const saved = { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, WALLET_PASS_KEY: process.env.WALLET_PASS_KEY }
+
+  // Stands in front of a real program, to record what it can see when it runs.
+  const shim = (program: string, after: string) => {
+    const real = execFileSync("which", [program], { env: { ...process.env, PATH: saved.PATH } })
+      .toString()
+      .trim()
+    const script = `#!/bin/sh
+env > "${directory}/${program}.env"
+find "${temporary}" -name key.pem > "${directory}/${program}.keys"
+${after.replace("REAL", `"${real}"`)}
+`
+    writeFileSync(join(shims, program), script, { mode: 0o755 })
+  }
+  const seen = (name: string) => readFile(join(directory, name), "utf8")
+
+  beforeAll(async () => {
+    directory = await mkdtemp(join(tmpdir(), "wallet-card-key-test-"))
+    standInCertificates(directory)
+    temporary = join(directory, "tmp")
+    shims = join(directory, "shims")
+    card = join(directory, "card.pkpass")
+    mkdirSync(temporary)
+    mkdirSync(shims)
+  }, 30_000)
+
+  afterAll(async () => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+    await rm(directory, { recursive: true, force: true })
+  })
+
+  it("gives openssl and zip no key in their environment, removes the key file before packaging and leaves no file behind", async () => {
+    const material = await standInMaterial(directory)
+    shim("openssl", 'exec REAL "$@"')
+    shim("zip", 'exec REAL "$@"')
+    Object.assign(process.env, { PATH: `${shims}:${saved.PATH}`, TMPDIR: temporary, WALLET_PASS_KEY: "disposable-sentinel" })
+
+    await writeWalletCard(card, material)
+
+    for (const program of ["openssl", "zip"]) expect(await seen(`${program}.env`), program).not.toMatch(/WALLET_PASS_KEY|disposable-sentinel/)
+    expect((await seen("openssl.keys")).trim()).toMatch(/key\.pem$/)
+    expect(await seen("zip.keys")).toBe("")
+    expect(readdirSync(temporary)).toEqual([])
+  })
+
+  it.each([
+    ["openssl", "signing"],
+    ["zip", "packaging"],
+  ])("keeps the served card and no key file when %s fails at %s", async (program) => {
+    const material = await standInMaterial(directory)
+    shim("openssl", 'exec REAL "$@"')
+    shim("zip", 'exec REAL "$@"')
+    // zip writes part of an archive before it fails.
+    shim(program, program === "zip" ? 'printf PK > "$3"; exit 1' : "exit 1")
+    Object.assign(process.env, { PATH: `${shims}:${saved.PATH}`, TMPDIR: temporary })
+    writeFileSync(card, "the card served before")
+
+    await expect(writeWalletCard(card, material)).rejects.toThrow(program)
+
+    expect(await readFile(card, "utf8")).toBe("the card served before")
+    expect(readdirSync(directory).filter((name) => name.endsWith(".partial"))).toEqual([])
+    expect(readdirSync(temporary)).toEqual([])
   })
 })

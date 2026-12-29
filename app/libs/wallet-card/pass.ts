@@ -1,8 +1,7 @@
 import { getSocialLink, profile } from "../../data/profile.ts"
+import { toCanonicalUrl } from "../meta.ts"
 
-// The page the QR code opens, typed here rather than built with toCanonicalUrl:
-// the signing script runs under plain Node, which cannot load app/libs/meta.ts.
-const CARD_PAGE_URL = `${profile.url}/connect/`
+const CARD_PAGE_URL = toCanonicalUrl("/connect")
 
 // The site's theme colors (app/theme.ts), in the only form a pass accepts.
 const BACKGROUND = "rgb(26, 25, 23)"

@@ -1,10 +1,13 @@
 import { execFileSync } from "node:child_process"
 import { createHash, X509Certificate } from "node:crypto"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { buildPassImages } from "./images.server.ts"
 import { buildPass, type PassIdentity } from "./pass.ts"
+
+// The environment variable the signing script takes the private key in.
+const KEY_VARIABLE = "WALLET_PASS_KEY"
 
 type SigningMaterial = {
   certificate: string
@@ -31,19 +34,26 @@ const writeWalletCard = async (output: string, { certificate, intermediate, priv
   }
   files["manifest.json"] = JSON.stringify(Object.fromEntries(Object.entries(files).map(([name, content]) => [name, createHash("sha1").update(content).digest("hex")])))
 
+  // openssl and zip have no use for the key in their environment.
+  const env = { ...process.env }
+  delete env[KEY_VARIABLE]
+  const run = (program: string, args: string[], cwd?: string) => execFileSync(program, args, { cwd, env, stdio: "pipe" })
+
+  const target = resolve(output)
+  // Beside the card, so that replacing it is one rename.
+  const partial = `${target}.partial`
   const work = await mkdtemp(join(tmpdir(), "wallet-card-"))
-  const outside = await mkdtemp(join(tmpdir(), "wallet-card-key-"))
   try {
     for (const [name, content] of Object.entries(files)) await writeFile(join(work, name), content)
 
     // openssl takes a key only from a file, so it gets a private one, outside
     // the folder that becomes the card, for as long as it signs.
-    await writeFile(join(outside, "key.pem"), privateKey, { mode: 0o600 })
-    await writeFile(join(outside, "certificate.pem"), certificate)
-    await writeFile(join(outside, "intermediate.pem"), intermediate)
-    execFileSync(
-      "openssl",
-      [
+    const keys = await mkdtemp(join(tmpdir(), "wallet-card-key-"))
+    try {
+      await writeFile(join(keys, "key.pem"), privateKey, { mode: 0o600 })
+      await writeFile(join(keys, "certificate.pem"), certificate)
+      await writeFile(join(keys, "intermediate.pem"), intermediate)
+      run("openssl", [
         "smime",
         "-sign",
         "-binary",
@@ -52,29 +62,30 @@ const writeWalletCard = async (output: string, { certificate, intermediate, priv
         "-in",
         join(work, "manifest.json"),
         "-signer",
-        join(outside, "certificate.pem"),
+        join(keys, "certificate.pem"),
         "-inkey",
-        join(outside, "key.pem"),
+        join(keys, "key.pem"),
         "-certfile",
-        join(outside, "intermediate.pem"),
+        join(keys, "intermediate.pem"),
         "-outform",
         "DER",
         "-out",
         join(work, "signature"),
-      ],
-      { stdio: "pipe" },
-    )
+      ])
+    } finally {
+      await rm(keys, { recursive: true, force: true })
+    }
 
-    const target = resolve(output)
-    // zip adds to an existing archive, so an old card would keep removed files.
-    await rm(target, { force: true })
-    execFileSync("zip", ["-X", "-q", target, ...Object.keys(files), "signature"], { cwd: work, stdio: "pipe" })
+    // zip adds to an existing archive, so a leftover would keep removed files.
+    await rm(partial, { force: true })
+    run("zip", ["-X", "-q", partial, ...Object.keys(files), "signature"], work)
+    await rename(partial, target)
   } finally {
+    await rm(partial, { force: true })
     await rm(work, { recursive: true, force: true })
-    await rm(outside, { recursive: true, force: true })
   }
 }
 
 const readCertificate = (name: string) => readFile(join("app/libs/wallet-card/certificates", name), "utf8")
 
-export { identityOf, readCertificate, writeWalletCard }
+export { identityOf, KEY_VARIABLE, readCertificate, writeWalletCard }

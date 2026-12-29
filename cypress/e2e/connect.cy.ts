@@ -160,6 +160,13 @@ describe("connect page", () => {
     cy.get('a[href$=".pkpass"]').should("not.exist")
   })
 
+  it("offers no Wallet card on a desktop", () => {
+    cy.visit("/connect")
+
+    cy.contains("a", "Save my contact").should("be.visible")
+    cy.get('a[href$=".pkpass"]').should("not.exist")
+  })
+
   it("serves the card file the badge links to", () => {
     visitAs(IPHONE)
 
