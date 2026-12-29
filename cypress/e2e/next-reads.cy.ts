@@ -1,5 +1,7 @@
 // Asked for: every post ends with "Read next" and one or two post cards, two in a row from 600px wide and stacked below, left out in print, with the same links in the post's markdown twin.
 
+import { enlargeText, textLines } from "../support/text"
+
 const section = () => cy.get('section[aria-labelledby="read-next"]')
 
 const boxes = () => section().find(".MuiCard-root").then(($cards) => $cards.toArray().map((card) => card.getBoundingClientRect()))
@@ -17,7 +19,8 @@ describe("the end of a post", () => {
     postPaths().then((paths) => {
       paths.forEach((path) => {
         cy.request(`${path}.md`).then((response) => {
-          const [, list = ""] = (response.body as string).split("\n## Read next\n")
+          // The footer, not the first such heading: an article may have a "Read next" heading of its own.
+          const [, list = ""] = /\n## Read next\n\n((?:- .*\n)+)\n\[All posts\]\(https:\/\/andrew\.codes\/posts\.md\)\n$/.exec(response.body as string) ?? []
           const twin = Array.from(list.matchAll(/^- \[[^\]]*\]\(https:\/\/andrew\.codes(\/posts\/[^)]+)\.md\)/gm), ([, target]) => target)
           expect(twin.length, `next reads in ${path}.md`).to.be.within(1, 2)
           expect(twin, `next reads of ${path}`).not.to.include(path)
@@ -34,11 +37,17 @@ describe("the end of a post", () => {
     })
   })
 
-  it("starts 48px below the last line", () => {
-    cy.visit("/posts/devtools-declared")
-    cy.contains("article p", "That is the next post.").then(([line]) => {
-      section().should(([next]) => {
-        expect(next.getBoundingClientRect().top - line.getBoundingClientRect().bottom).to.be.closeTo(48, 0.5)
+  // Posts end in a paragraph, a list, a table or a linked picture, and each brings a margin of its own.
+  it("starts 48px below the end of every post", () => {
+    postPaths().then((paths) => {
+      paths.forEach((path) => {
+        cy.visit(path)
+        section().should(([next]) => {
+          const body = next.parentElement!.querySelector("article hr + div")!
+          // A picture loads after the page, and the gap is measured below it.
+          body.querySelectorAll("img").forEach((picture) => expect(picture.complete, `${picture.src} loaded`).to.equal(true))
+          expect(next.getBoundingClientRect().top - body.lastElementChild!.getBoundingClientRect().bottom, `gap on ${path}`).to.be.closeTo(48, 0.5)
+        })
       })
     })
   })
@@ -86,6 +95,34 @@ describe("the end of a post", () => {
         expect(cards).to.have.length(1)
         expect(cards[0].width).to.be.closeTo(next.getBoundingClientRect().width, 0.5)
         expect(cards[0].width).to.equal(760)
+      })
+    })
+  })
+
+  // 600px is where the cards first share a row, so they are narrowest beside each other there.
+  ;[390, 600].forEach((width) => {
+    it(`keeps the text of every card inside it at 200% text on a ${width}px wide screen`, () => {
+      cy.viewport(width, 844)
+      postPaths().then((paths) => {
+        paths.forEach((path) => {
+          cy.visit(path)
+          enlargeText()
+          section()
+            .find(".MuiCard-root")
+            .should(($cards) => {
+              $cards.each((_, card) => {
+                const { left, right } = card.getBoundingClientRect()
+                const texts = Array.from(card.querySelectorAll<HTMLElement>(".MuiTypography-root, time, a")).filter((element) => element.textContent)
+                expect(getComputedStyle(card.querySelector("time")!).fontSize, "enlarged text").to.equal("24px")
+                texts.flatMap(textLines).forEach((line) => {
+                  expect(line.left, `left edge of text in a card on ${path}`).to.be.at.least(left - 0.5)
+                  expect(line.right, `right edge of text in a card on ${path}`).to.be.at.most(right + 0.5)
+                })
+              })
+              const page = $cards[0].ownerDocument.documentElement
+              expect(page.scrollWidth, `width ${path} scrolls to`).to.be.at.most(width)
+            })
+        })
       })
     })
   })

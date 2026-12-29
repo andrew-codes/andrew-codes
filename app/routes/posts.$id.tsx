@@ -5,7 +5,7 @@ import Divider from "@mui/joy/Divider"
 import Stack from "@mui/joy/Stack"
 import Typography from "@mui/joy/Typography"
 import type { LoaderFunctionArgs, MetaFunction } from "react-router"
-import { useLoaderData } from "react-router"
+import { useLoaderData, useRouteLoaderData } from "react-router"
 import { getMDXComponent } from "mdx-bundler/client"
 import { useMemo } from "react"
 import getCodePostAssetComponent, { CodePostAsset } from "../components/CodePostAsset"
@@ -13,11 +13,12 @@ import { Blockquote, CollapsibleSection, H2, H3, H4, Image, Link, OrderedList, P
 import NextReads from "../components/NextReads"
 import Tags from "../components/Tags"
 import { markdownPaths } from "../libs/agent/markdown-paths"
-import { getNextReads } from "../libs/posts/nextReads.server"
+import { getSiteGraph } from "../libs/agent/site-graph.server"
 import { getMdxPage } from "../libs/mdx.server"
 import { buildMeta } from "../libs/meta"
 import { buildBlogPostingJsonLd } from "../libs/agent/structured-data"
 import { toIsoDate, tryFormatDate } from "../libs/utils"
+import type { loader as postsLoader } from "./posts"
 
 const DEFAULT_POST_DESCRIPTION = "An article by Andrew Smith on technology and software engineering."
 
@@ -30,9 +31,10 @@ const loader = async ({ params, request }: LoaderFunctionArgs) => {
     throw new Error("Missing id")
   }
 
-  const [post, nextReads] = await Promise.all([getMdxPage(id, { request }), getNextReads(id)])
+  const [post, graph] = await Promise.all([getMdxPage(id, { request }), getSiteGraph()])
 
-  return { ...post, nextReads }
+  // Slugs only: the parent route (posts.tsx) already loads every post's card.
+  return { ...post, nextReads: graph.posts.find((candidate) => candidate.slug === id)?.nextReads ?? [] }
 }
 
 const meta: MetaFunction<typeof loader> = ({ data, params }) => {
@@ -70,6 +72,8 @@ const meta: MetaFunction<typeof loader> = ({ data, params }) => {
 
 const PostRoute = () => {
   const { code, frontmatter, codeAssets, readTime, nextReads } = useLoaderData<typeof loader>()
+  const { posts } = useRouteLoaderData<typeof postsLoader>("routes/posts")!
+  const nextPosts = nextReads.flatMap((slug) => posts.filter((post) => post.slug === slug))
   // Intentional: mdx-bundler's documented pattern for rendering compiled MDX
   // is to build the component from the bundled `code` string via useMemo, so
   // identity only changes when the post's compiled code changes.
@@ -117,8 +121,8 @@ const PostRoute = () => {
             {!!frontmatter.tags && frontmatter.tags.length > 0 && <Tags tags={frontmatter.tags} />}
           </Stack>
           <Divider />
-          {/* The section after the article sets the whole gap below the last line, so that line brings no margin of its own. */}
-          <Box sx={{ maxWidth: "760px", margin: "0 auto", "& > *:first-child": { marginTop: 0 }, "& > *:last-child": { marginBottom: nextReads.length > 0 ? 0 : undefined } }}>
+          {/* The section after the article sets the whole gap below the last line, so that line brings no margin of its own. A linked picture's margin is one level down, and reaches through the link. */}
+          <Box sx={{ maxWidth: "760px", margin: "0 auto", "& > *:first-child": { marginTop: 0 }, "& > *:last-child, & > a:last-child > *": { marginBottom: nextPosts.length > 0 ? 0 : undefined } }}>
             {/* eslint-disable-next-line react-hooks/static-components -- memoized on [code], see definition above */}
             <Component
               components={{
@@ -155,7 +159,7 @@ const PostRoute = () => {
           </Box>
         </Stack>
       </Card>
-      <NextReads posts={nextReads} />
+      <NextReads posts={nextPosts} />
     </Box>
   )
 }
