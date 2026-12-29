@@ -2,7 +2,7 @@
 // (HTML pages, JSON-LD, /agent JSON, robots.txt, sitemap, feed, markdown,
 // llms.txt and anything added later) for email, phone and address details.
 describe("privacy", () => {
-  it("keeps contact details out of every built artifact", () => {
+  it("keeps contact details out of every built artifact but the address in the contact file", () => {
     cy.task<{ scanned: string[]; violations: string[] } | null>("scanBuildForPrivacy", "build/client").then((result) => {
       // No local build to read (Cloudflare preview run); the next test covers that.
       if (!result) return

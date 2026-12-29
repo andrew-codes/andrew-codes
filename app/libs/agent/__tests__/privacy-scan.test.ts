@@ -66,10 +66,81 @@ describe("allowlist", () => {
   })
 })
 
+// Intent: the scan reads the contact file and allows the one published address
+// in that one file.
+describe("contact file", () => {
+  const published = "EMAIL;TYPE=INTERNET;TYPE=WORK:jas@andrew.codes\r\n"
+
+  it("is scanned, and passes with the published address", () => {
+    const { scanned, violations } = scanBuildDir(buildDir({ "andrew-smith.vcf": published }))
+
+    expect(scanned).toHaveLength(1)
+    expect(violations).toEqual([])
+  })
+
+  it("reports any other address in it", () => {
+    expect(scanText("andrew-smith.vcf", `${published}EMAIL:someone@example.com`).map((v) => v.match)).toEqual(["someone@example.com"])
+  })
+
+  it.each(["index.html", "connect.data", "other.vcf"])("reports the published address in %s", (file) => {
+    expect(scanText(file, "write to jas@andrew.codes").map((v) => v.match)).toEqual(["jas@andrew.codes"])
+  })
+
+  it.each([
+    "EMAIL;X-ALT=other@example.com:jas@andrew.codes",
+    `EMAIL;X-ALT="other@example.com";TYPE=WORK:jas@andrew.codes`,
+    "item1.EMAIL;X-ALT=other@exa\r\n mple.com:jas@andrew.codes",
+  ])("reports another address in an email property's parameters: %s", (line) => {
+    expect(scanText("andrew-smith.vcf", `${line}\r\n`).map((v) => v.match)).toEqual([expect.stringContaining("other@example.com")])
+  })
+
+  // Rule: wherever vCard folding breaks a line, the scan reads the address
+  // whole. Every break point of both lines is tried.
+  it("reads an address the same wherever folding splits its line", () => {
+    const foldAt = (line: string, at: number) => `${line.slice(0, at)}\r\n ${line.slice(at)}\r\n`
+    const planted = "EMAIL;TYPE=INTERNET:someone@example.com"
+
+    for (let at = 1; at < published.trimEnd().length; at++) {
+      expect(scanText("andrew-smith.vcf", foldAt(published.trimEnd(), at)), `published, split at ${at}`).toEqual([])
+    }
+    for (let at = 1; at < planted.length; at++) {
+      expect(scanText("andrew-smith.vcf", foldAt(planted, at)).map((v) => v.match), `planted, split at ${at}`).toEqual(["someone@example.com"])
+    }
+  })
+
+  it.each([
+    ["andrew-smith.vcf", `EMAIL:"john doe"@example.com`, `"john doe"@example.com`],
+    ["andrew-smith.vcf", "item4.email;type=home:someone@localhost", "someone@localhost"],
+    ["OTHER.VCF", "EMAIL:some\r\n one@example.com", "someone@example.com"],
+  ])("reports the whole value of an email property in %s: %s", (file, line, value) => {
+    expect(scanText(file, `${line}\r\n`).map((v) => v.match)).toEqual([value])
+  })
+
+  it("does not read the photo's base64 as a phone number", () => {
+    expect(scanText("andrew-smith.vcf", "PHOTO;ENCODING=b;TYPE=JPEG:9j/4AAQ/+12345\r\n /9k=\r\nEND:VCARD")).toEqual([])
+  })
+})
+
+// Intent: the address is in the contact file only, so a browser script that
+// carried it would fail the build too.
+describe("browser scripts", () => {
+  it("fail the scan when one carries the published address", () => {
+    const dir = buildDir({ "assets/connect-a1b2.js": `const e="jas@andrew.codes";export{e}` })
+
+    expect(formatViolations(scanBuildDir(dir).violations)).toEqual([`assets/connect-a1b2.js: email "jas@andrew.codes"`])
+  })
+
+  it("pass with minified text that only looks like a phone link, and a link to the resume PDF", () => {
+    const dir = buildDir({ "assets/a.js": `var a={tel:1},b="+1 470 535 9093",c="/Resume.pdf"` })
+
+    expect(scanBuildDir(dir).violations).toEqual([])
+  })
+})
+
 describe("scanBuildDir", () => {
   it("discovers text artifacts by extension, including ones added later", () => {
-    const dir = buildDir({ "a.html": "", "agent/x.json": "{}", "llms.txt": "", "later/new.md": "", "img.png": "", "app.js": "", "r.pdf": "" })
-    expect(discoverArtifacts(dir).map((p) => p.slice(dir.length + 1))).toEqual(["a.html", "agent/x.json", "later/new.md", "llms.txt"])
+    const dir = buildDir({ "a.html": "", "agent/x.json": "{}", "llms.txt": "", "later/new.md": "", "img.png": "", "assets/app.js": "", "css/a.css": "", "r.pdf": "" })
+    expect(discoverArtifacts(dir).map((p) => p.slice(dir.length + 1))).toEqual(["a.html", "agent/x.json", "assets/app.js", "later/new.md", "llms.txt"])
   })
 
   it("fails on a planted violation in any discovered artifact", () => {

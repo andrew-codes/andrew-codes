@@ -1,11 +1,15 @@
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { extname, join, relative } from "node:path"
+import { contactCard } from "../../data/profile"
+import { CONTACT_EMAIL, readVCard } from "../contact-card/vcard.server"
 
 // Privacy gate shared by the Vitest suite and the Cypress e2e task. It walks a
-// build directory and scans every text artifact for contact details that the
-// site must never expose: email addresses, mailto/tel links, phone numbers and
-// street addresses. Artifacts are found by extension so anything a later task
-// adds to the build output is covered without a hand-kept list.
+// build directory for contact details the site must not expose: text artifacts
+// are scanned for email addresses, mailto/tel links, phone numbers and street
+// addresses, browser scripts for email addresses only, and binary files and
+// stylesheets are not read. The exceptions are listed in ALLOWED, each by exact
+// file and match. Files are found by extension so anything a later task adds to
+// the build output is covered without a hand-kept list.
 
 export const FORBIDDEN: Record<string, RegExp> = {
   email: /[^\s@"'<>()[\]\\]+@[^\s@"'<>()[\]\\]+\.[a-z]{2,}/i,
@@ -24,16 +28,26 @@ export const FORBIDDEN: Record<string, RegExp> = {
 export const PDF_REFERENCE = /\.pdf\b|\.pdf(?=[%"'\s)])|Resume\.pdf/i
 
 // Text formats the build emits. Binary assets (images, fonts, the PDF) and
-// code bundles (js, css) are left out: bundles are minified code, not content.
-export const TEXT_EXTENSIONS = new Set([".html", ".json", ".xml", ".txt", ".md", ".data", ".webmanifest", ".csv"])
+// stylesheets are left out.
+export const TEXT_EXTENSIONS = new Set([".html", ".json", ".xml", ".txt", ".md", ".data", ".webmanifest", ".csv", ".vcf"])
+// Browser scripts are searched for email addresses only: minified code is full
+// of text that looks like a phone number or a tel: link.
+export const SCRIPT_EXTENSIONS = new Set([".js", ".mjs"])
 // Files with no extension that are still published text.
 export const TEXT_FILENAMES = new Set(["_headers", "_redirects"])
 
-// Third-party contact details that ship inside vendored font licences. They
-// are not the site owner's, so each is allowed by exact file and match.
-export const ALLOWED: ReadonlyArray<{ file: string; match: string }> = [{ file: "fonts/OFL.txt", match: "team@latofonts.com" }]
+// The contact details the site does publish, each allowed by exact file and
+// match: the address people save from the card page, and the third-party one
+// that ships inside a vendored font licence.
+export const ALLOWED: ReadonlyArray<{ file: string; match: string }> = [
+  { file: "fonts/OFL.txt", match: "team@latofonts.com" },
+  { file: contactCard.path.slice(1), match: CONTACT_EMAIL },
+]
 
 export type Violation = { file: string; kind: string; match: string }
+
+const extensionOf = (file: string) => extname(file).toLowerCase()
+const isScript = (file: string) => SCRIPT_EXTENSIONS.has(extensionOf(file))
 
 export const discoverArtifacts = (dir: string): string[] => {
   const found: string[] = []
@@ -42,7 +56,7 @@ export const discoverArtifacts = (dir: string): string[] => {
       const path = join(current, entry)
       if (statSync(path).isDirectory()) {
         walk(path)
-      } else if (TEXT_EXTENSIONS.has(extname(entry).toLowerCase()) || TEXT_FILENAMES.has(entry)) {
+      } else if (TEXT_EXTENSIONS.has(extensionOf(entry)) || SCRIPT_EXTENSIONS.has(extensionOf(entry)) || TEXT_FILENAMES.has(entry)) {
         found.push(path)
       }
     }
@@ -55,19 +69,23 @@ export const discoverArtifacts = (dir: string): string[] => {
 // pattern would otherwise read as a number.
 const maskDates = (text: string) => text.replace(/\b\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?\b/g, "DATE")
 
+const isAllowed = (file: string, match: string) => ALLOWED.some((entry) => entry.file === file && entry.match === match)
+
 // Whole files are scanned, including <script> JSON-LD blocks and attributes.
 export const scanText = (file: string, text: string): Violation[] => {
-  const masked = maskDates(text)
-  return Object.entries(FORBIDDEN).flatMap(([kind, pattern]) =>
-    [...masked.matchAll(new RegExp(pattern.source, `${pattern.flags}g`))]
-      .filter((match) => !ALLOWED.some((entry) => entry.file === file && entry.match === match[0]))
-      .map((match) => ({ file, kind, match: match[0] })),
-  )
+  const card = extensionOf(file) === ".vcf" ? readVCard(text) : undefined
+  const masked = maskDates(card ? card.rest : text)
+  const patterns = isScript(file) ? [["email", FORBIDDEN.email] as const] : Object.entries(FORBIDDEN)
+  const found = patterns.flatMap(([kind, pattern]) => [...masked.matchAll(new RegExp(pattern.source, `${pattern.flags}g`))].map((match) => ({ file, kind, match: match[0] })))
+  const emails = (card?.emails ?? []).map((match) => ({ file, kind: "email", match }))
+
+  return [...emails, ...found].filter(({ match }) => !isAllowed(file, match))
 }
 
 // Machine-facing outputs are everything that is not a rendered HTML page.
-// Pages may mention the PDF to visitors; agent feeds and markdown may not.
-const isMachineFacing = (file: string) => !file.endsWith(".html") && !file.endsWith(".data")
+// Pages, and the scripts that render them, may mention the PDF to visitors;
+// agent feeds and markdown may not.
+const isMachineFacing = (file: string) => !file.endsWith(".html") && !file.endsWith(".data") && !isScript(file)
 
 const JSON_LD_BLOCK = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
 
