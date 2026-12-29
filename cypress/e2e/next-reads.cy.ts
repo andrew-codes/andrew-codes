@@ -19,8 +19,10 @@ describe("the end of a post", () => {
     postPaths().then((paths) => {
       paths.forEach((path) => {
         cy.request(`${path}.md`).then((response) => {
-          // The footer, not the first such heading: an article may have a "Read next" heading of its own.
-          const [, list = ""] = /\n## Read next\n\n((?:- .*\n)+)\n\[All posts\]\(https:\/\/andrew\.codes\/posts\.md\)\n$/.exec(response.body as string) ?? []
+          // The last such heading: an article may have a "Read next" heading of its own. A description can run over several lines, so only the links are read.
+          const body = response.body as string
+          const list = body.slice(body.lastIndexOf("\n## Read next\n"))
+          expect(list.endsWith("\n\n[All posts](https://andrew.codes/posts.md)\n"), `${path}.md ends with the footer`).to.equal(true)
           const twin = Array.from(list.matchAll(/^- \[[^\]]*\]\(https:\/\/andrew\.codes(\/posts\/[^)]+)\.md\)/gm), ([, target]) => target)
           expect(twin.length, `next reads in ${path}.md`).to.be.within(1, 2)
           expect(twin, `next reads of ${path}`).not.to.include(path)
