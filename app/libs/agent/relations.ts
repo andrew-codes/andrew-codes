@@ -1,9 +1,10 @@
 import type { MdxListItem, ProjectFrontMatter, ProjectRole, ProjectStatus } from "../../types"
 import { projectRoles, projectStatuses } from "../../types"
+import { MAX_NEXT_READS } from "../posts/nextReads"
 
 // Validation and aggregation for the optional front matter fields that tie a
-// post to the wider site: `featured`, `projects` and `companies` (documented
-// in app/posts/AGENTS.md). A project is not a record anyone maintains: it
+// post to the wider site: `featured`, `projects`, `companies` and `nextReads`
+// (documented in app/posts/AGENTS.md). A project is not a record anyone maintains: it
 // exists because a post says it does, and everything here is computed from
 // post front matter at build time. Every function is pure and reports
 // authoring mistakes as human-readable problems rather than throwing, so the
@@ -24,6 +25,9 @@ type PostRelations = {
   // Every project the post mentions, in authored order. A definition carries
   // its details; a bare reference is just the slug.
   projects: Array<{ slug: string; definition?: ProjectFrontMatter }>
+  // The writer's picks, in authored order. Whether each is a post is checked
+  // by the site graph, which knows every post.
+  nextReads: string[]
 }
 
 type ParsedRelations = { relations: PostRelations; problems: string[] }
@@ -137,7 +141,21 @@ const parsePostRelations = (slug: string, frontmatter: MdxListItem["frontmatter"
     }
   }
 
-  return { relations: { featured: raw.featured === true, companies: parsedCompanies, projects }, problems }
+  const nextReads: string[] = []
+  if (raw.nextReads !== undefined) {
+    if (!Array.isArray(raw.nextReads) || raw.nextReads.length === 0 || raw.nextReads.some((pick) => typeof pick !== "string")) {
+      problems.push(`${where}: \`nextReads\` must be a list of one or two post slugs (leave the field out to have them picked)`)
+    } else {
+      if (raw.nextReads.length > MAX_NEXT_READS) problems.push(`${where}: \`nextReads\` has ${raw.nextReads.length} picks, at most ${MAX_NEXT_READS} are shown`)
+      for (const pick of raw.nextReads as string[]) {
+        if (pick === slug) problems.push(`${where}: \`nextReads\` picks the post itself`)
+        else if (nextReads.includes(pick)) problems.push(`${where}: \`nextReads\` lists \`${pick}\` twice`)
+        else nextReads.push(pick)
+      }
+    }
+  }
+
+  return { relations: { featured: raw.featured === true, companies: parsedCompanies, projects, nextReads }, problems }
 }
 
 type ProjectPost = {

@@ -14,7 +14,7 @@ const defn = { slug: "playnite-web", name: "Playnite Web", role: "creator" }
 
 describe("parsePostRelations", () => {
   it("defaults every optional field", () => {
-    expect(parse({})).toEqual({ relations: { featured: false, companies: [], projects: [] }, problems: [] })
+    expect(parse({})).toEqual({ relations: { featured: false, companies: [], projects: [], nextReads: [] }, problems: [] })
   })
 
   it("reads featured, companies and both project forms", () => {

@@ -5,6 +5,7 @@ import { recommendations, type Recommendation } from "../../data/recommendations
 import { resolveTopics, type Topic } from "../../data/topics"
 import type { Category, MdxListItem } from "../../types"
 import { getMdxPostSources, type MdxPostSource } from "../mdx.server"
+import { automaticNextReads } from "../posts/nextReads"
 import { toIsoDate } from "../utils"
 import { FIXED_MARKDOWN_PATHS, markdownPaths } from "./markdown-paths"
 import { RECOMMENDATIONS_PATH } from "./recommendations-document"
@@ -49,6 +50,9 @@ type SitePost = {
   // Slugs of the technologies the post is about using (role `user`).
   technologies: string[]
   readingMinutes: number | undefined
+  // Slugs of the posts to read after this one, in order: the writer's picks,
+  // or else chosen from earlier posts.
+  nextReads: string[]
 }
 
 // A post file whose front matter could not be read. It is still routable (its
@@ -97,7 +101,7 @@ const getCompanies = (resume: Resume): Company[] => {
   return [...bySlug.values()]
 }
 
-type PostDraft = Omit<SitePost, "projects" | "technologies"> & { relations: PostRelations }
+type PostDraft = Omit<SitePost, "projects" | "technologies" | "nextReads"> & { relations: PostRelations }
 
 const toPostDraft = ({ slug, frontmatter, readTime }: MdxListItem, companies: readonly Company[]) => {
   const parsed = parsePostRelations(slug, frontmatter, companies)
@@ -135,10 +139,18 @@ const buildSiteGraph = (sources: readonly MdxPostSource[]): SiteGraph => {
   )
   const isTechnology = new Set(allProjects.filter((project) => project.role === "user").map((project) => project.slug))
 
-  const posts: SitePost[] = drafts.map(({ relations, ...post }) => ({
+  // What the automatic next reads compare: every project a post names, built or used.
+  const candidates = drafts.map(({ slug, date, category, topics, relations }) => ({ slug, date, category, topics, projects: relations.projects.map((project) => project.slug) }))
+  // A pick of a post with unreadable front matter is not a second mistake: that post's own prerender fails the build.
+  const slugs = new Set(sources.map((source) => source.slug))
+  const readable = new Set(drafts.map((draft) => draft.slug))
+  const pickProblems = drafts.flatMap(({ slug, relations }) => relations.nextReads.filter((pick) => !slugs.has(pick)).map((pick) => `post \`${slug}\`: \`nextReads\` picks \`${pick}\`, which is not a post`))
+
+  const posts: SitePost[] = drafts.map(({ relations, ...post }, index) => ({
     ...post,
     projects: relations.projects.map((project) => project.slug).filter((slug) => !isTechnology.has(slug)),
     technologies: relations.projects.map((project) => project.slug).filter((slug) => isTechnology.has(slug)),
+    nextReads: relations.nextReads.length > 0 ? relations.nextReads.filter((pick) => readable.has(pick)) : automaticNextReads(candidates[index], candidates),
   }))
   const invalidPosts = sources
     .flatMap((source) => (source.listItem ? [] : [{ slug: source.slug, path: `/posts/${source.slug}`, message: source.error.message }]))
@@ -159,7 +171,7 @@ const buildSiteGraph = (sources: readonly MdxPostSource[]): SiteGraph => {
     technologies: allProjects.filter((project) => project.role === "user"),
     tags: [...new Set(entries.flatMap((entry) => entry.draft.tags))],
     derivedTags: [...new Set(entries.flatMap((entry) => entry.derivedFrom))],
-    problems: [...entries.flatMap((entry) => entry.problems), ...projectProblems],
+    problems: [...entries.flatMap((entry) => entry.problems), ...projectProblems, ...pickProblems],
   }
 }
 

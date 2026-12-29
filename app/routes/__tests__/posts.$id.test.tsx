@@ -22,6 +22,7 @@ vi.mock("react-router", async (importOriginal) => {
       },
       readTime: { text: "3 min read", minutes: 3, time: 180000, words: 600 },
       codeAssets: {},
+      nextReads: [],
     }),
   }
 })

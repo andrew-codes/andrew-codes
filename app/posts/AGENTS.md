@@ -53,6 +53,21 @@ projects:
 - Define a project fully in one post and refer to it by slug from the others. If a project is defined in several posts, the fields must agree; a conflict fails the build and names both posts.
 - Unknown fields fail the build, so a typo like `github:` cannot silently drop data.
 
+# Next Reads
+
+Every post page and its markdown twin end with one or two recommended posts. Pick them when you write a post:
+
+```yaml
+nextReads:
+  - first-post-slug
+  - second-post-slug
+```
+
+- Choose posts that make sense to read after this one, such as a sequel or an article that takes up what this one leaves out. Put the best one first. One good pick is better than a weak second.
+- Then check whether an older post should now point to the new one, and edit that post's `nextReads` in the same change. Older picks never change by themselves.
+- The build fails, naming the post, on a slug that is not a post, a repeated slug, the post itself, a third pick or an empty list.
+- With no `nextReads` field, the build picks from posts dated earlier (`app/libs/posts/nextReads.ts`). It compares projects, topics and category only, so it cannot tell that one post continues another.
+
 # File Layout
 
 Always use the subdirectory layout, even if there are no assets yet:

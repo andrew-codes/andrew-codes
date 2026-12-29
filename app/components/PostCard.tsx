@@ -10,20 +10,23 @@ import { FC } from "react"
 import { MdxListItem } from "types"
 import { tryFormatDate } from "../libs/utils"
 
-const PostCard: FC<{ post: MdxListItem }> = ({ post }) => {
+// `fill` is for a layout that sizes the card itself. Without it, the card takes its share of a wrapping row.
+const PostCard: FC<{ post: MdxListItem; fill?: boolean }> = ({ post, fill = false }) => {
   return (
     <Card
       key={post.slug}
       sx={(theme) => ({
-        maxWidth: `calc(33% - ${theme.spacing(2)})`,
         display: "flex",
         flexDirection: "column",
-        [theme.breakpoints.down("md")]: {
-          maxWidth: `calc(50% - ${theme.spacing(2)})`,
-        },
-        [theme.breakpoints.down("sm")]: {
-          maxWidth: `100%`,
-        },
+        ...(!fill && {
+          maxWidth: `calc(33% - ${theme.spacing(2)})`,
+          [theme.breakpoints.down("md")]: {
+            maxWidth: `calc(50% - ${theme.spacing(2)})`,
+          },
+          [theme.breakpoints.down("sm")]: {
+            maxWidth: `100%`,
+          },
+        }),
       })}
     >
       <CardContent sx={{ flex: 1 }}>

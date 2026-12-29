@@ -29,6 +29,8 @@ type MdxPage = {
     projects?: Array<ProjectReference>
     // Company slugs (app/data/resume.ts) the post is about or drew from.
     companies?: Array<string>
+    // Slugs of the posts to read after this one; see app/posts/AGENTS.md.
+    nextReads?: Array<string>
   }
 }
 

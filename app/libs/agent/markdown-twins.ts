@@ -23,6 +23,14 @@ const listPosts = (graph: SiteGraph, posts: readonly SitePost[]): string[] => po
 
 const join = (blocks: readonly (string | string[])[]): string => `${blocks.flat().join("\n").replace(/\n{3,}/g, "\n\n").trim()}\n`
 
+// The same links the post's page ends with.
+const renderNextReads = (graph: SiteGraph, post: SitePost): string[] => {
+  const posts = post.nextReads.flatMap((slug) => graph.posts.filter((candidate) => candidate.slug === slug))
+  if (posts.length === 0) return []
+
+  return ["", "## Read next", "", ...listPosts(graph, posts), "", `[All posts](${absolute(graph, markdownPaths.posts)})`]
+}
+
 const renderPostMarkdown = (graph: SiteGraph, post: SitePost, body: string): string => {
   const topicLabels = post.topics.map((slug) => graph.topics.find((topic) => topic.slug === slug)?.label ?? slug)
 
@@ -38,6 +46,7 @@ const renderPostMarkdown = (graph: SiteGraph, post: SitePost, body: string): str
     ...(post.readingMinutes ? [`- Reading time: ${post.readingMinutes} min`] : []),
     "",
     body,
+    ...renderNextReads(graph, post),
   ])
 }
 

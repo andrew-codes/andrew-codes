@@ -10,8 +10,10 @@ import { getMDXComponent } from "mdx-bundler/client"
 import { useMemo } from "react"
 import getCodePostAssetComponent, { CodePostAsset } from "../components/CodePostAsset"
 import { Blockquote, CollapsibleSection, H2, H3, H4, Image, Link, OrderedList, Paragraph, Table, UnorderedList } from "../components/Post"
+import NextReads from "../components/NextReads"
 import Tags from "../components/Tags"
 import { markdownPaths } from "../libs/agent/markdown-paths"
+import { getNextReads } from "../libs/posts/nextReads.server"
 import { getMdxPage } from "../libs/mdx.server"
 import { buildMeta } from "../libs/meta"
 import { buildBlogPostingJsonLd } from "../libs/agent/structured-data"
@@ -28,9 +30,9 @@ const loader = async ({ params, request }: LoaderFunctionArgs) => {
     throw new Error("Missing id")
   }
 
-  const post = await getMdxPage(id, { request })
+  const [post, nextReads] = await Promise.all([getMdxPage(id, { request }), getNextReads(id)])
 
-  return post
+  return { ...post, nextReads }
 }
 
 const meta: MetaFunction<typeof loader> = ({ data, params }) => {
@@ -67,7 +69,7 @@ const meta: MetaFunction<typeof loader> = ({ data, params }) => {
 }
 
 const PostRoute = () => {
-  const { code, frontmatter, codeAssets, readTime } = useLoaderData<typeof loader>()
+  const { code, frontmatter, codeAssets, readTime, nextReads } = useLoaderData<typeof loader>()
   // Intentional: mdx-bundler's documented pattern for rendering compiled MDX
   // is to build the component from the bundled `code` string via useMemo, so
   // identity only changes when the post's compiled code changes.
@@ -115,7 +117,8 @@ const PostRoute = () => {
             {!!frontmatter.tags && frontmatter.tags.length > 0 && <Tags tags={frontmatter.tags} />}
           </Stack>
           <Divider />
-          <Box sx={{ maxWidth: "760px", margin: "0 auto", "& > *:first-child": { marginTop: 0 } }}>
+          {/* The section after the article sets the whole gap below the last line, so that line brings no margin of its own. */}
+          <Box sx={{ maxWidth: "760px", margin: "0 auto", "& > *:first-child": { marginTop: 0 }, "& > *:last-child": { marginBottom: nextReads.length > 0 ? 0 : undefined } }}>
             {/* eslint-disable-next-line react-hooks/static-components -- memoized on [code], see definition above */}
             <Component
               components={{
@@ -152,6 +155,7 @@ const PostRoute = () => {
           </Box>
         </Stack>
       </Card>
+      <NextReads posts={nextReads} />
     </Box>
   )
 }

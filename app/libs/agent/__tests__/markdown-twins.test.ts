@@ -41,7 +41,12 @@ describe("renderPostMarkdown", () => {
   })
 
   it("follows the metadata with the body", () => {
-    expect(markdown.endsWith("\n\nBody paragraph.\n\n## A section\n")).toBe(true)
+    expect(markdown).toContain("- Reading time: 3 min\n\nBody paragraph.\n\n## A section\n")
+  })
+
+  // Asked for: a markdown twin ends with the same next reads as its page.
+  it("ends with the post's next reads and the link to all posts", () => {
+    expect(markdown.endsWith("## A section\n\n## Read next\n\n- [Title of old](https://andrew.codes/posts/old.md): 2023-02-03 - About old\n\n[All posts](https://andrew.codes/posts.md)\n")).toBe(true)
   })
 
   it("omits what a post does not have instead of inventing it", () => {
