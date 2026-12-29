@@ -80,17 +80,16 @@ describe("automaticNextReads on every set of up to four posts", () => {
         const real = picks.every((pick) => pick !== subject.slug && posts.some((candidate) => candidate.slug === pick))
         if (picks.length > 2 || !real || new Set(picks).size !== picks.length) broken.push({ rule: "real, distinct, not itself", subject, posts, picks })
 
-        const first = !posts.some((candidate) => candidate.date! < subject.date!)
+        const hasEarlier = posts.some((candidate) => candidate.date! < subject.date!)
         const elsewhen = posts.some((candidate) => candidate.date !== subject.date)
         if (elsewhen && picks.length === 0) broken.push({ rule: "not empty", subject, posts })
 
         // Publishing each later post is the reverse of taking it away.
-        const nextDate = first ? posts.find((candidate) => candidate.slug === picks[0])?.date : subject.date
-        for (const later of posts.filter((candidate) => nextDate !== undefined && candidate.date! > nextDate)) {
-          const before = automaticNextReads(
-            subject,
-            posts.filter((candidate) => candidate !== later),
-          )
+        for (const later of posts.filter((candidate) => candidate.date! > subject.date!)) {
+          const others = posts.filter((candidate) => candidate !== later)
+          // With nothing earlier, a later post may take over only when it is dated no later than every later post already there. Read from the dates alone, never from a pick.
+          if (!hasEarlier && !others.some((candidate) => candidate.date! > subject.date! && candidate.date! < later.date!)) continue
+          const before = automaticNextReads(subject, others)
           if (before.join() !== picks.join()) broken.push({ rule: "unchanged by a later post", subject, later, before, picks })
         }
       }

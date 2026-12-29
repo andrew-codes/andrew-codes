@@ -1,8 +1,8 @@
 // The next reads of a post whose writer picked none. Posts dated strictly
-// earlier are the candidates, so that publishing a post never changes what an
-// older one shows. A post with nothing earlier gets the nearest later-dated one
-// rather than ending empty, and the nearest so that newer posts do not replace
-// it.
+// earlier are the candidates, so that publishing a newer post leaves them as
+// they are. A post with nothing earlier gets the nearest later-dated one rather
+// than ending empty. That pick moves only for a later post dated closer, or a
+// better match on the same date.
 
 type NextReadCandidate = {
   slug: string
