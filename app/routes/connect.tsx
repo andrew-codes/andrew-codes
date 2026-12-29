@@ -107,4 +107,4 @@ const ConnectRoute = () => {
 }
 
 export default ConnectRoute
-export { CARD_URL, ConnectPageContent, loader, meta }
+export { ConnectPageContent, loader, meta }
