@@ -1,5 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { extname, join, relative } from "node:path"
+import { contactCard } from "../../data/profile"
+import { CONTACT_EMAIL, readableVCard } from "../contact-card/vcard.server"
 
 // Privacy gate shared by the Vitest suite and the Cypress e2e task. It walks a
 // build directory and scans every text artifact for contact details that the
@@ -25,13 +27,17 @@ export const PDF_REFERENCE = /\.pdf\b|\.pdf(?=[%"'\s)])|Resume\.pdf/i
 
 // Text formats the build emits. Binary assets (images, fonts, the PDF) and
 // code bundles (js, css) are left out: bundles are minified code, not content.
-export const TEXT_EXTENSIONS = new Set([".html", ".json", ".xml", ".txt", ".md", ".data", ".webmanifest", ".csv"])
+export const TEXT_EXTENSIONS = new Set([".html", ".json", ".xml", ".txt", ".md", ".data", ".webmanifest", ".csv", ".vcf"])
 // Files with no extension that are still published text.
 export const TEXT_FILENAMES = new Set(["_headers", "_redirects"])
 
-// Third-party contact details that ship inside vendored font licences. They
-// are not the site owner's, so each is allowed by exact file and match.
-export const ALLOWED: ReadonlyArray<{ file: string; match: string }> = [{ file: "fonts/OFL.txt", match: "team@latofonts.com" }]
+// The contact details the site does publish, each allowed by exact file and
+// match: the address people save from the card page, and the third-party one
+// that ships inside a vendored font licence.
+export const ALLOWED: ReadonlyArray<{ file: string; match: string }> = [
+  { file: "fonts/OFL.txt", match: "team@latofonts.com" },
+  { file: contactCard.path.slice(1), match: CONTACT_EMAIL },
+]
 
 export type Violation = { file: string; kind: string; match: string }
 
@@ -57,7 +63,7 @@ const maskDates = (text: string) => text.replace(/\b\d{4}-\d{2}-\d{2}(?:T[\d:.]+
 
 // Whole files are scanned, including <script> JSON-LD blocks and attributes.
 export const scanText = (file: string, text: string): Violation[] => {
-  const masked = maskDates(text)
+  const masked = maskDates(file.endsWith(".vcf") ? readableVCard(text) : text)
   return Object.entries(FORBIDDEN).flatMap(([kind, pattern]) =>
     [...masked.matchAll(new RegExp(pattern.source, `${pattern.flags}g`))]
       .filter((match) => !ALLOWED.some((entry) => entry.file === file && entry.match === match[0]))

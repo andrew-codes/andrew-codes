@@ -1,70 +1,49 @@
-import { renderToStaticMarkup } from "react-dom/server"
 import QRCode from "qrcode"
+import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { ConnectPageContent, LINKEDIN_PROFILE_URL, loader } from "../connect"
+import { ConnectPageContent, loader } from "../connect"
+
+// Intent: the QR code opens a card page where one button saves the contact,
+// one opens LinkedIn and one opens GitHub. The email is in the contact file
+// only, never on the page.
+const renderPage = async () => {
+  const { qrCodeSvg } = await loader({} as any)
+  return renderToStaticMarkup(<ConnectPageContent qrCodeSvg={qrCodeSvg} />)
+}
 
 describe("connect route", () => {
-  it("renders Andrew Smith as the page header", async () => {
-    const qrCodeSvg = await QRCode.toString(LINKEDIN_PROFILE_URL, {
-      type: "svg",
-      margin: 1,
-    })
+  it("shows the photo, name, job, the three actions and the QR code in that order", async () => {
+    const html = await renderPage()
 
-    const html = renderToStaticMarkup(<ConnectPageContent qrCodeSvg={qrCodeSvg} />)
-
-    expect(html).toContain("Andrew Smith")
+    const positions = ['src="/images/andrew-smith.webp"', ">Andrew Smith<", "Principal Software Engineer", "Atlassian", "Save my contact", "Connect on LinkedIn", "Follow on GitHub", "<svg xmlns"].map((part) => html.indexOf(part, html.indexOf("<img")))
+    expect(positions).not.toContain(-1)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
   })
 
-  it("renders the headshot above the name", async () => {
-    const qrCodeSvg = await QRCode.toString(LINKEDIN_PROFILE_URL, {
-      type: "svg",
-      margin: 1,
-    })
+  it("points each action at the contact file and the profiles", async () => {
+    const html = await renderPage()
 
-    const html = renderToStaticMarkup(<ConnectPageContent qrCodeSvg={qrCodeSvg} />)
-
-    expect(html).toContain("/images/andrew-smith.webp")
+    const links = Array.from(html.matchAll(/<a [^>]*href="([^"]+)"/g), ([, href]) => href)
+    expect(links).toEqual(["/andrew-smith.vcf", "https://linkedin.com/in/JamesAndrewSmith", "https://github.com/andrew-codes"])
+    expect(html).not.toMatch(/<a [^>]*\sdownload/)
   })
 
-  it("renders the subtitle as two lines: title, then company", async () => {
-    const qrCodeSvg = await QRCode.toString(LINKEDIN_PROFILE_URL, {
-      type: "svg",
-      margin: 1,
-    })
-
-    const html = renderToStaticMarkup(<ConnectPageContent qrCodeSvg={qrCodeSvg} />)
-
-    expect(html).toContain("Principal Software Engineer")
-    expect(html).toContain("@ Atlassian")
-  })
-
-  it("loads a QR code that encodes the LinkedIn profile URL", async () => {
-    const { qrCodeSvg } = await loader({} as any)
-    const expectedSvg = await QRCode.toString(LINKEDIN_PROFILE_URL, {
-      type: "svg",
-      margin: 1,
-    })
-
-    expect(qrCodeSvg).toBe(expectedSvg)
-  })
-
-  it("renders the loaded QR code as an svg", async () => {
+  it("loads a QR code that opens the card page", async () => {
     const { qrCodeSvg } = await loader({} as any)
 
-    const html = renderToStaticMarkup(<ConnectPageContent qrCodeSvg={qrCodeSvg} />)
+    expect(qrCodeSvg).toBe(await QRCode.toString("https://andrew.codes/connect/", { type: "svg", margin: 4 }))
+  })
 
-    expect(html).toContain("<svg")
+  it("shows no email address", async () => {
+    expect(await renderPage()).not.toMatch(/@andrew\.codes|mailto:/)
   })
 })
 
 describe("connect route (conference QR page) is unaffected by connect-with-me", () => {
   it("does not render the call to action or link to connect-with-me", async () => {
-    const { qrCodeSvg } = await loader({} as any)
-
-    const html = renderToStaticMarkup(<ConnectPageContent qrCodeSvg={qrCodeSvg} />)
+    const html = await renderPage()
 
     expect(html).not.toContain("Connect / Resume")
     expect(html).not.toContain("connect-with-me")
-    expect(html).toContain("QR code linking to Andrew Smith")
   })
 })

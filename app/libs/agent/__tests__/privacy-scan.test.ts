@@ -66,6 +66,45 @@ describe("allowlist", () => {
   })
 })
 
+// Intent: the scan reads the contact file and allows the one published address
+// in that one file.
+describe("contact file", () => {
+  const published = "EMAIL;TYPE=INTERNET;TYPE=WORK:jas@andrew.codes\r\n"
+
+  it("is scanned, and passes with the published address", () => {
+    const { scanned, violations } = scanBuildDir(buildDir({ "andrew-smith.vcf": published }))
+
+    expect(scanned).toHaveLength(1)
+    expect(violations).toEqual([])
+  })
+
+  it("reports any other address in it", () => {
+    expect(scanText("andrew-smith.vcf", `${published}EMAIL:someone@example.com`).map((v) => v.match)).toEqual(["someone@example.com"])
+  })
+
+  it.each(["index.html", "connect.data", "other.vcf"])("reports the published address in %s", (file) => {
+    expect(scanText(file, "write to jas@andrew.codes").map((v) => v.match)).toEqual(["jas@andrew.codes"])
+  })
+
+  // Rule: wherever vCard folding breaks a line, the scan reads the address
+  // whole. Every break point of both lines is tried.
+  it("reads an address the same wherever folding splits its line", () => {
+    const foldAt = (line: string, at: number) => `${line.slice(0, at)}\r\n ${line.slice(at)}\r\n`
+    const planted = "EMAIL;TYPE=INTERNET:someone@example.com"
+
+    for (let at = 1; at < published.trimEnd().length; at++) {
+      expect(scanText("andrew-smith.vcf", foldAt(published.trimEnd(), at)), `published, split at ${at}`).toEqual([])
+    }
+    for (let at = 1; at < planted.length; at++) {
+      expect(scanText("andrew-smith.vcf", foldAt(planted, at)).map((v) => v.match), `planted, split at ${at}`).toEqual(["someone@example.com"])
+    }
+  })
+
+  it("does not read the photo's base64 as a phone number", () => {
+    expect(scanText("andrew-smith.vcf", "PHOTO;ENCODING=b;TYPE=JPEG:9j/4AAQ/+12345\r\n /9k=\r\nEND:VCARD")).toEqual([])
+  })
+})
+
 describe("scanBuildDir", () => {
   it("discovers text artifacts by extension, including ones added later", () => {
     const dir = buildDir({ "a.html": "", "agent/x.json": "{}", "llms.txt": "", "later/new.md": "", "img.png": "", "app.js": "", "r.pdf": "" })

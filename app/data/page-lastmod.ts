@@ -18,7 +18,7 @@ const pageLastmod: Readonly<Record<string, PageLastmod>> = {
   "/": {
     lastmod: "2026-11-19",
     sources: ["app/routes/_index.tsx", "app/data/profile.ts", "app/data/recommendations.ts", "app/public/images/andrew-smith.webp"],
-    hash: "198306c2deb6470a00e39ae1f7e993f92a06dfb330b944bd53962dc7a64cc793",
+    hash: "7463967d0003367b868624f0d51a76a87aaebd38468c5014bce22eb92497d9a7",
   },
   "/recommendations": {
     lastmod: "2026-09-30",
@@ -28,7 +28,7 @@ const pageLastmod: Readonly<Record<string, PageLastmod>> = {
   "/connect-with-me": {
     lastmod: "2026-09-30",
     sources: ["app/routes/connect-with-me.tsx", "app/data/profile.ts"],
-    hash: "250196af98d375cfddd68fc0a0c5ba24acf0e771fe9cd0bfd3bc70008969556c",
+    hash: "fda472972e1a5c287a64aa2ab7239c12815bb412106f69faf5896220494b98cc",
   },
 }
 

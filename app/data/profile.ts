@@ -19,6 +19,9 @@ const profile = {
   name: "James Andrew Smith",
   displayName: "Andrew Smith",
   headline: "Staff Software Engineer",
+  // The job on the card page and in the saved contact. The rest of the site
+  // still shows `headline`.
+  currentRole: { title: "Principal Software Engineer", company: "Atlassian" },
   bio: "I create robust, scalable applications and drive engineering teams.",
   url: "https://andrew.codes",
   image: "/images/andrew-smith.webp",
@@ -54,11 +57,15 @@ const socialLinks: SocialLink[] = [
 // feed readers by the autodiscovery link in app/root.tsx.
 const feed = { path: "/feed.xml", title: "Andrew Smith" }
 
+// The contact file behind "Save my contact", written by the build
+// (app/libs/contact-card/).
+const contactCard = { path: "/andrew-smith.vcf" }
+
 const getSocialLink = (id: string) => {
   const link = socialLinks.find((l) => l.id === id)
   if (!link) throw new Error(`Unknown social link: ${id}`)
   return link
 }
 
-export { feed, getSocialLink, profile, socialLinks }
+export { contactCard, feed, getSocialLink, profile, socialLinks }
 export type { SocialLink }

@@ -20,6 +20,13 @@ describe("_headers", () => {
     expect(rulesFor("/*.md")).toContain("Content-Type: text/markdown; charset=utf-8")
   })
 
+  // Intent: phones read the contact file as a contact, and search engines,
+  // which would index the email in it, leave it alone.
+  it("serves the contact file as text/vcard and keeps it out of search", () => {
+    expect(rulesFor("/*.vcf")).toContain("Content-Type: text/vcard; charset=utf-8")
+    expect(rulesFor("/*.vcf")).toContain("X-Robots-Tag: noindex")
+  })
+
   it.each(["/llms.txt", "/llms-full.txt"])("serves %s as text/plain so browsers display it", (path) => {
     expect(rulesFor(path)).toContain("Content-Type: text/plain; charset=utf-8")
   })
