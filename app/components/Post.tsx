@@ -59,7 +59,7 @@ const Link: FC<PropsWithChildren<{ href: string }>> = (props) => {
       {...props}
       component={RemixLink}
       to={props.href}
-      // Joy gives a link its own text size, body-md, everywhere but inside a Typography. A table cell is not one.
+      // Joy's own Typography and Table pass their text size on to a link. The table in an article is a plain one, and a link in it would get Joy's default size, body-md.
       level="inherit"
       sx={(theme) => ({
         textDecoration: "underline",
