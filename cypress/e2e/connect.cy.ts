@@ -47,14 +47,15 @@ describe("connect page", () => {
     cy.document().its("documentElement.scrollWidth").should("be.at.most", 320)
   })
 
-  // Intent: pressing a button leaves the card open for the next one. Each link
-  // is sent to a local page first, so no press leaves the site under test: a
-  // link that lost its new tab would take the card there.
-  it("keeps the card open after each button is pressed", () => {
+  // Intent: pressing a button leaves the card open for the next one. The contact
+  // button is left out: the browser saves its file from this tab. Each link is
+  // sent to a local page first, so no press leaves the site under test: a link
+  // that lost its new tab would take the card there.
+  it("keeps the card open after each profile, resume and posts button is pressed", () => {
     cy.visit("/connect")
 
     buttons().should("have.length", labels.length)
-    labels.forEach((label) => {
+    labels.slice(1).forEach((label) => {
       cy.contains("a", label).invoke("attr", "href", "/robots.txt").click()
       // A navigation in this tab would have started by now.
       cy.location("pathname").should("match", /^\/connect\/?$/)

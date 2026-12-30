@@ -41,8 +41,8 @@ const secondaryLinks = [
   { id: "posts", label: "My posts", url: "/posts/", accessibleName: "My posts (opens in a new tab)", Icon: FaBookOpen },
 ]
 
-// Every button asks for a new tab, to keep the card open for the next one. The
-// browser decides: a downloaded contact file leaves no tab.
+// Keeps the card open for the next button. Not for the contact file: an iPhone
+// leaves an empty tab behind after saving it.
 const newTab = { target: "_blank", rel: "noopener" }
 
 const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
@@ -86,7 +86,7 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
     <Stack spacing={1.5} sx={{ width: "100%", maxWidth: "20rem", mt: 2 }}>
       {/* A plain link with no `download`: an iPhone then previews the contact instead of filing it. */}
       {/* White on the lighter hover color is hard to read. */}
-      <Button component="a" href={contactCard.path} {...newTab} size="lg" startDecorator={<PersonAddIcon />} sx={{ "&:hover": { color: "background.body" }, "&:active": { color: "common.white" } }}>
+      <Button component="a" href={contactCard.path} size="lg" startDecorator={<PersonAddIcon />} sx={{ "&:hover": { color: "background.body" }, "&:active": { color: "common.white" } }}>
         Save my contact
       </Button>
       {/* Two equal columns, and one when enlarged text leaves no room for two. */}
