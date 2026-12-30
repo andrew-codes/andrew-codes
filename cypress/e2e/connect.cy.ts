@@ -57,8 +57,12 @@ describe("connect page", () => {
   })
 
   describe("in Chromium", { browser: { family: "chromium" } }, () => {
-    // A desktop window this narrow loses width to its scrollbar, which a phone
-    // and a Mac lay over the page. 17px is the widest of the common ones.
+    afterEach(() => {
+      setBrowserTextSize(16)
+    })
+
+    // A scrollbar that takes up width squeezes the pairs. One is forced, since a
+    // browser may lay its own over the page. 17px is the widest of the common ones.
     it("keeps each pair in one row at 320px wide beside a scrollbar", () => {
       cy.viewport(320, 690)
       cy.visit("/connect")
@@ -83,7 +87,6 @@ describe("connect page", () => {
         expect(posts.top, "the resume and posts share a row").to.eq(resume.top)
         expect(resume.top, "the second pair is below the first").to.be.greaterThan(linkedin.top)
       })
-      setBrowserTextSize(16)
     })
   })
 
