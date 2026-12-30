@@ -5,14 +5,15 @@ import Stack from "@mui/joy/Stack"
 import Typography from "@mui/joy/Typography"
 import QRCode from "qrcode"
 import type { FC } from "react"
-import { FaGithub, FaLinkedin } from "react-icons/fa"
+import { FaBookOpen, FaFileAlt, FaGithub, FaLinkedin } from "react-icons/fa"
 import type { LoaderFunctionArgs, MetaFunction } from "react-router"
 import { useLoaderData } from "react-router"
 import { contactCard, getSocialLink, profile } from "../data/profile"
 import { buildMeta, toCanonicalUrl } from "../libs/meta"
+import { resumeHref } from "../libs/resume"
 
 // The QR code opens this page rather than a profile: only a page can offer the
-// contact, LinkedIn and GitHub from one scan.
+// contact, the profiles, the resume and the posts from one scan.
 const CARD_URL = toCanonicalUrl("/connect")
 
 const loader = async (_args: LoaderFunctionArgs) => {
@@ -28,14 +29,21 @@ const loader = async (_args: LoaderFunctionArgs) => {
 const meta: MetaFunction = () =>
   buildMeta({
     title: "Andrew Smith | Connect",
-    description: "Save Andrew Smith's contact, connect on LinkedIn and follow on GitHub.",
+    description: "Save Andrew Smith's contact, connect on LinkedIn, follow on GitHub, see the resume and read the posts.",
     path: "/connect",
   })
 
-const profileLinks = [
-  { ...getSocialLink("linkedin"), Icon: FaLinkedin },
-  { ...getSocialLink("github"), Icon: FaGithub },
+// Short names, so that each pair shares a row and the card still fits a phone screen.
+const secondaryLinks = [
+  { ...getSocialLink("linkedin"), accessibleName: "LinkedIn (opens in a new tab)", Icon: FaLinkedin },
+  { ...getSocialLink("github"), accessibleName: "GitHub (opens in a new tab)", Icon: FaGithub },
+  { id: "resume", label: "Resume", url: resumeHref, accessibleName: "Resume (PDF, opens in a new tab)", Icon: FaFileAlt },
+  { id: "posts", label: "My posts", url: "/posts/", accessibleName: "My posts (opens in a new tab)", Icon: FaBookOpen },
 ]
+
+// Keeps the card open for the next button. Not for the contact file: an iPhone
+// leaves an empty tab behind after saving it.
+const newTab = { target: "_blank", rel: "noopener" }
 
 const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
   <Stack
@@ -81,11 +89,14 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
       <Button component="a" href={contactCard.path} size="lg" startDecorator={<PersonAddIcon />} sx={{ "&:hover": { color: "background.body" }, "&:active": { color: "common.white" } }}>
         Save my contact
       </Button>
-      {profileLinks.map(({ id, url, action, Icon }) => (
-        <Button key={id} component="a" href={url} size="lg" variant="outlined" color="neutral" startDecorator={<Icon aria-hidden />}>
-          {action}
-        </Button>
-      ))}
+      {/* Two equal columns, and one when enlarged text leaves no room for two. The narrowest screens tighten both so "My posts" stays on one line beside a scrollbar; a smaller column anywhere wider lets enlarged text fit three. */}
+      <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 7rem), 1fr))", "@media (max-width: 359px)": { gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr))" } }}>
+        {secondaryLinks.map(({ id, url, label, accessibleName, Icon }) => (
+          <Button key={id} component="a" href={url} {...newTab} aria-label={accessibleName} size="lg" variant="outlined" color="neutral" startDecorator={<Icon aria-hidden />} sx={{ px: 1, "@media (max-width: 359px)": { px: 0.5, "--Button-gap": "0.5rem" } }}>
+            {label}
+          </Button>
+        ))}
+      </Box>
     </Stack>
     <Box
       role="img"

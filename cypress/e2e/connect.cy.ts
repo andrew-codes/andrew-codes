@@ -1,16 +1,124 @@
+import { showScrollbar } from "../support/scrollbar"
+import { setBrowserTextSize } from "../support/text"
+
 describe("connect page", () => {
+  const labels = ["Save my contact", "LinkedIn", "GitHub", "Resume", "My posts"]
+  const buttons = () => cy.get("h1").parent().find("a")
+  const boxes = ($buttons: JQuery<HTMLElement>) => Array.from($buttons, (button) => button.getBoundingClientRect())
+
+  // Intent: the whole card, QR code included, is on one phone screen: the
+  // contact button across it, then two rows of two equal buttons.
   it("fits the card on an iPhone screen without scrolling", () => {
     cy.viewport(393, 690)
     cy.visit("/connect")
 
     cy.contains("h1", "Andrew Smith").should("be.visible")
     cy.contains("Principal Software Engineer").should("be.visible")
-    for (const label of ["Save my contact", "Connect on LinkedIn", "Follow on GitHub"]) cy.contains("a", label).should("be.visible")
     cy.get('[role="img"][aria-label*="QR code"]').should("be.visible").find("svg").should("exist")
+    buttons().should(($buttons) => {
+      expect(Array.from($buttons, (button) => button.innerText)).to.deep.eq(labels)
+      const [save, linkedin, github, resume, posts] = boxes($buttons)
+      for (const box of boxes($buttons)) expect(box.height).to.be.at.least(44)
+      for (const [left, right] of [[linkedin, github], [resume, posts]]) {
+        expect(right.top, "the pair shares a row").to.eq(left.top)
+        expect(right.width).to.be.closeTo(left.width, 1)
+        expect(right.left - left.right, "gap in a row").to.be.closeTo(12, 1)
+        expect(left.left).to.be.closeTo(save.left, 1)
+        expect(right.right).to.be.closeTo(save.right, 1)
+      }
+      expect(linkedin.top - save.bottom, "gap between rows").to.be.closeTo(12, 1)
+      expect(resume.top - linkedin.bottom, "gap between rows").to.be.closeTo(12, 1)
+    })
+    buttons().each(($button) => cy.wrap($button).should("have.css", "font-size", "16px"))
     cy.document().should(({ documentElement }) => {
       expect(documentElement.scrollHeight).to.be.at.most(690)
       expect(documentElement.scrollWidth).to.be.at.most(393)
     })
+  })
+
+  const expectPairsInOneRow = () => {
+    buttons().should(($buttons) => {
+      for (const button of $buttons) expect(button.scrollWidth, button.innerText).to.be.at.most(button.clientWidth)
+      const [, linkedin, github, resume, posts] = boxes($buttons)
+      expect(github.top, "the profiles share a row").to.eq(linkedin.top)
+      expect(posts.top, "the resume and posts share a row").to.eq(resume.top)
+      for (const box of boxes($buttons)) expect(box.height, "one line of text").to.eq(44)
+    })
+    cy.document().should(({ documentElement }) => {
+      expect(documentElement.scrollWidth).to.be.at.most(documentElement.clientWidth)
+    })
+  }
+
+  it("keeps each pair in one row on a 320px wide phone without scrolling sideways", () => {
+    cy.viewport(320, 690)
+    cy.visit("/connect")
+
+    expectPairsInOneRow()
+  })
+
+  describe("in Chromium", { browser: { family: "chromium" } }, () => {
+    afterEach(() => {
+      setBrowserTextSize(16)
+    })
+
+    // A scrollbar that takes up width squeezes the pairs. One is forced, since a
+    // browser may lay its own over the page. 17px is the widest of the common ones.
+    it("keeps each pair in one row at 320px wide beside a scrollbar", () => {
+      cy.viewport(320, 690)
+      cy.visit("/connect")
+      showScrollbar(17)
+
+      cy.document().should(({ documentElement }) => {
+        expect(documentElement.clientWidth, "the scrollbar takes space").to.eq(303)
+      })
+      expectPairsInOneRow()
+    })
+
+    // Intent: two pairs, at any text size that leaves room for a pair.
+    it("keeps two pairs when the browser's text is 48px", () => {
+      setBrowserTextSize(48)
+      cy.viewport(1150, 690)
+      cy.visit("/connect")
+
+      cy.get("html").should("have.css", "font-size", "48px")
+      buttons().should(($buttons) => {
+        const [, linkedin, github, resume, posts] = boxes($buttons)
+        expect(github.top, "the profiles share a row").to.eq(linkedin.top)
+        expect(posts.top, "the resume and posts share a row").to.eq(resume.top)
+        expect(resume.top, "the second pair is below the first").to.be.greaterThan(linkedin.top)
+      })
+    })
+  })
+
+  // Intent: pressing a button leaves the card open for the next one. The contact
+  // button is left out: the browser saves its file from this tab. Each link is
+  // sent to a local page first, so no press leaves the site under test: a link
+  // that lost its new tab would take the card there.
+  it("keeps the card open after each profile, resume and posts button is pressed", () => {
+    cy.visit("/connect")
+
+    buttons().should("have.length", labels.length)
+    labels.slice(1).forEach((label) => {
+      cy.contains("a", label).invoke("attr", "href", "/robots.txt").click()
+      // A navigation in this tab would have started by now.
+      cy.location("pathname").should("match", /^\/connect\/?$/)
+      cy.contains("h1", "Andrew Smith").should("be.visible")
+    })
+  })
+
+  it("links to a posts page and a resume PDF that exist", () => {
+    cy.visit("/connect")
+
+    cy.contains("a", "My posts")
+      .invoke("attr", "href")
+      .then((href) => cy.request(href!))
+      .its("body")
+      .should("contain", "Andrew Smith | Posts")
+    cy.contains("a", "Resume")
+      .invoke("attr", "href")
+      .then((href) => cy.request(href!))
+      .its("headers.content-type")
+      .should("contain", "application/pdf")
   })
 
   it("serves the contact file its button links to", () => {

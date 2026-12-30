@@ -7,10 +7,9 @@ import MenuItem from "@mui/joy/MenuItem"
 import Stack from "@mui/joy/Stack"
 import { Link as RemixLink } from "react-router"
 import { FC, MouseEventHandler, useEffect, useRef, useState } from "react"
-import { profile } from "../data/profile"
+import { resumeHref } from "../libs/resume"
 
 const CONNECT_PATH = "/connect-with-me"
-const resumeHref = encodeURI(profile.resumeUrl)
 
 type Action = string | MouseEventHandler
 
