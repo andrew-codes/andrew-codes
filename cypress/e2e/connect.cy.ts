@@ -180,7 +180,8 @@ describe("connect page", () => {
       .invoke("attr", "href")
       .then((href) => {
         cy.readFile(`app/public${href}`, "binary").then((committed) => {
-          cy.request({ url: href!, encoding: "binary" }).its("body").should("eq", committed)
+          // Compared to a boolean: a mismatch of two archives this size would print both.
+          cy.request({ url: href!, encoding: "binary" }).then(({ body }) => expect(body === committed, "the served bytes are the committed card's").to.eq(true))
         })
       })
   })
