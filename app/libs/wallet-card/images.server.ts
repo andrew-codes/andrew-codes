@@ -29,13 +29,14 @@ const ringedHeadshot = async (size: number) => {
     .toBuffer()
 }
 
-// The background of the iOS 27 layout, 358 by 448 points. Wallet lays its QR
-// tile over the lower middle from 253 points down and a panel from 376, so the
-// headshot sits between the logo and the tile.
+// The background of the iOS 27 layout, 358 by 448 points, which Wallet scales to
+// the card's height. Measured on an iPhone running iOS 27, Wallet's QR tile then
+// starts 207 points down the picture, higher than Apple's drawing of this style
+// shows it, and the logo ends about 33 points down. The headshot sits between.
 const artwork = async (scale: number) => {
-  const diameter = 165 * scale
+  const diameter = 140 * scale
   return sharp({ create: { width: 358 * scale, height: 448 * scale, channels: 4, background: BACKGROUND } })
-    .composite([{ input: await ringedHeadshot(diameter), left: Math.round((358 * scale - diameter) / 2), top: Math.round(60.5 * scale) }])
+    .composite([{ input: await ringedHeadshot(diameter), left: Math.round((358 * scale - diameter) / 2), top: 45 * scale }])
     .png()
     .toBuffer()
 }

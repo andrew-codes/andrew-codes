@@ -46,8 +46,12 @@ const buildPass = ({ passTypeIdentifier, teamIdentifier }: PassIdentity) => {
     labelColor: LABEL,
     barcodes: [{ format: "PKBarcodeFormatQR", message: CARD_PAGE_URL, messageEncoding: "iso-8859-1" }],
     // iOS 27 draws posterGeneric; earlier versions skip it and draw generic.
+    // Fields in one place share a row, and Wallet wraps or cuts what does not
+    // fit, so each of the three has a place to itself.
     posterGeneric: {
-      primaryFields: [name, role, employer],
+      headerFields: [employer],
+      primaryFields: [name],
+      footerFields: [role],
       backFields,
     },
     generic: {

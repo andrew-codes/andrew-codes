@@ -101,7 +101,10 @@ describe("signing the Wallet card", () => {
     expect(pass.barcodes).toEqual([expect.objectContaining({ format: "PKBarcodeFormatQR", message: "https://andrew.codes/connect/" })])
     expect(pass.sharingProhibited).toBeFalsy()
     for (const layout of [pass, pass.posterGeneric, pass.generic]) expect(layout).not.toHaveProperty("featuredActions")
-    expect(keys(pass.posterGeneric.primaryFields)).toEqual(["name", "title", "company"])
+    // Intent: the name, title and company are each shown whole on an iPhone,
+    // where fields in one place share a row and are cut to fit it.
+    const { headerFields, primaryFields, footerFields } = pass.posterGeneric
+    expect([headerFields, primaryFields, footerFields].map(keys)).toEqual([["company"], ["name"], ["title"]])
     expect([pass.generic.primaryFields, pass.generic.secondaryFields, pass.generic.auxiliaryFields].map(keys)).toEqual([["name"], ["title"], ["company"]])
   })
 
@@ -133,17 +136,21 @@ describe("signing the Wallet card", () => {
   })
 
   // Intent: the round headshot with a rust ring on #1a1917 sits above Apple's
-  // QR tile, which starts 253 points down the picture.
+  // QR tile, which covers the picture from 207 points down on an iPhone.
   it("draws the ringed headshot on the site's background, clear of the QR tile", async () => {
     const { data, info } = await sharp(entry(card, "artwork@2x.png")).raw().toBuffer({ resolveWithObject: true })
     const color = (x: number, y: number) => `#${data.subarray((y * info.width + x) * info.channels, (y * info.width + x) * info.channels + 3).toString("hex")}`
 
     expect([info.width, info.height]).toEqual([716, 896])
-    expect(color(358, 123)).toBe("#b85c38")
-    expect(color(358, 110)).toBe("#1a1917")
-    expect(color(215, 140)).toBe("#1a1917")
-    expect(color(358, 286)).not.toBe("#1a1917")
-    expect(color(358, 480)).toBe("#1a1917")
+    expect(color(358, 92)).toBe("#b85c38")
+    expect(color(358, 80)).toBe("#1a1917")
+    expect(color(232, 115)).toBe("#1a1917")
+    expect(color(358, 230)).not.toBe("#1a1917")
+    // Nothing of the portrait is left from a little above the tile down.
+    const background = Buffer.from("1a1917", "hex")
+    for (let start = 400 * info.width * info.channels; start < data.length; start += info.channels) {
+      if (!data.subarray(start, start + 3).equals(background)) throw new Error(`The portrait reaches the QR tile at row ${Math.floor(start / info.channels / info.width)}`)
+    }
   })
 })
 
