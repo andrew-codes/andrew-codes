@@ -7,7 +7,7 @@ import { ConnectPageContent, loader, meta } from "../connect"
 
 // Intent: the QR code opens a card page where one button saves the contact,
 // then LinkedIn, GitHub, the resume and the posts each have a button, and every
-// button opens a new tab so the card stays open. The email is in the contact
+// button asks for a new tab so the card stays open. The email is in the contact
 // file only, never on the page.
 const renderPage = async () => {
   const { qrCodeSvg } = await loader({} as any)

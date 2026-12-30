@@ -41,7 +41,8 @@ const secondaryLinks = [
   { id: "posts", label: "My posts", url: "/posts/", accessibleName: "My posts (opens in a new tab)", Icon: FaBookOpen },
 ]
 
-// Every button opens a new tab, so the card stays open for the next one.
+// Every button asks for a new tab, to keep the card open for the next one. The
+// browser decides: a downloaded contact file leaves no tab.
 const newTab = { target: "_blank", rel: "noopener" }
 
 const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
