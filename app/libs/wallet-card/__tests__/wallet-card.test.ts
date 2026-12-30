@@ -103,8 +103,9 @@ describe("signing the Wallet card", () => {
     for (const layout of [pass, pass.posterGeneric, pass.generic]) expect(layout).not.toHaveProperty("featuredActions")
     // Intent: the name, title and company are each shown whole on an iPhone,
     // where fields in one place share a row and are cut to fit it.
-    const { headerFields, primaryFields, footerFields } = pass.posterGeneric
-    expect([headerFields, primaryFields, footerFields].map(keys)).toEqual([["company"], ["name"], ["title"]])
+    const { primaryFields, footerFields } = pass.posterGeneric
+    expect([primaryFields, footerFields].map(keys)).toEqual([["name"], ["title"]])
+    expect(pass.posterGeneric).not.toHaveProperty("headerFields")
     expect([pass.generic.primaryFields, pass.generic.secondaryFields, pass.generic.auxiliaryFields].map(keys)).toEqual([["name"], ["title"], ["company"]])
   })
 
@@ -167,11 +168,16 @@ describe("the signed card the site serves", () => {
   const link = (url: string, shown: string) => ({ value: shown, attributedValue: `<a href='${url}'>${shown}</a>` })
   const [linkedin, github] = [getSocialLink("linkedin"), getSocialLink("github")]
 
-  it.each(["posterGeneric", "generic"])("says in its %s layout what the profile says", (layout) => {
+  // The iOS 27 layout shows the company as the title's caption.
+  it.each([
+    ["posterGeneric", { name: words.name, title: words.title }, words.company],
+    ["generic", words, "Title"],
+  ])("says in its %s layout what the profile says", (layout, expected, titleCaption) => {
     const { backFields, ...front } = passOf(served)[layout]
     const shown = Object.fromEntries(Object.values<any>(front).flatMap((group) => group.map((field: any) => [field.key, field.value])))
 
-    expect(shown).toEqual(words)
+    expect(shown).toEqual(expected)
+    expect(Object.values<any>(front).flat().find((field: any) => field.key === "title").label).toBe(titleCaption)
     expect(backFields).toEqual([
       expect.objectContaining(link(pageUrl, pageUrl.replace(/^https:\/\/|\/$/g, ""))),
       expect.objectContaining({ label: linkedin.label, ...link(linkedin.url, linkedin.action) }),
