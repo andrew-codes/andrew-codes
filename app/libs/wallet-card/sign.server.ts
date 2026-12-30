@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process"
 import { createHash, X509Certificate } from "node:crypto"
 import { closeSync, openSync, unlinkSync, writeSync } from "node:fs"
 import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { buildPassImages } from "./images.server.ts"
 import { buildPass, type PassIdentity } from "./pass.ts"
@@ -40,11 +39,10 @@ const writeWalletCard = async (output: string, { certificate, intermediate, priv
   delete env[KEY_VARIABLE]
 
   const target = resolve(output)
-  // On the card's filesystem, so that replacing it is one rename, and outside
-  // the published folder, so that an interrupted run publishes nothing. Each run
-  // has its own, so that one run cannot remove another's archive.
-  const staging = await mkdtemp(join(dirname(dirname(target)), ".wallet-card-"))
-  const work = await mkdtemp(join(tmpdir(), "wallet-card-"))
+  // One private folder per run, so that one run cannot remove another's archive.
+  // It sits outside the published folder and on the card's filesystem: the served
+  // card is replaced only by renaming a run's own finished archive over it.
+  const work = await mkdtemp(join(dirname(dirname(target)), ".wallet-card-"))
   try {
     for (const [name, content] of Object.entries(files)) await writeFile(join(work, name), content)
     await writeFile(join(work, "certificate.pem"), certificate)
@@ -67,11 +65,10 @@ const writeWalletCard = async (output: string, { certificate, intermediate, priv
       closeSync(key)
     }
 
-    const archive = join(staging, "card.pkpass")
+    const archive = join(work, "card.pkpass")
     execFileSync("zip", ["-X", "-q", archive, ...Object.keys(files), "signature"], { cwd: work, env, stdio: "pipe" })
     await rename(archive, target)
   } finally {
-    await rm(staging, { recursive: true, force: true })
     await rm(work, { recursive: true, force: true })
   }
 }

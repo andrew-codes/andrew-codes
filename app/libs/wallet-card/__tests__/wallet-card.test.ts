@@ -192,7 +192,7 @@ describe("the signed card the site serves", () => {
 })
 
 // Intent: the signing key never leaves the signing step or outlives it, and a
-// failed or overlapping signing leaves the card the site serves as it was.
+// run replaces the served card only by renaming its own finished archive over it.
 describe("handling the signing key", () => {
   let directory: string
   let temporary: string
@@ -209,7 +209,7 @@ describe("handling the signing key", () => {
       .trim()
     const script = `#!/bin/sh
 if env | grep -qE 'WALLET_PASS_KEY|disposable-sentinel'; then echo yes; else echo no; fi >> "${directory}/${program}.reached"
-grep -rl "PRIVATE KEY" "${temporary}" >> "${directory}/${program}.keys"
+grep -rl "PRIVATE KEY" "${temporary}" "${directory}"/.wallet-card-* >> "${directory}/${program}.keys"
 ${after.replace("REAL", `"${real}"`)}
 `
     writeFileSync(join(shims, program), script, { mode: 0o755 })
@@ -271,10 +271,12 @@ ${after.replace("REAL", `"${real}"`)}
       readdirSync(folder, { recursive: true, withFileTypes: true })
         .filter((found) => found.isFile())
         .map((found) => join(found.parentPath, found.name))
-    expect(left(temporary).filter((file) => readFileSync(file, "utf8").includes("PRIVATE KEY"))).toEqual([])
+    const stranded = stagingLeft().map((name) => join(directory, name))
+    expect(stranded).toHaveLength(1)
+    expect([temporary, ...stranded].flatMap(left).filter((file) => readFileSync(file, "utf8").includes("PRIVATE KEY"))).toEqual([])
     expect(readdirSync(published)).not.toContain("killed.pkpass")
 
-    for (const folder of [temporary, ...stagingLeft().map((name) => join(directory, name))]) await rm(folder, { recursive: true, force: true })
+    for (const folder of [temporary, ...stranded]) await rm(folder, { recursive: true, force: true })
     mkdirSync(temporary)
   }, 30_000)
 
