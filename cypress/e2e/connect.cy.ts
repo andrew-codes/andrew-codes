@@ -1,3 +1,5 @@
+import { showScrollbar } from "../support/scrollbar"
+
 describe("connect page", () => {
   const labels = ["Save my contact", "LinkedIn", "GitHub", "Resume", "My posts"]
   const buttons = () => cy.get("h1").parent().find("a")
@@ -33,9 +35,12 @@ describe("connect page", () => {
     })
   })
 
-  it("keeps each pair in one row on a 320px wide phone without scrolling sideways", () => {
+  // A desktop window this narrow loses width to its scrollbar, which a phone
+  // and a Mac lay over the page. 17px is the widest of the common ones.
+  it("keeps each pair in one row at 320px wide beside a scrollbar", () => {
     cy.viewport(320, 690)
     cy.visit("/connect")
+    showScrollbar(17)
 
     buttons().should(($buttons) => {
       for (const button of $buttons) expect(button.scrollWidth, button.innerText).to.be.at.most(button.clientWidth)
@@ -44,7 +49,10 @@ describe("connect page", () => {
       expect(posts.top, "the resume and posts share a row").to.eq(resume.top)
       for (const box of boxes($buttons)) expect(box.height, "one line of text").to.eq(44)
     })
-    cy.document().its("documentElement.scrollWidth").should("be.at.most", 320)
+    cy.document().should(({ documentElement }) => {
+      expect(documentElement.clientWidth, "the scrollbar takes space").to.eq(303)
+      expect(documentElement.scrollWidth).to.be.at.most(303)
+    })
   })
 
   // Intent: pressing a button leaves the card open for the next one. The contact
