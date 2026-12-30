@@ -89,8 +89,8 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
       <Button component="a" href={contactCard.path} size="lg" startDecorator={<PersonAddIcon />} sx={{ "&:hover": { color: "background.body" }, "&:active": { color: "common.white" } }}>
         Save my contact
       </Button>
-      {/* Two equal columns, and one when enlarged text leaves no room for two. The tighter buttons on the narrowest screens keep "My posts" on one line beside a scrollbar. */}
-      <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr))" }}>
+      {/* Two equal columns, and one when enlarged text leaves no room for two. The narrowest screens tighten both so "My posts" stays on one line beside a scrollbar; a smaller column anywhere wider lets enlarged text fit three. */}
+      <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 7rem), 1fr))", "@media (max-width: 359px)": { gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr))" } }}>
         {secondaryLinks.map(({ id, url, label, accessibleName, Icon }) => (
           <Button key={id} component="a" href={url} {...newTab} aria-label={accessibleName} size="lg" variant="outlined" color="neutral" startDecorator={<Icon aria-hidden />} sx={{ px: 1, "@media (max-width: 359px)": { px: 0.5, "--Button-gap": "0.5rem" } }}>
             {label}

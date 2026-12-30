@@ -1,4 +1,5 @@
 import { showScrollbar } from "../support/scrollbar"
+import { setBrowserTextSize } from "../support/text"
 
 describe("connect page", () => {
   const labels = ["Save my contact", "LinkedIn", "GitHub", "Resume", "My posts"]
@@ -35,13 +36,7 @@ describe("connect page", () => {
     })
   })
 
-  // A desktop window this narrow loses width to its scrollbar, which a phone
-  // and a Mac lay over the page. 17px is the widest of the common ones.
-  it("keeps each pair in one row at 320px wide beside a scrollbar", () => {
-    cy.viewport(320, 690)
-    cy.visit("/connect")
-    showScrollbar(17)
-
+  const expectPairsInOneRow = () => {
     buttons().should(($buttons) => {
       for (const button of $buttons) expect(button.scrollWidth, button.innerText).to.be.at.most(button.clientWidth)
       const [, linkedin, github, resume, posts] = boxes($buttons)
@@ -50,8 +45,45 @@ describe("connect page", () => {
       for (const box of boxes($buttons)) expect(box.height, "one line of text").to.eq(44)
     })
     cy.document().should(({ documentElement }) => {
-      expect(documentElement.clientWidth, "the scrollbar takes space").to.eq(303)
-      expect(documentElement.scrollWidth).to.be.at.most(303)
+      expect(documentElement.scrollWidth).to.be.at.most(documentElement.clientWidth)
+    })
+  }
+
+  it("keeps each pair in one row on a 320px wide phone without scrolling sideways", () => {
+    cy.viewport(320, 690)
+    cy.visit("/connect")
+
+    expectPairsInOneRow()
+  })
+
+  describe("in Chromium", { browser: { family: "chromium" } }, () => {
+    // A desktop window this narrow loses width to its scrollbar, which a phone
+    // and a Mac lay over the page. 17px is the widest of the common ones.
+    it("keeps each pair in one row at 320px wide beside a scrollbar", () => {
+      cy.viewport(320, 690)
+      cy.visit("/connect")
+      showScrollbar(17)
+
+      cy.document().should(({ documentElement }) => {
+        expect(documentElement.clientWidth, "the scrollbar takes space").to.eq(303)
+      })
+      expectPairsInOneRow()
+    })
+
+    // Intent: two pairs, at any text size that leaves room for a pair.
+    it("keeps two pairs when the browser's text is 48px", () => {
+      setBrowserTextSize(48)
+      cy.viewport(1150, 690)
+      cy.visit("/connect")
+
+      cy.get("html").should("have.css", "font-size", "48px")
+      buttons().should(($buttons) => {
+        const [, linkedin, github, resume, posts] = boxes($buttons)
+        expect(github.top, "the profiles share a row").to.eq(linkedin.top)
+        expect(posts.top, "the resume and posts share a row").to.eq(resume.top)
+        expect(resume.top, "the second pair is below the first").to.be.greaterThan(linkedin.top)
+      })
+      setBrowserTextSize(16)
     })
   })
 
