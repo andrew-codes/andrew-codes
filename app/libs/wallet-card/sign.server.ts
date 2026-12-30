@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process"
 import { createHash, X509Certificate } from "node:crypto"
+import { closeSync, openSync, unlinkSync, writeSync } from "node:fs"
 import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import { buildPassImages } from "./images.server.ts"
 import { buildPass, type PassIdentity } from "./pass.ts"
 
@@ -37,51 +38,40 @@ const writeWalletCard = async (output: string, { certificate, intermediate, priv
   // openssl and zip have no use for the key in their environment.
   const env = { ...process.env }
   delete env[KEY_VARIABLE]
-  const run = (program: string, args: string[], cwd?: string) => execFileSync(program, args, { cwd, env, stdio: "pipe" })
 
   const target = resolve(output)
-  // Beside the card, so that replacing it is one rename.
-  const partial = `${target}.partial`
+  // On the card's filesystem, so that replacing it is one rename, and outside
+  // the published folder, so that an interrupted run publishes nothing. Each run
+  // has its own, so that one run cannot remove another's archive.
+  const staging = await mkdtemp(join(dirname(dirname(target)), ".wallet-card-"))
   const work = await mkdtemp(join(tmpdir(), "wallet-card-"))
   try {
     for (const [name, content] of Object.entries(files)) await writeFile(join(work, name), content)
+    await writeFile(join(work, "certificate.pem"), certificate)
+    await writeFile(join(work, "intermediate.pem"), intermediate)
 
-    // openssl takes a key only from a file, so it gets a private one, outside
-    // the folder that becomes the card, for as long as it signs.
-    const keys = await mkdtemp(join(tmpdir(), "wallet-card-key-"))
+    // openssl takes a key only from a file. This one loses its name before the
+    // key is written, so no interruption can leave the key behind.
+    const keyPath = join(work, "key")
+    const key = openSync(keyPath, "wx+", 0o600)
     try {
-      await writeFile(join(keys, "key.pem"), privateKey, { mode: 0o600 })
-      await writeFile(join(keys, "certificate.pem"), certificate)
-      await writeFile(join(keys, "intermediate.pem"), intermediate)
-      run("openssl", [
-        "smime",
-        "-sign",
-        "-binary",
-        "-md",
-        "sha256",
-        "-in",
-        join(work, "manifest.json"),
-        "-signer",
-        join(keys, "certificate.pem"),
-        "-inkey",
-        join(keys, "key.pem"),
-        "-certfile",
-        join(keys, "intermediate.pem"),
-        "-outform",
-        "DER",
-        "-out",
-        join(work, "signature"),
-      ])
+      unlinkSync(keyPath)
+      // Writing at a position leaves the offset at the start for openssl.
+      writeSync(key, privateKey, 0)
+      execFileSync(
+        "openssl",
+        ["smime", "-sign", "-binary", "-md", "sha256", "-in", "manifest.json", "-signer", "certificate.pem", "-inkey", "/dev/fd/3", "-certfile", "intermediate.pem", "-outform", "DER", "-out", "signature"],
+        { cwd: work, env, stdio: ["pipe", "pipe", "pipe", key] },
+      )
     } finally {
-      await rm(keys, { recursive: true, force: true })
+      closeSync(key)
     }
 
-    // zip adds to an existing archive, so a leftover would keep removed files.
-    await rm(partial, { force: true })
-    run("zip", ["-X", "-q", partial, ...Object.keys(files), "signature"], work)
-    await rename(partial, target)
+    const archive = join(staging, "card.pkpass")
+    execFileSync("zip", ["-X", "-q", archive, ...Object.keys(files), "signature"], { cwd: work, env, stdio: "pipe" })
+    await rename(archive, target)
   } finally {
-    await rm(partial, { force: true })
+    await rm(staging, { recursive: true, force: true })
     await rm(work, { recursive: true, force: true })
   }
 }

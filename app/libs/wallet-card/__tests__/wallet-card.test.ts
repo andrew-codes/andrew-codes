@@ -1,17 +1,35 @@
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join, relative } from "node:path"
 import sharp from "sharp"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { getSocialLink, profile, walletCard } from "../../../data/profile"
+import { toCanonicalUrl } from "../../meta"
 import { writeWalletCard } from "../sign.server"
 
 const entry = (card: string, name: string) => execFileSync("unzip", ["-p", card, name], { maxBuffer: 16 * 1024 * 1024 })
 const entries = (card: string) => execFileSync("unzip", ["-Z1", card]).toString().trim().split("\n")
 const passOf = (card: string) => JSON.parse(entry(card, "pass.json").toString())
+
+// Every file is in the manifest with its digest, and the signature over the
+// manifest verifies against the trusted certificate.
+const expectIntact = async (card: string, scratch: string, trust: string[]) => {
+  const files = entries(card).filter((name) => name !== "manifest.json" && name !== "signature")
+  const manifest = JSON.parse(entry(card, "manifest.json").toString())
+
+  expect(manifest).toEqual(Object.fromEntries(files.map((name) => [name, createHash("sha1").update(entry(card, name)).digest("hex")])))
+
+  await writeFile(join(scratch, "manifest.json"), entry(card, "manifest.json"))
+  await writeFile(join(scratch, "signature"), entry(card, "signature"))
+  const verify = () =>
+    execFileSync("openssl", ["smime", "-verify", "-binary", "-inform", "DER", "-in", join(scratch, "signature"), "-content", join(scratch, "manifest.json"), ...trust, "-purpose", "any", "-out", "/dev/null"], {
+      stdio: "pipe",
+    })
+  expect(verify).not.toThrow()
+}
 
 // A throwaway root, intermediate and a certificate shaped like Apple's Pass
 // Type ID certificate, since the real key is not in the project.
@@ -67,63 +85,30 @@ describe("signing the Wallet card", () => {
 
   afterAll(() => rm(directory, { recursive: true, force: true }))
 
-  it("is a pass with the site's colors, a QR code, both layouts, no featured actions and sharing left on", () => {
-    const fields = (group: { key: string }[]) => group.map((field) => field.key)
-    const { posterGeneric, generic, ...pass } = passOf(card)
+  it("is a pass with the site's colors, a QR code for the card page, both layouts, no featured actions and sharing left on", () => {
+    const keys = (group: { key: string }[]) => group.map((field) => field.key)
+    const pass = passOf(card)
 
-    // Every top-level key is named, so featured actions or a sharing ban added
-    // to the pass fail here.
-    expect(pass).toEqual({
+    expect(pass).toMatchObject({
       formatVersion: 1,
       passTypeIdentifier: "pass.test.card",
       teamIdentifier: "TEAM123456",
-      serialNumber: "andrew-smith",
-      organizationName: expect.any(String),
-      description: expect.any(String),
       backgroundColor: "rgb(26, 25, 23)",
       foregroundColor: "rgb(226, 224, 216)",
       labelColor: "rgb(158, 155, 145)",
-      barcodes: [{ format: "PKBarcodeFormatQR", message: expect.any(String), messageEncoding: "iso-8859-1" }],
     })
-    expect(Object.keys(posterGeneric)).toEqual(["primaryFields", "backFields"])
-    expect(fields(posterGeneric.primaryFields)).toEqual(["name", "title", "company"])
-    expect(Object.keys(generic)).toEqual(["primaryFields", "secondaryFields", "auxiliaryFields", "backFields"])
-    expect([generic.primaryFields, generic.secondaryFields, generic.auxiliaryFields].map(fields)).toEqual([["name"], ["title"], ["company"]])
+    // The approved destination, typed: the site's address is already printed.
+    expect(pass.barcodes).toEqual([expect.objectContaining({ format: "PKBarcodeFormatQR", message: "https://andrew.codes/connect/" })])
+    expect(pass.sharingProhibited).toBeFalsy()
+    for (const layout of [pass, pass.posterGeneric, pass.generic]) expect(layout).not.toHaveProperty("featuredActions")
+    expect(keys(pass.posterGeneric.primaryFields)).toEqual(["name", "title", "company"])
+    expect([pass.generic.primaryFields, pass.generic.secondaryFields, pass.generic.auxiliaryFields].map(keys)).toEqual([["name"], ["title"], ["company"]])
   })
 
   // The verifier trusts only the root, as a phone does, so the signature has to
   // carry the intermediate itself.
   it("lists every file in the manifest with its digest, and signs the manifest", async () => {
-    const files = entries(card).filter((name) => name !== "manifest.json" && name !== "signature")
-    const manifest = JSON.parse(entry(card, "manifest.json").toString())
-
-    expect(manifest).toEqual(Object.fromEntries(files.map((name) => [name, createHash("sha1").update(entry(card, name)).digest("hex")])))
-
-    await writeFile(join(directory, "manifest.json"), entry(card, "manifest.json"))
-    await writeFile(join(directory, "signature"), entry(card, "signature"))
-    const verify = () =>
-      execFileSync(
-        "openssl",
-        [
-          "smime",
-          "-verify",
-          "-binary",
-          "-inform",
-          "DER",
-          "-in",
-          join(directory, "signature"),
-          "-content",
-          join(directory, "manifest.json"),
-          "-CAfile",
-          join(directory, "root.pem"),
-          "-purpose",
-          "any",
-          "-out",
-          "/dev/null",
-        ],
-        { stdio: "pipe" },
-      )
-    expect(verify).not.toThrow()
+    await expectIntact(card, directory, ["-CAfile", join(directory, "root.pem")])
   })
 
   it("carries every picture Wallet asks for, and no key", () => {
@@ -166,7 +151,7 @@ describe("signing the Wallet card", () => {
 // the site serves was made before the profile changed.
 describe("the signed card the site serves", () => {
   const served = join("app/public", walletCard.path)
-  const pageUrl = `${profile.url}/connect/`
+  const pageUrl = toCanonicalUrl("/connect")
   const words = {
     name: profile.displayName,
     title: profile.currentRole.title,
@@ -187,6 +172,16 @@ describe("the signed card the site serves", () => {
     ])
   })
 
+  // Apple's intermediate is the trust anchor: the project holds no Apple root.
+  it("is signed under Apple's intermediate, with every file in its manifest", async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "wallet-card-served-test-"))
+    try {
+      await expectIntact(served, scratch, ["-partial_chain", "-CAfile", "app/libs/wallet-card/certificates/apple-wwdr-g4.pem"])
+    } finally {
+      await rm(scratch, { recursive: true, force: true })
+    }
+  })
+
   it("names the profile's owner and opens the card page from its QR code", () => {
     const pass = passOf(served)
 
@@ -196,37 +191,41 @@ describe("the signed card the site serves", () => {
   })
 })
 
-// Intent: the signing key never leaves the signing step, and a failed signing
-// leaves the card the site serves as it was.
+// Intent: the signing key never leaves the signing step or outlives it, and a
+// failed or overlapping signing leaves the card the site serves as it was.
 describe("handling the signing key", () => {
   let directory: string
   let temporary: string
+  let published: string
   let shims: string
   let card: string
   const saved = { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, WALLET_PASS_KEY: process.env.WALLET_PASS_KEY }
 
-  // Stands in front of a real program, to record what it can see when it runs.
+  // Stands in front of a real program, to note what it can reach when it runs.
+  // Only yes or no is noted, never a value from the environment.
   const shim = (program: string, after: string) => {
     const real = execFileSync("which", [program], { env: { ...process.env, PATH: saved.PATH } })
       .toString()
       .trim()
     const script = `#!/bin/sh
-env > "${directory}/${program}.env"
-find "${temporary}" -name key.pem > "${directory}/${program}.keys"
+if env | grep -qE 'WALLET_PASS_KEY|disposable-sentinel'; then echo yes; else echo no; fi >> "${directory}/${program}.reached"
+grep -rl "PRIVATE KEY" "${temporary}" >> "${directory}/${program}.keys"
 ${after.replace("REAL", `"${real}"`)}
 `
     writeFileSync(join(shims, program), script, { mode: 0o755 })
   }
-  const seen = (name: string) => readFile(join(directory, name), "utf8")
+  const noted = (name: string) => readFile(join(directory, name), "utf8")
+  const useShims = () => Object.assign(process.env, { PATH: `${shims}:${saved.PATH}`, TMPDIR: temporary, WALLET_PASS_KEY: "disposable-sentinel" })
+  const stagingLeft = () => readdirSync(directory).filter((name) => name.startsWith(".wallet-card-"))
 
   beforeAll(async () => {
     directory = await mkdtemp(join(tmpdir(), "wallet-card-key-test-"))
     standInCertificates(directory)
     temporary = join(directory, "tmp")
+    published = join(directory, "public")
     shims = join(directory, "shims")
-    card = join(directory, "card.pkpass")
-    mkdirSync(temporary)
-    mkdirSync(shims)
+    card = join(published, "card.pkpass")
+    for (const folder of [temporary, published, shims]) mkdirSync(folder)
   }, 30_000)
 
   afterAll(async () => {
@@ -237,18 +236,59 @@ ${after.replace("REAL", `"${real}"`)}
     await rm(directory, { recursive: true, force: true })
   })
 
-  it("gives openssl and zip no key in their environment, removes the key file before packaging and leaves no file behind", async () => {
+  it("gives openssl and zip no key in their environment or in a named file, and leaves no file behind", async () => {
     const material = await standInMaterial(directory)
     shim("openssl", 'exec REAL "$@"')
     shim("zip", 'exec REAL "$@"')
-    Object.assign(process.env, { PATH: `${shims}:${saved.PATH}`, TMPDIR: temporary, WALLET_PASS_KEY: "disposable-sentinel" })
+    useShims()
 
     await writeWalletCard(card, material)
 
-    for (const program of ["openssl", "zip"]) expect(await seen(`${program}.env`), program).not.toMatch(/WALLET_PASS_KEY|disposable-sentinel/)
-    expect((await seen("openssl.keys")).trim()).toMatch(/key\.pem$/)
-    expect(await seen("zip.keys")).toBe("")
+    for (const program of ["openssl", "zip"]) {
+      expect(await noted(`${program}.reached`), program).toBe("no\n")
+      expect(await noted(`${program}.keys`), program).toBe("")
+    }
     expect(readdirSync(temporary)).toEqual([])
+    expect(stagingLeft()).toEqual([])
+  })
+
+  // A killed process runs no cleanup, so whatever it wrote stays.
+  it("leaves no private key on disk when the signing process is killed", async () => {
+    shim("openssl", 'kill -9 "$PPID"')
+    const signing = `
+      import { readFile } from "node:fs/promises"
+      import { writeWalletCard } from "./app/libs/wallet-card/sign.server.ts"
+      const read = (name) => readFile(process.argv[1] + "/" + name, "utf8")
+      await writeWalletCard(process.argv[1] + "/public/killed.pkpass", { certificate: await read("leaf.pem"), intermediate: await read("intermediate.pem"), privateKey: await read("leaf-key.pem") })
+    `
+
+    const run = spawnSync(process.execPath, ["--require", "./.pnp.cjs", "--experimental-loader", "./.pnp.loader.mjs", "--input-type=module", "-e", signing, directory], {
+      env: { ...process.env, PATH: `${shims}:${saved.PATH}`, TMPDIR: temporary },
+    })
+
+    expect(run.signal).toBe("SIGKILL")
+    const left = (folder: string) =>
+      readdirSync(folder, { recursive: true, withFileTypes: true })
+        .filter((found) => found.isFile())
+        .map((found) => join(found.parentPath, found.name))
+    expect(left(temporary).filter((file) => readFileSync(file, "utf8").includes("PRIVATE KEY"))).toEqual([])
+    expect(readdirSync(published)).not.toContain("killed.pkpass")
+
+    for (const folder of [temporary, ...stagingLeft().map((name) => join(directory, name))]) await rm(folder, { recursive: true, force: true })
+    mkdirSync(temporary)
+  }, 30_000)
+
+  it("stages each run's archive on its own, outside the published folder", async () => {
+    const material = await standInMaterial(directory)
+    shim("openssl", 'exec REAL "$@"')
+    shim("zip", `echo "$3" >> "${directory}/archives"\nexec REAL "$@"`)
+    useShims()
+
+    await Promise.all([writeWalletCard(card, material), writeWalletCard(card, material)])
+
+    const archives = (await noted("archives")).trim().split("\n")
+    expect(new Set(archives.map((archive) => dirname(archive))).size).toBe(2)
+    for (const archive of archives) expect(relative(published, archive)).toMatch(/^\.\./)
   })
 
   it.each([
@@ -260,13 +300,13 @@ ${after.replace("REAL", `"${real}"`)}
     shim("zip", 'exec REAL "$@"')
     // zip writes part of an archive before it fails.
     shim(program, program === "zip" ? 'printf PK > "$3"; exit 1' : "exit 1")
-    Object.assign(process.env, { PATH: `${shims}:${saved.PATH}`, TMPDIR: temporary })
+    useShims()
     writeFileSync(card, "the card served before")
 
     await expect(writeWalletCard(card, material)).rejects.toThrow(program)
 
     expect(await readFile(card, "utf8")).toBe("the card served before")
-    expect(readdirSync(directory).filter((name) => name.endsWith(".partial"))).toEqual([])
+    expect(stagingLeft()).toEqual([])
     expect(readdirSync(temporary)).toEqual([])
   })
 })

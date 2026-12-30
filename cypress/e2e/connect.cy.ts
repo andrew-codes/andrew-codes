@@ -170,16 +170,19 @@ describe("connect page", () => {
     cy.get('a[href$=".pkpass"]').should("not.exist")
   })
 
-  it("serves the card file the badge links to", () => {
+  // The unit tests check the committed card's words and signature, so the badge
+  // has to serve those exact bytes.
+  it("serves the signed card file the badge links to", () => {
     visitAs(IPHONE)
 
     cy.get('img[alt="Add to Apple Wallet"]')
       .parent("a")
       .invoke("attr", "href")
-      .then((href) => cy.request({ url: href!, encoding: "binary" }))
-      .its("body")
-      // Every zip file, and so every pass, starts with these two bytes.
-      .should("match", /^PK/)
+      .then((href) => {
+        cy.readFile(`app/public${href}`, "binary").then((committed) => {
+          cy.request({ url: href!, encoding: "binary" }).its("body").should("eq", committed)
+        })
+      })
   })
 
   it("serves the contact file its button links to", () => {
