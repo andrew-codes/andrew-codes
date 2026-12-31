@@ -54,7 +54,9 @@ post slug, every tag, plus `/robots.txt`, `/sitemap.xml`, `/feed.xml`, `/search-
   - Locally, `yarn start` does not serve it; `yarn start:cf` does, once
     `yarn wrangler d1 migrations apply WALLET_DB --local` has made its tables.
   - A deploy that changes what the card shows signals the phones by itself,
-    from the 5 minute schedule (`worker/src/wallet-signal.ts`).
+    from the 5 minute schedule (`worker/src/wallet-signal.ts`). So does a phone
+    that was handed a card which was then taken back, if it registered or asked
+    what changed; a fetch by hand names no phone.
     `/wallet/status` says whether that is done, and the `Wallet card` workflow
     fails when a merged card is not done in 45 minutes. The schedule does not
     run on previews.

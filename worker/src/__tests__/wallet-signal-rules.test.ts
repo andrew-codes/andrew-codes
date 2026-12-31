@@ -15,11 +15,12 @@ import { readMigrations } from "./wallet-harness"
 // deploys, checks, phones, Apple's answers and failures come in:
 //
 // 1. A phone is signalled only when the live card's details differ from those it
-//    was last told, or an earlier signal to it was never confirmed, so that only
-//    sending again can settle it.
+//    was last told, or the site has since handed it others.
 // 2. Every phone signed up when new details go live is told, whatever fails,
-//    repeats or stops, or the status says that sending failed.
-// 3. No web request, and nothing on a preview, causes a signal.
+//    repeats or stops, or the status says that sending failed. A phone the site
+//    handed a card is corrected too when that card is taken back.
+// 3. No web request, and nothing on a preview, causes a signal while the site
+//    serves the card everyone was told about.
 // 4. A phone is removed only when it asks, or Apple says the card is not on it.
 //
 // From every state that a sequence of up to DEPTH - 1 of the events below can
@@ -27,12 +28,9 @@ import { readMigrations } from "./wallet-harness"
 // D1: two phones, two versions of the card and a card that cannot be read, with
 // one phone's event or one deploy arriving while Apple is being asked.
 //
-// A phone fetches the card as it is added and when it is signalled. Rule 2
-// cannot hold in one case, which is left out: a phone fetches a card before two
-// checks in a row have read it, and the card is taken back before Apple accepts
-// a signal for that phone. By what it was last told it is then up to date. The
-// test keeps its own note of what checks read, so that the Worker's marks never
-// say which phones to leave out.
+// A phone fetches the card as it is added, when it is signalled and after it
+// asks what changed. A fetch by hand names no phone, so none is modelled. A
+// signalled phone always finds a card.
 
 // Every sequence of up to this many events. A larger number finds more states,
 // and takes longer than a test that runs on every change may.
@@ -45,17 +43,13 @@ const tokenOf = (device: string) => device.repeat(2)
 type Version = "today" | "next"
 type Live = Version | "unreadable"
 type Apple = "accepted" | "refused" | "lost" | "no answer" | "gone" | "stops before saving"
-// What the phone and Apple know, which the Worker cannot see. "told" is empty
-// when nobody can know it. "isInDoubt" says that a signal to it went without a
-// confirmed answer: none came, or the run stopped before saving it.
-type Phone = { told: string; holds: Version; isUnread: boolean; isInDoubt: boolean }
-type Row = { device_id: string; told: string | null; asking: string | null }
-// "inFlight" names the card and devices a stopped check was asking about.
-type InFlight = { card: string; devices: string[] } | null
-type Signal = { seen: string | null; told: string | null; target: string | null; age: "none" | "fresh" | "a day"; failed: number; isBusy: boolean; inFlight: InFlight }
-// The card the last check read, and the last one two checks in a row read.
-type Readings = { last: Live; stable: Version }
-type State = { live: Live; signal: Signal; rows: Row[]; phones: Record<string, Phone>; readings: Readings }
+// What the phone and Apple know, which the Worker cannot see. "told" is what
+// Apple accepted a signal for, or what everyone had when the phone signed up.
+// "hasOther" says that the site handed it a card other than that.
+type Phone = { told: string; holds: Version; hasOther: boolean }
+type Row = { device_id: string; told: string | null; served: string | null }
+type Signal = { seen: string | null; told: string | null; target: string | null; age: "none" | "fresh" | "a day"; failed: number; isBusy: boolean }
+type State = { live: Live; signal: Signal; rows: Row[]; phones: Record<string, Phone> }
 
 let folder: string
 let database: DatabaseSync
@@ -64,11 +58,11 @@ let state: State
 // Set for one run of the check.
 let apple: Apple = "accepted"
 let meanwhile: (() => Promise<void> | void) | undefined
+// Every answer of a wave waits for it, so that no phone's note overtakes it.
+let acting: Promise<void> | void
 let asked: string[] = []
 // The card the run of the check reads as it starts, and signals about.
 let sending: Version
-// Set until the run of the check has read the card.
-let isReading = false
 // Rule 1's breaks, asserted after a run: the sender takes anything thrown while
 // it asks Apple for an unanswered signal.
 let needless: string[] = []
@@ -77,7 +71,7 @@ const cards = {} as Record<Version, Uint8Array>
 const details = {} as Record<Version, string>
 const versionOf = (code: string | null) => (Object.keys(details) as Version[]).find((version) => details[version] === code) ?? code
 
-// Read once for the more than a million runs below.
+// Each statement is prepared once, for the many runs below.
 const query = (sql: string) => {
   let statement = statements.get(sql)
   if (!statement) statements.set(sql, (statement = database.prepare(sql)))
@@ -100,7 +94,6 @@ const prepare = (sql: string, values: (string | number | null)[] = []): ReturnTy
 const env: WalletEnv & SignalEnv = {
   ASSETS: {
     fetch: async () => {
-      if (isReading) noteReading()
       return state.live === "unreadable" ? new Response(null, { status: 404 }) : new Response(cards[state.live] as BodyInit, { headers: { ETag: `"${state.live}"` } })
     },
   },
@@ -112,51 +105,47 @@ const env: WalletEnv & SignalEnv = {
       const live = sending
       asked.push(device)
       // Rule 1.
-      const wasInDoubt = state.phones[device].isInDoubt
-      if (!wasInDoubt && state.phones[device].told === details[live]) needless.push(device)
-      state.phones[device] = { ...state.phones[device], isInDoubt: true }
+      if (!state.phones[device].hasOther && state.phones[device].told === details[live]) needless.push(device)
       const answered = apple
-      const act = meanwhile
-      meanwhile = undefined
       const before = state.phones[device]
-      await act?.()
+      if (meanwhile) {
+        const act = meanwhile
+        meanwhile = undefined
+        acting = act()
+      }
+      await acting
       // Apple may have had the signal or not, and no answer says which.
-      if (answered === "lost") {
-        if (state.phones[device] === before) state.phones[device] = { ...before, told: "" }
-        throw new Error("no answer")
-      }
-      if (answered === "refused") {
-        if (state.phones[device] === before) state.phones[device] = { ...before, isInDoubt: wasInDoubt }
-        return Response.json({ reason: "TooManyRequests" }, { status: 429 })
-      }
+      if (answered === "lost") throw new Error("no answer")
+      if (answered === "refused") return Response.json({ reason: "TooManyRequests" }, { status: 429 })
       if (answered === "gone") {
         // Gone means the card left this phone, unless it was added anew meanwhile.
         if (state.phones[device] === before) delete state.phones[device]
         return Response.json({ reason: "Unregistered" }, { status: 410 })
       }
-      // The phone fetches what is live by now, also one that was added anew.
-      // What one added anew was told stays as it was added.
+      // The phone asks what changed and fetches what is live by now, also one
+      // that was added anew, before the run saves the answer. What one added
+      // anew was told stays as it was added.
+      if (state.phones[device]) {
+        // The phone's request is not part of the run that may be stopped.
+        apple = "accepted"
+        await askWhatChanged(device)
+        // Apple and the site cannot make up for a card that is not there when
+        // the phone comes for it, so it came just before.
+        if (state.live === "unreadable" && state.phones[device]) state.phones[device].holds = live
+        apple = answered
+      }
+      // Read last: the phone may have been added again, or removed, by now.
       const now = state.phones[device]
       if (now) {
-        const holds = state.live === "unreadable" ? now.holds : state.live
-        const told = now !== before ? now.told : answered === "accepted" ? details[live] : ""
-        const isConfirmed = now === before && answered === "accepted"
-        state.phones[device] = { told, holds, isUnread: holds !== state.readings.stable, isInDoubt: !isConfirmed && now.isInDoubt }
+        const isSameRow = now === before
+        // Accepting settles what the phone has only if it fetched what was sent.
+        const isConfirmed = isSameRow && answered === "accepted" && now.holds === live
+        state.phones[device] = { ...now, told: isConfirmed ? details[live] : now.told, hasOther: !isConfirmed && now.hasOther }
       }
       if (answered === "no answer") throw new Error("no answer")
       return new Response(null)
     },
   },
-}
-
-// Called as a check reads the card.
-const noteReading = () => {
-  isReading = false
-  const { readings, live } = state
-  if (live !== "unreadable" && live === readings.last) {
-    readings.stable = live
-  }
-  readings.last = live
 }
 
 const request = (method: string, path: string, host = "andrew.codes", body?: object) =>
@@ -167,17 +156,24 @@ const registration = (device: string) => `/wallet/v1/devices/${device}/registrat
 const addCard = async (device: string) => {
   if (state.live === "unreadable") return
   const known = query("SELECT 1 FROM registrations WHERE device_id = ?").get(device) !== undefined
-  // Adding a card again does not confirm a signal sent before.
-  const isInDoubt = state.phones[device]?.isInDoubt ?? false
   expect((await request("POST", registration(device), "andrew.codes", { pushToken: tokenOf(device) })).status).toBe(known ? 200 : 201)
-  // What it counts as told follows the rule for adding a card, from the change
-  // the site has under way and what Apple accepted before. No change under way:
-  // a new phone is told what everyone was. A phone added again stays told only
-  // the card being sent. Otherwise nobody can say.
-  const { seen, told: everyone, target } = query("SELECT seen, told, target FROM card_signal").get() as Record<string, string | null>
+  // Adding a card again does not settle that the site handed this phone another
+  // one. A new phone counts as told what everyone was, and one added again what
+  // it was told before.
+  const { told: everyone } = query("SELECT told FROM card_signal").get() as { told: string }
   const before = state.phones[device]
-  const told = known ? (before.told === target && seen === target ? before.told : "") : seen === everyone && target === everyone ? everyone! : ""
-  state.phones[device] = { told, holds: state.live, isUnread: state.live !== state.readings.stable, isInDoubt }
+  const told = known ? before.told : everyone
+  state.phones[device] = { told, holds: state.live, hasOther: (known && before.hasOther) || details[state.live] !== told }
+}
+// Wallet asks what changed, and fetches what the site then serves. It is the same
+// phone afterwards, so it is changed in place.
+const askWhatChanged = async (device: string) => {
+  const answered = await request("GET", `/wallet/v1/devices/${device}/registrations/pass.codes.andrew.card`)
+  const phone = state.phones[device]
+  if (answered.status !== 200 || !phone) return
+  const live = state.live as Version
+  phone.holds = live
+  if (details[live] !== phone.told) phone.hasOther = true
 }
 const removeCard = async (device: string) => {
   expect((await request("DELETE", registration(device))).status).toBe(200)
@@ -186,28 +182,25 @@ const removeCard = async (device: string) => {
 
 const write = (next: State) => {
   state = structuredClone(next)
-  const { seen, told, target, age, failed, isBusy, inFlight } = next.signal
+  const { seen, told, target, age, failed, isBusy } = next.signal
   const code = (version: string | null) => (version !== null && version in details ? details[version as Version] : version)
-  query("UPDATE card_signal SET seen = ?, told = ?, target = ?, since = ?, failed = ?, busy_until = ?, last_tried = '', in_flight = ?").run(
+  query("UPDATE card_signal SET seen = ?, told = ?, target = ?, since = ?, failed = ?, busy_until = ?, last_tried = ''").run(
     code(seen),
     code(told),
     code(target),
     age === "none" ? null : age === "fresh" ? NOW : NOW - DAY,
     failed,
     isBusy ? NOW + 600 : 0,
-    inFlight && JSON.stringify({ card: code(inFlight.card), generations: inFlight.devices.map((device) => `before-${device}`) }),
   )
   query("DELETE FROM registrations").run()
   // The day's limit on registrations has its own rules.
   query("UPDATE registration_totals SET written = 0").run()
-  const insert = query("INSERT INTO registrations (device_id, push_token, generation, told, asking) VALUES (?, ?, ?, ?, ?)")
-  for (const row of next.rows) insert.run(row.device_id, tokenOf(row.device_id), `before-${row.device_id}`, code(row.told), code(row.asking))
+  const insert = query("INSERT INTO registrations (device_id, push_token, generation, told, served) VALUES (?, ?, ?, ?, ?)")
+  for (const row of next.rows) insert.run(row.device_id, tokenOf(row.device_id), `before-${row.device_id}`, code(row.told), code(row.served))
   for (const phone of Object.values(state.phones)) phone.told = code(phone.told)!
 }
 const read = (): State => {
-  const signal = query("SELECT seen, told, target, since, failed, busy_until, in_flight FROM card_signal").get() as Record<string, number & string>
-  const inFlight = signal.in_flight ? (JSON.parse(signal.in_flight) as { card: string; generations: string[] }) : null
-  const registered = query("SELECT device_id, generation FROM registrations ORDER BY device_id").all() as Record<string, string>[]
+  const signal = query("SELECT seen, told, target, since, failed, busy_until FROM card_signal").get() as Record<string, number & string>
   return {
     live: state.live,
     signal: {
@@ -217,10 +210,8 @@ const read = (): State => {
       age: signal.since === null ? "none" : NOW - signal.since >= DAY ? "a day" : "fresh",
       failed: signal.failed,
       isBusy: signal.busy_until > NOW,
-      inFlight: inFlight && { card: versionOf(inFlight.card)!, devices: registered.filter((row) => inFlight.generations.includes(row.generation)).map((row) => row.device_id) },
     },
-    rows: (query("SELECT device_id, told, asking FROM registrations ORDER BY device_id").all() as Record<string, string>[]).map((row) => ({ device_id: row.device_id, told: versionOf(row.told), asking: versionOf(row.asking) })),
-    readings: { ...state.readings },
+    rows: (query("SELECT device_id, told, served FROM registrations ORDER BY device_id").all() as Record<string, string>[]).map((row) => ({ device_id: row.device_id, told: versionOf(row.told), served: versionOf(row.served) })),
     phones: Object.fromEntries(DEVICES.filter((device) => state.phones[device]).map((device) => [device, { ...state.phones[device], told: versionOf(state.phones[device].told)! }])),
   }
 }
@@ -228,9 +219,9 @@ const read = (): State => {
 const check = async (answer: Apple = "accepted", during?: () => Promise<void> | void) => {
   apple = answer
   meanwhile = during
+  acting = undefined
   asked = []
   sending = state.live as Version
-  isReading = true
   needless = []
   const before = query("SELECT device_id FROM registrations").all().length
   try {
@@ -238,7 +229,6 @@ const check = async (answer: Apple = "accepted", during?: () => Promise<void> | 
   } catch (error) {
     if ((error as Error).message !== "stopped") throw error
   }
-  isReading = false
   expect(needless, "signalled for what it was told already").toEqual([])
   // Rule 4.
   if (answer !== "gone" && !during) expect(query("SELECT device_id FROM registrations").all()).toHaveLength(before)
@@ -265,6 +255,7 @@ const phoneEvents: Event[] = DEVICES.flatMap((device) => [
     },
     isRepeat: (before: State) => !isRegistered(before, device),
   },
+  { name: `${device.slice(0, 2)} asks what changed`, act: () => askWhatChanged(device), isRepeat: (before: State) => before.live === "unreadable" || !isRegistered(before, device) },
 ])
 const deploys: Event[] = (["today", "next", "unreadable"] as const).map((live) => ({ name: `deploy ${live}`, act: deploy(live), isRepeat: (before) => before.live === live }))
 
@@ -325,14 +316,13 @@ afterAll(async () => {
 
 describe("rules for signalling a changed card, in every order", () => {
   it("hold from every state that deploys, checks, phones and failures can reach", async () => {
-    const nothingKnown: Signal = { seen: null, told: null, target: null, age: "none", failed: 0, isBusy: false, inFlight: null }
+    const nothingKnown: Signal = { seen: null, told: null, target: null, age: "none", failed: 0, isBusy: false }
     // As it ships: phones stored by the Worker before, which keeps no marks.
     const starts: State[] = [[], DEVICES.slice(0, 1), DEVICES].map((devices) => ({
       live: "today",
       signal: nothingKnown,
-      rows: devices.map((device_id) => ({ device_id, told: null, asking: null })),
-      phones: Object.fromEntries(devices.map((device) => [device, { told: "today", holds: "today" as const, isUnread: false, isInDoubt: false }])),
-      readings: { last: "today", stable: "today" },
+      rows: devices.map((device_id) => ({ device_id, told: null, served: null })),
+      phones: Object.fromEntries(devices.map((device) => [device, { told: "today", holds: "today" as const, hasOther: false }])),
     }))
     // The first check comes before any other deploy.
     const reached = new Map<string, State>()
@@ -362,7 +352,7 @@ describe("rules for signalling a changed card, in every order", () => {
         if (name === "check: accepted") asksApple = asked.length > 0
         const after = read()
         // Asked only when a phone waits, the one case "done" would be wrong.
-        if (after.rows.some((row) => row.asking !== null || (row.told ?? after.signal.told) !== after.live)) {
+        if (after.rows.some((row) => row.served !== null || (row.told ?? after.signal.told) !== after.live)) {
           const status = (await (await request("GET", "/wallet/status")).json()) as { state: string }
           expect(status.state, `after ${name}, from ${JSON.stringify(before)}`).not.toBe("done")
         }
@@ -379,7 +369,7 @@ describe("rules for signalling a changed card, in every order", () => {
       const { signal } = read()
       const hasFailed = signal.failed === 1 && signal.target === before.live
       for (const phone of Object.values(state.phones)) {
-        if (!hasFailed && !phone.isUnread) expect(phone.holds, `never told, from ${JSON.stringify(before)}`).toBe(before.live)
+        if (!hasFailed) expect(phone.holds, `never told, from ${JSON.stringify(before)}`).toBe(before.live)
       }
     }
 

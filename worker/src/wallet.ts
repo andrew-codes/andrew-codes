@@ -1,6 +1,6 @@
 import { walletCard } from "../../app/data/wallet-card"
 import type { AssetsBinding } from "./mcp"
-import { readStatus } from "./wallet-signal"
+import { noteServed, readLiveDetails, readStatus } from "./wallet-signal"
 
 // The web service an installed Apple Wallet card talks to: a phone registers
 // when the card is added, asks what changed after Apple signals it, fetches the
@@ -9,7 +9,8 @@ import { readStatus } from "./wallet-signal"
 //
 // No request signals a phone or changes the card. A deploy changes the card
 // file, and the scheduled check in wallet-signal.ts then signals the phones. A
-// public address says how far that got.
+// public address says how far that got. A request that hands a phone a card
+// marks it when that is not the card it was last told about.
 
 type Statement = {
   bind(...values: unknown[]): Statement
@@ -82,6 +83,13 @@ const readPushToken = async (request: Request) => {
   }
 }
 
+// Called where the site hands a named phone the card. Fetching the card itself
+// names no phone.
+const noteCard = async (env: WalletEnv, deviceId: string) => {
+  const live = await readLiveDetails(env)
+  if (live) await noteServed(env.WALLET_DB, deviceId, live)
+}
+
 // One IPv6 customer holds a whole /64 and can use a new address every time, so
 // these are the four groups that name it. "::" stands for any number of zeros.
 const toNetwork = (address: string) => {
@@ -107,21 +115,21 @@ const register = async (request: Request, env: WalletEnv, limits: typeof LIMITS,
   const [before, stored] = await env.WALLET_DB.batch<{ isKnown: number; isFull: number }>([
     env.WALLET_DB.prepare("SELECT EXISTS (SELECT 1 FROM registrations WHERE device_id = ?1) AS isKnown, phones >= ?2 AS isFull FROM registration_totals").bind(deviceId, limits.devices),
     env.WALLET_DB.prepare(
-      // A new phone starts out told what everyone was. While a change is on its
-      // way it may hold either card, so it starts out told none of them, and is
-      // signalled even if the change is taken back. A known phone may have
-      // fetched the card again, so it keeps its mark only if that names the
-      // card last seen and being sent.
-      `INSERT INTO registrations (device_id, push_token, generation, told)
-       SELECT ?1, ?2, hex(randomblob(16)), (SELECT CASE WHEN seen IS told AND target IS told THEN told ELSE '' END FROM card_signal) FROM registration_totals
+      // A new phone has no mark of its own, so it counts as told what every
+      // phone was. A known phone keeps its mark. noteCard() then says whether
+      // the card this phone was handed is another one.
+      `INSERT INTO registrations (device_id, push_token, generation)
+       SELECT ?1, ?2, hex(randomblob(16)) FROM registration_totals
        WHERE (phones < ?3 OR EXISTS (SELECT 1 FROM registrations WHERE device_id = ?1)) AND (day < date('now') OR written < ?4)
-       ON CONFLICT (device_id) DO UPDATE SET push_token = excluded.push_token, generation = excluded.generation,
-         told = CASE WHEN EXISTS (SELECT 1 FROM card_signal WHERE coalesce(registrations.told, card_signal.told) IS target AND seen IS target) THEN registrations.told ELSE '' END
+       ON CONFLICT (device_id) DO UPDATE SET push_token = excluded.push_token, generation = excluded.generation
        RETURNING 1`,
     ).bind(deviceId, pushToken, limits.devices, limits.writesPerDay),
   ])
   const [{ isKnown, isFull }] = before.results
-  if (stored.results.length > 0) return answer(isKnown ? 200 : 201)
+  if (stored.results.length > 0) {
+    await noteCard(env, deviceId)
+    return answer(isKnown ? 200 : 201)
+  }
 
   // A phone that is already stored is refused too. A signal's clean-up may be
   // about to remove its earlier registration, so "registered" could be untrue.
@@ -140,6 +148,7 @@ const listChanged = async (request: Request, env: WalletEnv, deviceId: string) =
   if (!card.ok) return answer(204)
   const lastUpdated = String(await readChangeDate(card, env))
   if (lastUpdated === new URL(request.url).searchParams.get("passesUpdatedSince")) return answer(204)
+  await noteCard(env, deviceId)
   return Response.json({ serialNumbers: [walletCard.serialNumber], lastUpdated })
 }
 

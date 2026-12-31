@@ -18,9 +18,6 @@ CREATE TABLE card_signal (
   -- take turns and cannot keep others waiting. It is a random code of this
   -- site's own, which says nothing about a phone once the phone is gone.
   last_tried TEXT NOT NULL DEFAULT '',
-  -- The registrations Apple is being asked about, so that a check after one that
-  -- stopped knows their phones may have the card. Empty between checks.
-  in_flight TEXT,
   -- A check holds the table until then, so that only one sends at a time.
   busy_until INTEGER NOT NULL DEFAULT 0
 );
@@ -30,17 +27,18 @@ INSERT INTO card_signal (id) VALUES (1);
 -- The details this phone was last told. Without any, it counts as told what
 -- every phone was: the Worker from before this migration stores none.
 ALTER TABLE registrations ADD COLUMN told TEXT;
--- The details of a signal to this phone that was never confirmed, kept until
--- Apple accepts one. The phone may have them.
-ALTER TABLE registrations ADD COLUMN asking TEXT;
+-- Details of a card the site handed this phone that it was not told of, kept
+-- until Apple accepts a signal. The phone may have them.
+ALTER TABLE registrations ADD COLUMN served TEXT;
 
 -- A check looks phones up by push token, and reads of the whole table for each
 -- would use up the database's daily allowance.
 CREATE INDEX registrations_push_token ON registrations (push_token);
 
 -- Marking a phone is not a registration, so it must not count against the
--- day's limit on those.
+-- day's limit on those. A mark can give a row a new generation, so that column
+-- alone does not count; registering always writes the push token too.
 DROP TRIGGER registration_renewed;
-CREATE TRIGGER registration_renewed AFTER UPDATE OF device_id, push_token, generation ON registrations BEGIN
+CREATE TRIGGER registration_renewed AFTER UPDATE OF device_id, push_token ON registrations BEGIN
   UPDATE registration_totals SET written = CASE WHEN day >= date('now') THEN written + 1 ELSE 1 END, day = max(day, date('now'));
 END;

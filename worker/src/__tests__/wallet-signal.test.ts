@@ -152,6 +152,7 @@ const phone = (method: "POST" | "DELETE", device: string, pushToken: string) => 
   const init = { method, headers: { Authorization: `ApplePass ${walletCard.authenticationToken}` }, ...(method === "POST" && { body: JSON.stringify({ pushToken }) }) }
   return worker.fetch(`/wallet/v1/devices/${device}/registrations/pass.codes.andrew.card/andrew-smith`, init)
 }
+const whatChanged = (device: string) => `/wallet/v1/devices/${device}/registrations/pass.codes.andrew.card`
 
 type Meta = { rows_read: number; rows_written: number }
 type Statement = ReturnType<WalletDatabase["prepare"]>
@@ -203,7 +204,7 @@ const install = async (...pushTokens: string[]) => {
 
 beforeEach(async () => {
   await deploy(cards.today)
-  await worker.run("UPDATE card_signal SET seen = NULL, told = NULL, target = NULL, since = NULL, failed = 0, busy_until = 0, in_flight = NULL")
+  await worker.run("UPDATE card_signal SET seen = NULL, told = NULL, target = NULL, since = NULL, failed = 0, busy_until = 0")
   await worker.setState([], { day: "", written: 0 })
   contacts = []
   answers = new Map()
@@ -385,15 +386,76 @@ describe("after a deploy that changes what the card shows", () => {
     expect(signalled()).toEqual([tokenOf(1)])
   })
 
-  // A signal with no clear answer may have arrived, so only sending again settles it.
+  // Intent: the owner's choice that a phone the site handed a card is corrected
+  // when that card is taken back.
+  const added = async () => void (await phone("POST", "phone-0", tokenOf(1)))
+  const asked = async () => void (await worker.fetch(whatChanged("phone-0")))
+
+  it.each([
+    ["added its card", added],
+    ["asked what changed", asked],
+  ])("corrects a phone that %s before two checks read a card that was then taken back", async (_name, take) => {
+    await install(tokenOf(1))
+    await deploy(cards.next)
+    await take()
+
+    await deploy(cards.today)
+    await check()
+
+    expect(signalled()).toEqual([tokenOf(1)])
+    expect((await status()).state).toBe("done")
+  })
+
+  it.each([
+    ["added its card before the new one was confirmed", added, async () => {}],
+    ["asked what changed after Apple refused it", async () => {}, asked],
+  ])("corrects a phone that %s, when Apple refused every signal and the card is taken back", async (_name, early, late) => {
+    await install(tokenOf(1))
+    answers.set(tokenOf(1), { status: 429, reason: "TooManyRequests" })
+    await deploy(cards.next)
+    await early()
+    await checkTwice()
+    await late()
+    contacts = []
+    answers = new Map()
+
+    await deploy(cards.today)
+    await checkTwice()
+
+    expect(signalled()).toEqual([tokenOf(1)])
+    expect((await status()).state).toBe("done")
+  })
+
+  it("signals a phone again that fetched a newer card while Apple was accepting", async () => {
+    await install(tokenOf(1))
+    await deploy(cards.next)
+    await check()
+    // A deploy lands while Apple is asked, and the phone fetches what it serves.
+    const newer = { ...worker.env(), ASSETS: { fetch: async () => new Response(cards.third as BodyInit, { headers: { ETag: '"third"' } }) } }
+    await checkFromHere({
+      send: async () => {
+        await handleWallet(new Request(`https://andrew.codes${whatChanged("phone-0")}`), newer)
+        return new Response(null)
+      },
+    })
+
+    await check()
+
+    expect(signalled()).toEqual([tokenOf(1)])
+    expect((await status()).state).toBe("done")
+  })
+
+  // A signal with no clear answer may have arrived, and then the phone asks.
   it.each<[string, AppleAnswer]>([
     ["no answer", "no answer"],
     ["a server error", { status: 503, reason: "ServiceUnavailable" }],
-  ])("signals a phone again after %s, also when the change is taken back", async (_name, answer) => {
+  ])("corrects a phone that a signal with %s reached, when the change is taken back", async (_name, answer) => {
     await install(tokenOf(1))
     answers.set(tokenOf(1), answer)
     await deploy(cards.next)
-    await checkTwice()
+    await check()
+    meanwhile = asked
+    await check()
     contacts = []
     answers = new Map()
 
@@ -526,49 +588,46 @@ describe("after a deploy that changes what the card shows", () => {
     await install(...tokens(8))
     await deploy(cards.next)
     await check()
-    let asks = 0
-    const send = async (url: string) => {
-      contacts.push({ url, method: "", headers: {}, body: "" })
-      return new Response(null)
-    }
-    // Stopped before the second group of phones is written down.
+    let saves = 0
+    // Stopped with six answers saved and two not.
     await expect(
       checkFromHere({
         before: (sql) => {
-          if (sql.includes("SET in_flight = ?1") && asks++ === 1) throw new Error("stopped")
+          if (sql.includes("SET told = ?3") && ++saves > 6) throw new Error("stopped")
         },
-        send,
+        send: async (url) => {
+          contacts.push({ url, method: "", headers: {}, body: "" })
+          return new Response(null)
+        },
       }),
     ).rejects.toThrow("stopped")
 
     await check()
 
-    expect(signalled()).toEqual(tokens(8))
+    expect(contacts).toHaveLength(10)
+    expect(new Set(signalled())).toEqual(new Set(tokens(8)))
   })
 
   // Intent: "When you remove the card, your phone asks this site to delete both
   // codes, and it does." (the Privacy page)
-  // A check that has its answers and is stopped before it forgets whom it asked.
-  const stoppedCheck = (send: SignalEnv["WALLET_SIGNAL"]["fetch"]) =>
-    expect(
-      checkFromHere({
-        before: (sql) => {
-          if (sql.includes("SET last_tried")) throw new Error("stopped")
-        },
-        send,
-      }),
-    ).rejects.toThrow("stopped")
-
   it.each([
     ["the phone removes the card", async (pushToken: string) => void (await phone("DELETE", "gone-phone", pushToken))],
-    ["Apple says the card is gone", (pushToken: string) => stoppedCheck(async (url) => (url.endsWith(pushToken) ? Response.json({ reason: "Unregistered" }, { status: 410 }) : new Response(null, { status: 429 })))],
-  ])("keeps neither of a phone's codes after %s, also after a check that stopped", async (_name, remove) => {
+    [
+      "Apple says the card is gone",
+      async (pushToken: string) => {
+        answers.set(pushToken, { status: 410, reason: "Unregistered" })
+        await check()
+      },
+    ],
+  ])("keeps neither of a phone's codes after %s", async (_name, remove) => {
     const [kept, removed] = tokens(2)
     await install(kept)
     await phone("POST", "gone-phone", removed)
+    answers.set(removed, { status: 429, reason: "TooManyRequests" })
     await deploy(cards.next)
+    await checkTwice()
+    // The phone to be removed is by now the only one waiting, and so the last asked.
     await check()
-    await stoppedCheck(async () => new Response(null, { status: 429 }))
 
     await remove(removed)
 
@@ -640,6 +699,24 @@ describe("after anything else", () => {
 
       expect(contacts, `stopped after ${steps} statements`).toEqual([])
     }
+  })
+
+  // Intent: "only if the card details change in a deployment."
+  it("marks no phone that adds its card or asks what changed while the card stands", async () => {
+    const [stored, added] = tokens(2)
+    await worker.setState([{ device_id: "phone-0", push_token: stored }], { day: "", written: 0 })
+    // Before the first check there is no card to compare with, and none after it.
+    await phone("POST", "phone-1", added)
+    await checkTwice()
+    const before = await worker.run("SELECT * FROM registrations ORDER BY device_id")
+
+    await worker.fetch(whatChanged("phone-0"))
+    await phone("POST", "phone-2", tokenOf(3))
+    await checkTwice()
+
+    expect((await worker.run("SELECT * FROM registrations ORDER BY device_id")).slice(0, 2)).toEqual(before)
+    expect(await worker.run("SELECT served FROM registrations WHERE served IS NOT NULL")).toEqual([])
+    expect(contacts).toEqual([])
   })
 
   it.each(Object.keys(FAULTS) as (keyof typeof FAULTS)[])("starts its two readings over after a card where %s", async (fault) => {
