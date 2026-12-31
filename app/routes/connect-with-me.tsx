@@ -3,6 +3,7 @@ import Card from "@mui/joy/Card"
 import Stack from "@mui/joy/Stack"
 import Typography from "@mui/joy/Typography"
 import type { MetaFunction } from "react-router"
+import AddToWalletBadge from "../components/AddToWalletBadge"
 import CallToAction from "../components/CallToAction"
 import PageHeader from "../components/PageHeader"
 import { Section, SectionHeader } from "../components/Section"
@@ -76,6 +77,7 @@ const ConnectWithMeRoute = () => {
             </Card>
           ))}
         </Stack>
+        <AddToWalletBadge />
       </Section>
     </Stack>
   )

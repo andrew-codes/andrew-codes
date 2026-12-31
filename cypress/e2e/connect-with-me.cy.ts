@@ -1,3 +1,5 @@
+import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
+
 describe("connect with me page", () => {
   it("is reachable from the Connect / Resume button on the home page", () => {
     cy.visit("/")
@@ -33,4 +35,42 @@ describe("connect with me page", () => {
     cy.get('[role="img"][aria-label*="QR code"]').should("be.visible")
     cy.contains("Connect / Resume").should("not.exist")
   })
+
+  // Intent: "Andrew codes connect page should include adding my card to users'
+  // wallets", on both connect pages, on iPhones only.
+  it("offers the same Wallet card as /connect to an iPhone, at phone width", () => {
+    cy.viewport(393, 690)
+    visitAs("/connect-with-me", IPHONE)
+
+    cy.get('img[alt="Add to Apple Wallet"]')
+      .scrollIntoView()
+      .should("be.visible")
+      .and(([badge]) => expect((badge as HTMLImageElement).naturalWidth).to.be.greaterThan(0))
+      .parent("a")
+      .should(([link]) => {
+        expect(link.getAttribute("href")).to.eq("/andrew-smith.pkpass")
+        expect(link.getBoundingClientRect().width, "only the badge is pressable").to.be.closeTo(link.querySelector("img")!.getBoundingClientRect().width, 1)
+      })
+    cy.get('img[alt="Add to Apple Wallet"]').should(([badge]) => {
+      const image = badge.getBoundingClientRect()
+      const list = badge.closest("section")!.querySelector("ul")!.getBoundingClientRect()
+      expect(image.top - list.bottom, "clear of the last card").to.be.at.least(12)
+      expect((image.left + image.right) / 2, "centered under the cards").to.be.closeTo((list.left + list.right) / 2, 1)
+    })
+    cy.document().should(({ documentElement }) => {
+      expect(documentElement.scrollWidth).to.be.at.most(393)
+    })
+  })
+
+  for (const [device, userAgent] of [["Android", ANDROID], ["a desktop", undefined]] as const) {
+    it(`offers no Wallet card on ${device}`, () => {
+      if (userAgent) visitAs("/connect-with-me", userAgent)
+      else cy.visit("/connect-with-me")
+
+      // The badge is added once the page has started, so its absence means
+      // nothing before that.
+      waitForStartup()
+      cy.get('a[href$=".pkpass"]').should("not.exist")
+    })
+  }
 })

@@ -1,16 +1,6 @@
 import { showScrollbar } from "../support/scrollbar"
 import { setBrowserTextSize } from "../support/text"
-import { waitForStartup } from "../support/commands"
-
-const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1"
-const ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Mobile Safari/537.36"
-
-const visitAs = (userAgent: string) =>
-  cy.visit("/connect", {
-    onBeforeLoad: (window) => {
-      Object.defineProperty(window.navigator, "userAgent", { value: userAgent })
-    },
-  })
+import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
 
 describe("connect page", () => {
   const labels = ["Save my contact", "LinkedIn", "GitHub", "Resume", "My posts"]
@@ -22,7 +12,7 @@ describe("connect page", () => {
   // Wallet badge, which only iPhones are shown.
   it("fits the card on an iPhone screen without scrolling, with the Wallet badge", () => {
     cy.viewport(393, 690)
-    visitAs(IPHONE)
+    visitAs("/connect", IPHONE)
 
     cy.contains("h1", "Andrew Smith").should("be.visible")
     cy.contains("Principal Software Engineer").should("be.visible")
@@ -155,7 +145,7 @@ describe("connect page", () => {
   })
 
   it("offers no Wallet card on Android", () => {
-    visitAs(ANDROID)
+    visitAs("/connect", ANDROID)
 
     // The badge is added once the page has started, so its absence means
     // nothing before that.
@@ -173,7 +163,7 @@ describe("connect page", () => {
   // The unit tests check the committed card's words and signature, so the badge
   // has to serve those exact bytes.
   it("serves the signed card file the badge links to", () => {
-    visitAs(IPHONE)
+    visitAs("/connect", IPHONE)
 
     cy.get('img[alt="Add to Apple Wallet"]')
       .parent("a")

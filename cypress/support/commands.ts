@@ -10,3 +10,13 @@ export const waitForStartup = () => {
     expect(answered.length, "analytics requests answered").to.be.greaterThan(0)
   })
 }
+
+export const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1"
+export const ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Mobile Safari/537.36"
+
+export const visitAs = (path: string, userAgent: string) =>
+  cy.visit(path, {
+    onBeforeLoad: (window) => {
+      Object.defineProperty(window.navigator, "userAgent", { value: userAgent })
+    },
+  })
