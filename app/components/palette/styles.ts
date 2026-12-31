@@ -98,6 +98,8 @@ const input = {
   py: 0,
   caretColor: hot,
   "&:focus-visible": { outline: "2px solid #b85c38", outlineOffset: "-6px", borderRadius: "10px" },
+  // The ring moves out and the box widens into the gaps beside it, so the space inside the ring costs no typing room.
+  [cramped]: { px: 1.25, mx: -0.5, "&:focus-visible": { outlineOffset: "-2px" } },
   textOverflow: "ellipsis",
   "&::placeholder": { color: soft, opacity: 1 },
 } as const

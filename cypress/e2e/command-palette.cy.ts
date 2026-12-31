@@ -255,10 +255,15 @@ describe("command palette", () => {
           })
         cy.get("[data-sticky-header] button").click()
         box().type("recommend")
-        // With large text, the box inside a command keeps room to read what is typed.
+        // With large text, the box inside a command keeps room to read what is typed,
+        // and space between that text and the ring around it.
         if (size === 32) {
           box().type("{selectall}{backspace}#recommend")
-          box().should(([input]) => expect(input.getBoundingClientRect().width).to.be.at.least(80))
+          box().should(([input]) => {
+            const { paddingLeft, paddingRight, outlineOffset } = input.ownerDocument.defaultView!.getComputedStyle(input)
+            expect(input.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight), "room for text").to.be.at.least(80)
+            expect(parseFloat(paddingLeft) + parseFloat(outlineOffset), "space inside the ring").to.be.at.least(8)
+          })
         }
         palette().should(([dialog]) => {
           expect(dialog.getBoundingClientRect().right).to.be.at.most(280)
