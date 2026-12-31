@@ -1,3 +1,4 @@
+import type { SearchFile } from "../../app/libs/palette/types"
 import { setBrowserTextSize } from "../support/text"
 
 // Intent: one palette holds the main pages and a search of the whole site, with
@@ -137,16 +138,18 @@ describe("command palette", () => {
 
   // Intent: the number announced is the number found, not the number listed.
   it("announces every match, those behind Show all too", () => {
-    open()
-    box().type("a")
-    groups().then(($names) => {
-      const found = Array.from($names, (name) => {
-        const count = name.querySelector("span")
-        return count ? parseInt(count.textContent!, 10) : name.parentElement!.querySelectorAll('[role="option"]').length
-      }).reduce((total, count) => total + count, 0)
-      options().should("have.length.lessThan", found)
-      palette().find('[role="status"]').should("have.text", `${found} results`)
+    // Five of the site's recommendations and nothing else, so the total is known.
+    // Each of them names Andrew.
+    const five = ["denise-architetto", "rick-cabrera", "darnell-brown", "keith-gargano", "walker-smith"]
+    cy.request<SearchFile>("/search-index.json").then(({ body }) => {
+      const recommendations = body.recommendations.filter(({ id }) => five.includes(id))
+      cy.intercept("/search-index.json", { body: { posts: [], topics: [], recommendations, resume: [], privacy: "" } })
     })
+    open()
+    box().type("andrew")
+    // Three of the five, and the row that shows them all.
+    options().should("have.length", 4)
+    palette().find('[role="status"]').should("have.text", "5 results")
   })
 
   // Intent: Menu opened while the scripts load stays open, and gains search.

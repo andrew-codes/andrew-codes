@@ -33,8 +33,9 @@ describe("search file", () => {
       expect(post.title, path).to.eq(article.querySelector("h2")!.textContent)
       expect(post.description, path).to.eq(metaOf(page, "description"))
       expect(post.category, path).to.eq(metaOf(page, "article:section"))
-      expect(article.querySelector("time")!.getAttribute("datetime"), path).to.contain(post.date)
-      expect(article.querySelector("header")!.textContent, path).to.contain(`${post.readingMinutes} min read`)
+      expect(post.date, path).to.eq(article.querySelector("time")!.getAttribute("datetime"))
+      const header = Array.from(article.querySelectorAll("header *"), (element) => element.textContent)
+      expect(header, path).to.include(`${post.readingMinutes} min read`)
       expect(post.tags, path).to.deep.eq(Array.from(page.querySelectorAll('meta[property="article:tag"]'), (tag) => tag.getAttribute("content")))
       expectLines([post.body], article.textContent!, path)
     })
@@ -99,7 +100,10 @@ describe("search file", () => {
 
       for (const topic of file.topics) {
         expect(keys(topic)).to.deep.eq(["label", "slug"])
-        pageAt(`/tags/${topic.slug}`).then((page) => expect(page.body.textContent).to.contain(`Posts tagged ${topic.label}`))
+        pageAt(`/tags/${topic.slug}`).then((page) => {
+          const headings = Array.from(page.querySelectorAll("h1, h2, h3"), (heading) => heading.textContent)
+          expect(headings, topic.slug).to.include(`Posts tagged ${topic.label}`)
+        })
       }
 
       cy.request("/recommendations.md").then(({ body }) => {
@@ -109,6 +113,15 @@ describe("search file", () => {
           return { name, byline: `${title}, ${company}`, paragraphs }
         })
         expect(listed).to.have.deep.members(published)
+      })
+
+      // A result's address is its id, which names the card on the page.
+      pageAt("/recommendations").then((page) => {
+        for (const { id, name, company } of file.recommendations) {
+          const card = page.getElementById(id)?.textContent
+          expect(card, id).to.include(name)
+          expect(card, id).to.include(company)
+        }
       })
 
       cy.request("/resume.md").then(({ body }) => expect(file.resume).to.deep.eq(resumeEntries(body)))

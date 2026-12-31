@@ -476,13 +476,14 @@ describe("post text", () => {
       expect(paths.length).to.be.greaterThan(10)
       for (const path of paths) {
         cy.visit(path)
-        cy.get("article header").then(([header]) => {
-          const column = header.getBoundingClientRect()
-          cy.get("article header ~ div").should(([text]) => {
-            const box = text.getBoundingClientRect()
-            expect([box.left, box.right], path).to.deep.eq([column.left, column.right])
+        cy.get("article header")
+          .contains(/^\d+ min read$/)
+          .then(([readTime]) => {
+            const edge = Math.max(...textLines(readTime).map(({ right }) => right))
+            cy.get("article header ~ div").should(([text]) => {
+              expect(text.getBoundingClientRect().right, path).to.be.closeTo(edge, 0.5)
+            })
           })
-        })
       }
     })
   })
