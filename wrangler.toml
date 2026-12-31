@@ -1,4 +1,5 @@
 name = "andrew-codes"
+account_id = "df26713ab4b3b3517a9b13f01440bc68"
 main = "worker/src/index.ts"
 compatibility_date = "2026-04-17"
 # The MCP handler (agents SDK) uses node:async_hooks.
@@ -7,3 +8,25 @@ compatibility_flags = ["nodejs_compat"]
 [assets]
 directory = "build/client"
 binding = "ASSETS"
+
+# The phones that have the Apple Wallet card (worker/src/wallet.ts). The id is
+# written here, not filled in by a deploy, because the build's own access cannot
+# create a database. It cannot migrate one either; AGENTS.md says when to.
+# Hosted previews get this live database too, so the Worker turns Wallet off there.
+[[d1_databases]]
+binding = "WALLET_DB"
+database_name = "andrew-codes-wallet"
+database_id = "24f381b1-b35b-47d5-a2b2-c3b863dfc0d0"
+migrations_dir = "worker/migrations"
+
+# New registrations a minute from one network address. Cloudflare counts them in
+# memory and keeps no address.
+[[ratelimits]]
+name = "REGISTRATION_LIMIT"
+namespace_id = "13001"
+simple = { limit = 20, period = 60 }
+
+# Request logs would record when each phone asked for the card, which the privacy
+# page says is not kept.
+[observability]
+enabled = false

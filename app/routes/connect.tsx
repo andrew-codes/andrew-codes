@@ -1,6 +1,7 @@
 import PersonAddIcon from "@mui/icons-material/PersonAdd"
 import Box from "@mui/joy/Box"
 import Button from "@mui/joy/Button"
+import Link from "@mui/joy/Link"
 import Stack from "@mui/joy/Stack"
 import Typography from "@mui/joy/Typography"
 import QRCode from "qrcode"
@@ -115,9 +116,14 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
       }}
       dangerouslySetInnerHTML={{ __html: qrCodeSvg }}
     />
-    <Typography level="body-sm" textColor="text.tertiary" sx={{ mt: 1 }}>
-      Scan to open this card
-    </Typography>
+    <Stack direction="row" flexWrap="wrap" justifyContent="center" sx={{ mt: 1, columnGap: 3 }}>
+      <Typography level="body-sm" textColor="text.tertiary">
+        Scan to open this card
+      </Typography>
+      <Link level="body-sm" href="/privacy/" {...newTab} aria-label="Privacy (opens in a new tab)" underline="always">
+        Privacy
+      </Link>
+    </Stack>
   </Stack>
 )
 

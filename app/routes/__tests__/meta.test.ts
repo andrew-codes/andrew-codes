@@ -5,6 +5,7 @@ import { meta as connectWithMeMeta } from "../connect-with-me"
 import { meta as homeMeta } from "../_index"
 import { meta as postMeta } from "../posts.$id"
 import { meta as postsMeta } from "../posts"
+import { meta as privacyMeta } from "../privacy"
 import { meta as recommendationsMeta } from "../recommendations"
 import { meta as tagMeta } from "../tags.$id"
 
@@ -22,6 +23,7 @@ describe("route meta", () => {
     ["recommendations", recommendationsMeta, "/recommendations"],
     ["connect", connectMeta, "/connect"],
     ["connect-with-me", connectWithMeMeta, "/connect-with-me"],
+    ["privacy", privacyMeta, "/privacy"],
   ])("%s has a description, canonical, matching og:url and og:type website", (_name, meta, path) => {
     const result = run(meta)
     const canonical = new URL(path, "https://andrew.codes").toString().replace(/\/?$/, "/")
@@ -45,6 +47,7 @@ describe("route meta", () => {
   it.each([
     ["connect", connectMeta],
     ["connect-with-me", connectWithMeMeta],
+    ["privacy", privacyMeta],
   ])("does not advertise a markdown twin for %s, which has none", (_name, meta) => {
     expect(at(run(meta), "type", "text/markdown")).toBeUndefined()
   })

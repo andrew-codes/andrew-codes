@@ -30,6 +30,11 @@ const pageLastmod: Readonly<Record<string, PageLastmod>> = {
     sources: ["app/routes/connect-with-me.tsx", "app/data/profile.ts", "app/components/PageHeader.tsx"],
     hash: "7df7305a34b3c3bd855cace25b6d2f97ad0a6bb034ed5264f55b6b188450b9ce",
   },
+  "/privacy": {
+    lastmod: "2026-12-30",
+    sources: ["app/routes/privacy.tsx"],
+    hash: "84f10e50a48629673959d53d367083a86a07efe3700876b219f3906a21f61a83",
+  },
 }
 
 export { pageLastmod }

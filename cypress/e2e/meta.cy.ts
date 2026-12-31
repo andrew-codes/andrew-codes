@@ -53,6 +53,7 @@ describe("page metadata in the built HTML", () => {
       ["/recommendations/", `${ORIGIN}/recommendations/`, "Andrew Smith | Recommendations"],
       ["/connect/", `${ORIGIN}/connect/`, "Andrew Smith | Connect"],
       ["/connect-with-me/", `${ORIGIN}/connect-with-me/`, "Andrew Smith | Connect with Me"],
+      ["/privacy/", `${ORIGIN}/privacy/`, "Andrew Smith | Privacy"],
     ] as const
 
     for (const [path, url, title] of pages) {

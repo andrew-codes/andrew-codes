@@ -63,6 +63,7 @@ const getSitemapEntries = (graph: SiteGraph): SitemapEntry[] => {
     "/posts": latest,
     "/recommendations": pageLastmod["/recommendations"]?.lastmod,
     "/connect-with-me": pageLastmod["/connect-with-me"]?.lastmod,
+    "/privacy": pageLastmod["/privacy"]?.lastmod,
   }
 
   const staticEntries = STATIC_PATHS

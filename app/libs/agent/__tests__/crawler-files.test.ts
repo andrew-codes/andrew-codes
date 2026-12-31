@@ -54,8 +54,8 @@ describe("getSitemapEntries", () => {
     expect(lastmodOf("/tags/nix")).toBe("2024-09-18")
   })
 
-  it("dates the home, recommendations and connect pages from their committed source dates", () => {
-    for (const path of ["/", "/recommendations", "/connect-with-me"]) expect(lastmodOf(path), path).toBe(pageLastmod[path].lastmod)
+  it("dates the home, recommendations, connect and privacy pages from their committed source dates", () => {
+    for (const path of ["/", "/recommendations", "/connect-with-me", "/privacy"]) expect(lastmodOf(path), path).toBe(pageLastmod[path].lastmod)
   })
 
   it("dates the home page by a newer post than its own source", () => {
