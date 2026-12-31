@@ -57,7 +57,8 @@ post slug, every tag, plus `/robots.txt`, `/sitemap.xml`, `/feed.xml`, `/search-
     from the 5 minute schedule (`worker/src/wallet-signal.ts`). So does a phone
     that registered or asked what changed while a card was live which was then
     taken back. Wallet's update download names no phone, so withdrawing a card
-    it fetched while unsettled signals every phone.
+    it fetched while unsettled signals every phone, at most once in six hours
+    until another new card is confirmed.
     `/wallet/status` says whether that is done, and the `Wallet card` workflow
     fails when a merged card is not done in 45 minutes. The schedule does not
     run on previews.

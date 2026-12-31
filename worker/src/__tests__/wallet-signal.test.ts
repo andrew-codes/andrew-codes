@@ -499,7 +499,7 @@ describe("after a deploy that changes what the card shows", () => {
   it("signals every phone that may have a withdrawn card, wherever the check that finds it is stopped", async () => {
     for (let steps = 1; steps < 6; steps++) {
       await deploy(cards.today)
-      await worker.run("UPDATE card_signal SET seen = NULL, told = NULL, target = NULL, handed = NULL, since = NULL, busy_until = 0")
+      await worker.run("UPDATE card_signal SET seen = NULL, told = NULL, target = NULL, handed = NULL, recalled = NULL, since = NULL, busy_until = 0")
       await install(tokenOf(1))
       await deploy(cards.next)
       await download()
@@ -583,6 +583,67 @@ describe("after a deploy that changes what the card shows", () => {
 
     expect(contacts).toEqual([])
     expect((await status()).state).toBe("failed")
+  })
+
+  // The public link names no phone and Wallet's registration does, but a day's
+  // limit can refuse it, which leaves the registration that is being signalled.
+  it("keeps the note of a card added while Apple was accepting, though the registration was refused", async () => {
+    await install(tokenOf(1))
+    await deploy(cards.next)
+    await check()
+    let refused = 0
+    await checkFromHere({
+      send: async () => {
+        await worker.run("UPDATE registration_totals SET day = date('now'), written = 1000000")
+        refused = (await askSite(registrationOf("phone-0"), serving(cards.third), register(tokenOf(1)))).status
+        return new Response(null)
+      },
+    })
+
+    await check()
+
+    expect(refused).toBe(429)
+    expect(signalled()).toEqual([tokenOf(1)])
+  })
+
+  it("keeps one 24 hours while withdrawn cards are downloaded in turn", async () => {
+    await install(...tokens(3))
+    for (const token of tokens(3)) answers.set(token, { status: 429, reason: "TooManyRequests" })
+    await deploy(cards.next)
+    await checkTwice()
+    await download(serving(cards.third))
+    await check()
+    // All but an hour of the day, and long enough since the last recall.
+    await worker.run("UPDATE card_signal SET since = since - 82800, recalled = recalled - 82800")
+    await download(serving(cards.today))
+    await check()
+    await worker.run("UPDATE card_signal SET since = since - 3600, recalled = recalled - 3600")
+    contacts = []
+
+    await check()
+
+    expect(contacts).toEqual([])
+    expect((await status()).state).toBe("failed")
+  })
+
+  // Intent: the free plan's daily allowance, which the whole account shares,
+  // while a deploy goes on sending out a card that is not the one being sent.
+  it("queues every phone for withdrawn cards at most once in six hours", async () => {
+    await install(...tokens(3))
+    await deploy(cards.next)
+    await checkTwice()
+    await download(serving(cards.third))
+    await check()
+    contacts = []
+    await download(serving(cards.third))
+    await check()
+    expect(contacts).toEqual([])
+    expect((await status()).state).toBe("waiting")
+
+    await worker.run("UPDATE card_signal SET recalled = recalled - 21600")
+    await check()
+
+    expect(signalled()).toEqual(tokens(3))
   })
 
   it("signals nobody for downloads of the card everyone was told about", async () => {
@@ -682,7 +743,7 @@ describe("after a deploy that changes what the card shows", () => {
         return results
       },
     }
-    await askSite(whatChanged("phone-0"), { ...serving(cards.next), WALLET_DB: counting })
+    for (const card of [cards.next, cards.third]) await askSite(whatChanged("phone-0"), { ...serving(card), WALLET_DB: counting })
     written = 0
 
     for (let time = 0; time < 5; time++) await askSite(whatChanged("phone-0"), { ...serving(time % 2 ? cards.next : cards.third), WALLET_DB: counting })

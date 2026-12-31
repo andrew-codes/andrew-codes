@@ -14,8 +14,9 @@ CREATE TABLE card_signal (
   -- phones waited or that card was not both told and being sent. Empty text for
   -- more than one, or one that could not be read.
   handed TEXT,
-  -- The withdrawn card phones were last queued for, while this one is sent.
-  recalled TEXT,
+  -- When every phone was last queued for a withdrawn card (Unix seconds), since
+  -- the latest new card.
+  recalled INTEGER,
   -- When phones began waiting, or may have (Unix seconds). Empty says that
   -- none does, so a check with nothing to do reads no phones.
   since INTEGER,
@@ -33,9 +34,9 @@ INSERT INTO card_signal (id) VALUES (1);
 -- The details this phone was last told. Without any, it counts as told what
 -- every phone was: the Worker from before this migration stores none.
 ALTER TABLE registrations ADD COLUMN told TEXT;
--- Details of the first card the site handed this phone, or may have, that it
--- was not told of, kept until Apple accepts a signal. Empty for a card that
--- could not be read.
+-- Details of the cards the site handed this phone, or may have, from the first
+-- one it was not told of, separated by spaces and kept until Apple accepts a
+-- signal. Empty for a card that could not be read.
 ALTER TABLE registrations ADD COLUMN served TEXT;
 
 -- A check looks phones up by push token, and reads of the whole table for each
