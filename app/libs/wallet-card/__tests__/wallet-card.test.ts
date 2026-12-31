@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { getSocialLink, profile } from "../../../data/profile"
 import { walletCard } from "../../../data/wallet-card"
 import { toCanonicalUrl } from "../../meta"
+import { buildPassImages } from "../images.server"
 import { writeWalletCard } from "../sign.server"
 
 const entry = (card: string, name: string) => execFileSync("unzip", ["-p", card, name], { maxBuffer: 16 * 1024 * 1024 })
@@ -157,6 +158,26 @@ describe("signing the Wallet card", () => {
       if (!data.subarray(start, start + 3).equals(background)) throw new Error(`The portrait or name reaches the QR tile at row ${Math.floor(start / info.channels / info.width)}`)
     }
   })
+
+  // A profile name is text. Read as markup, a bare "&" or "<" stops the signing
+  // run, and a tag changes what is drawn instead of showing.
+  it("draws a name that holds markup characters as it is written", async () => {
+    const owner = profile.displayName
+    const inkedWidth = async (name: string) => {
+      Object.assign(profile, { displayName: name })
+      const { data, info } = await sharp((await buildPassImages())["artwork@2x.png"]).raw().toBuffer({ resolveWithObject: true })
+      const columns = []
+      for (let y = 340; y < 400; y++) for (let x = 0; x < info.width; x++) if (data.subarray((y * info.width + x) * info.channels).readUIntBE(0, 3) === 0xe2e0d8) columns.push(x)
+      return Math.max(...columns) - Math.min(...columns)
+    }
+
+    try {
+      expect(await inkedWidth("<i>AB</i>")).toBeGreaterThan(2 * (await inkedWidth("AB")))
+      await expect(inkedWidth("A & <B")).resolves.toBeGreaterThan(0)
+    } finally {
+      Object.assign(profile, { displayName: owner })
+    }
+  })
 })
 
 // Intent: the card's words are the profile's. A test fails when the signed card
@@ -173,8 +194,7 @@ describe("the signed card the site serves", () => {
   const [linkedin, github] = [getSocialLink("linkedin"), getSocialLink("github")]
 
   // Intent: "Atlassian should go above my title, not above my name". On iOS 27
-  // the company captions the title and the name is part of the picture, signed
-  // with the pass.json that the test of the profile's owner reads.
+  // the company captions the title and the name is part of the picture.
   it.each([
     ["posterGeneric", { title: words.title }, { key: "title", label: words.company }],
     ["generic", words, { key: "title", label: "Title" }],
@@ -191,6 +211,17 @@ describe("the signed card the site serves", () => {
       expect.objectContaining({ label: "Blog", ...link("https://andrew.codes/posts/", "Read my posts") }),
       expect.objectContaining({ label: "Resume", ...link(new URL(profile.resumeUrl, profile.url).href, "View my resume") }),
     ])
+  })
+
+  // The name on iOS 27 is only pixels, so the served picture is held against what
+  // today's profile draws. Edges are smoothed a little differently from one
+  // system to another, so only pixels far apart in color count.
+  it.each(["artwork@2x.png", "artwork@3x.png"])("draws the profile's name and headshot in %s", async (picture) => {
+    const pixels = async (image: Buffer) => sharp(image).removeAlpha().raw().toBuffer()
+    const [shown, drawn] = await Promise.all([pixels(entry(served, picture)), pixels((await buildPassImages())[picture])])
+
+    expect(shown.length).toBe(drawn.length)
+    expect(shown.reduce((apart, value, at) => apart + (Math.abs(value - drawn[at]) > 96 ? 1 : 0), 0)).toBeLessThan(150)
   })
 
   // Apple's intermediate is the trust anchor: the project holds no Apple root.
@@ -212,14 +243,13 @@ describe("the signed card the site serves", () => {
     expect({ webServiceURL, serialNumber, authenticationToken, passTypeIdentifier }).toEqual(expected)
   })
 
-  // Intent: the link choice, "a link under the card", and "the connect with me
-  // link at the bottom of the wallet card shows an HTML anchor link as text".
-  // Wallet shows markup there as written, so the field is the address alone.
-  it("gives the card page's address, without markup, in the section under the card", () => {
+  // Intent: "The connect with me link on the wallet card does not open the link.
+  // If this is not possible, then I want this area to provide very brief
+  // instructions on how to get to my links by viewing the pass's details."
+  it("says under the card how to reach the links in the pass's details", () => {
     const fields = passOf(served).posterGeneric.additionalInfoFields
 
-    expect(fields).toEqual([expect.objectContaining({ label: "Connect with me", value: pageUrl })])
-    expect(fields[0]).not.toHaveProperty("attributedValue")
+    expect(fields).toEqual([{ key: "connect", label: "Connect with me", value: "Tap ••• above, then Pass Details" }])
   })
 
   it("names the profile's owner and opens the card page from its QR code", () => {

@@ -30,6 +30,8 @@ const ringedHeadshot = async (size: number) => {
     .toBuffer()
 }
 
+const asMarkupText = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+
 // Pango markup in the site's heaviest font, fitted within a box.
 const latoBlack = (markup: string, width: number, height: number) =>
   sharp({
@@ -49,12 +51,12 @@ const latoBlack = (markup: string, width: number, height: number) =>
 // the card's height. Measured on an iPhone running iOS 27, Wallet's QR tile then
 // starts 207 points down the picture, higher than Apple's drawing of this style
 // shows it, and the logo ends about 33 points down. The headshot and the name
-// sit between. The name is part of the picture: as a field it could only share
-// the bottom of the card with the title, under the company that captions it.
+// sit between. The name is part of the picture, which keeps it large under the
+// headshot without sharing the title's primary row.
 const artwork = async (scale: number) => {
   const width = 358 * scale
   const diameter = 120 * scale
-  const name = await latoBlack(`<span foreground="${TEXT}">${profile.displayName}</span>`, 280 * scale, 24 * scale)
+  const name = await latoBlack(`<span foreground="${TEXT}">${asMarkupText(profile.displayName)}</span>`, 280 * scale, 24 * scale)
   const { width: nameWidth = 0 } = await sharp(name).metadata()
   return sharp({ create: { width, height: 448 * scale, channels: 4, background: BACKGROUND } })
     .composite([

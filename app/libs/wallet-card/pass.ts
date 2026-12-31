@@ -58,8 +58,9 @@ const buildPass = ({ passTypeIdentifier, teamIdentifier }: PassIdentity) => {
     posterGeneric: {
       primaryFields: [{ ...role, label: company }],
       // Under the card, so that someone new to Wallet need not open its details.
-      // The address alone: Wallet shows an HTML link there as its markup.
-      additionalInfoFields: [{ key: "connect", label: "Connect with me", value: CARD_PAGE_URL }],
+      // Words only: Wallet shows HTML there as its markup, and an address there
+      // does not open when tapped. The links that do open are in the details.
+      additionalInfoFields: [{ key: "connect", label: "Connect with me", value: "Tap ••• above, then Pass Details" }],
       backFields,
     },
     generic: {
