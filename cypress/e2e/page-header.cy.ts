@@ -36,8 +36,8 @@ describe("page header with text enlarged to 200%", () => {
   // At 1024 and 1440px the subtitle fits on one line, but not between the
   // divider's margins.
   const screens = [
-    { width: 390, fontSize: "48px", lineCount: 2 },
-    { width: 600, fontSize: "72px", lineCount: 2 },
+    { width: 390, fontSize: "48px", lineCount: 3 },
+    { width: 600, fontSize: "72px", lineCount: 3 },
     { width: 768, fontSize: "72px", lineCount: 2 },
     { width: 1024, fontSize: "72px", lineCount: 1 },
     { width: 1440, fontSize: "72px", lineCount: 1 },
