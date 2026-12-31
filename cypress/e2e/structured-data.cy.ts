@@ -1,3 +1,5 @@
+import { profile } from "../../app/data/profile"
+
 // Asserts on the prerendered HTML itself (cy.request), not the hydrated DOM:
 // crawlers and agents read the static <head> and never run the app.
 
@@ -35,11 +37,12 @@ describe("JSON-LD in the built HTML", () => {
       expect(person["@type"]).to.eq("Person")
       expect(person["@id"]).to.eq(PERSON_ID)
       expect(person.name).to.eq("James Andrew Smith")
-      expect(person.jobTitle).to.eq("Staff Software Engineer")
+      expect(person.jobTitle).to.eq(profile.currentRole.title)
       expect(person.image).to.eq(`${ORIGIN}/images/andrew-smith.webp`)
       expect(person.sameAs).to.include("https://github.com/andrew-codes")
       expect(person.knowsAbout).to.include("React.js")
       expect(person.worksFor["@type"]).to.eq("Organization")
+      expect(person.worksFor.name).to.eq(profile.currentRole.company)
     })
   })
 

@@ -1,6 +1,6 @@
 // Single source of truth for Andrew's public profile and social accounts.
-// Read by the /connect-with-me page and MainNav, and by the site graph
-// (app/libs/agent/site-graph.server.ts) that feeds the machine-readable
+// Read by the pages, the page header, MainNav, the contact file, and the site
+// graph (app/libs/agent/site-graph.server.ts) that feeds the machine-readable
 // endpoints. Public fields only - never add email, phone, or address, and
 // keep `location` to the city.
 
@@ -15,13 +15,16 @@ type SocialLink = {
   action: string
 }
 
+// The job held now. Everything on the site that names it reads it from here;
+// app/data/resume.ts mirrors the resume PDF, and a test keeps the two agreeing.
+const currentRole = { title: "Principal Software Engineer", company: "Atlassian" }
+
 const profile = {
   name: "James Andrew Smith",
   displayName: "Andrew Smith",
-  headline: "Staff Software Engineer",
-  // The job on the card page and in the saved contact. The rest of the site
-  // still shows `headline`.
-  currentRole: { title: "Principal Software Engineer", company: "Atlassian" },
+  // One line, for places that have no separate field for the company.
+  headline: `${currentRole.title} at ${currentRole.company}`,
+  currentRole,
   bio: "I create robust, scalable applications and drive engineering teams.",
   url: "https://andrew.codes",
   image: "/images/andrew-smith.webp",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { recommendations } from "../../../data/recommendations"
+import { profile } from "../../../data/profile"
 import { buildPersonJsonLd } from "../resume"
 import { buildSiteGraph } from "../site-graph.server"
 import { PERSON_ID, buildBlogPostingJsonLd, buildProfilePageJsonLd, buildReviewJsonLd } from "../structured-data"
@@ -46,12 +47,12 @@ const person = buildPersonJsonLd(graph)
 describe("buildProfilePageJsonLd", () => {
   const profilePage = buildProfilePageJsonLd(person) as Record<string, any>
 
-  it("is a schema.org ProfilePage for the home page", () => {
-    expect(profilePage).toMatchObject({ "@context": "https://schema.org", "@type": "ProfilePage", url: "https://andrew.codes/" })
+  it("is a schema.org ProfilePage for the home page, named for the current title", () => {
+    expect(profilePage).toMatchObject({ "@context": "https://schema.org", "@type": "ProfilePage", url: "https://andrew.codes/", name: `Andrew Smith | ${profile.currentRole.title}` })
   })
 
   it("carries the Person as mainEntity under the stable id, without a nested @context", () => {
-    expect(profilePage.mainEntity).toMatchObject({ "@type": "Person", "@id": PERSON_ID, name: "James Andrew Smith", jobTitle: "Staff Software Engineer" })
+    expect(profilePage.mainEntity).toMatchObject({ "@type": "Person", "@id": PERSON_ID, name: "James Andrew Smith", jobTitle: profile.currentRole.title })
     expect(profilePage.mainEntity).not.toHaveProperty("@context")
   })
 

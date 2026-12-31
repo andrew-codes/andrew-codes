@@ -110,7 +110,7 @@ const buildPersonJsonLd = (graph: SiteGraph): PersonJsonLd => {
     alternateName: profile.displayName,
     url: profile.url,
     image: new URL(profile.image, profile.url).href,
-    jobTitle: profile.headline,
+    jobTitle: profile.currentRole.title,
     description: profile.bio,
     sameAs: socialLinks.map((link) => link.url),
     ...(current

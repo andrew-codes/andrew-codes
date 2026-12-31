@@ -1,3 +1,4 @@
+import { profile } from "../../app/data/profile"
 import { enlargeText, textLines } from "../support/text"
 
 const phoneViewport = { width: 390, height: 844 }
@@ -22,7 +23,7 @@ describe("page header on a phone", () => {
         expect(lines, "lines of the name").to.have.length(1)
         expect(lines[0].center, "name").to.be.closeTo(middleOfPage($name[0]), 1)
       })
-      cy.contains("header p", "Staff Software Engineer").should(($subtitle) => {
+      cy.contains("header p", profile.currentRole.title).should(($subtitle) => {
         const lines = textLines($subtitle[0])
         expect(lines, "lines of the subtitle").to.have.length(1)
         expect(lines[0].center, "subtitle").to.be.closeTo(middleOfPage($subtitle[0]), 1)
@@ -49,7 +50,7 @@ describe("page header with text enlarged to 200%", () => {
       enlargeText()
 
       cy.get("header").should(($header) => {
-        const $subtitle = $header.find('p:contains("Staff Software Engineer")')
+        const $subtitle = $header.find(`p:contains("${profile.currentRole.title}")`)
         expect($subtitle.css("font-size"), "enlarged text").to.equal(fontSize)
 
         const [name] = textLines($header.find("h1")[0])

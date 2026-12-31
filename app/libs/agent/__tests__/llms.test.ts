@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { MdxListItem } from "../../../types"
 import type { MdxPostSource } from "../../mdx.server"
+import { profile } from "../../../data/profile"
 import { buildLlmsFullTxt, buildLlmsTxt } from "../llms"
 import { buildSiteGraph } from "../site-graph.server"
 
@@ -15,7 +16,8 @@ describe("buildLlmsTxt", () => {
   const llms = buildLlmsTxt(graph)
 
   it("follows the llms.txt shape: H1, blockquote summary, then H2 link lists", () => {
-    expect(llms.startsWith("# Andrew Smith\n\n> Staff Software Engineer in Atlanta, GA.")).toBe(true)
+    // Source: the ask that llms.txt names the current title and employer.
+    expect(llms.startsWith(`# Andrew Smith\n\n> ${profile.headline} in Atlanta, GA.`)).toBe(true)
     expect(llms).toMatch(/^## About$/m)
     expect(llms).toMatch(/^## Posts$/m)
     expect(llms).toMatch(/^## Optional$/m)
