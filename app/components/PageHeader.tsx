@@ -60,8 +60,6 @@ const PageHeader: FC<PropsWithChildren<{ portrait?: Portrait }>> = ({ children, 
                 flexShrink: 0,
                 maxWidth: "calc(100% + 8rem)",
                 whiteSpace: "normal",
-                // A narrow phone needs two lines for a long title. Balancing them avoids one word alone on the second.
-                textWrap: "balance",
                 [theme.breakpoints.up("sm")]: {
                   fontSize: "2.25rem",
                   lineHeight: "3rem",
