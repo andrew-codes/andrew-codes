@@ -64,9 +64,15 @@ type Resume = {
   talksAndOss: ResumeCommunityItem[]
 }
 
+// Said twice: in the summary, as the PDF does, and in the community list.
+const reactAtl = "Co-founder of ReactATL Meetup of over 4K members"
+const workshops = "Delivered 7 workshops and presentations at major conferences, focused on React.js, Redux, and GraphQL"
+
 const resume = {
   summary:
-    "Principal software engineer with expansive experience designing scalable, high-impact front-end systems at enterprise scale. Technical lead building a native, AI-native desktop application from zero to production. Proven leader in front-end architecture, developer experience, and testing strategy using React.js, TypeScript, and GraphQL. Trusted mentor across teams for building sustainable engineering practices. Enjoy mentoring and contributing to open source, including contributions to Gatsby and Cypress. Co-founder of ReactATL Meetup of over 4K members. Delivered 7 workshops and presentations at major conferences, focused on React.js, Redux, and GraphQL. Use system languages C# and Node.js to build scalable, distributed systems deployed with Kubernetes, Docker, and cloud native solutions.",
+    "Principal software engineer with expansive experience designing scalable, high-impact front-end systems at enterprise scale. Technical lead building a native, AI-native desktop application from zero to production. Proven leader in front-end architecture, developer experience, and testing strategy using React.js, TypeScript, and GraphQL. Trusted mentor across teams for building sustainable engineering practices. Enjoy mentoring and contributing to open source, including contributions to Gatsby and Cypress. " +
+    `${reactAtl}. ${workshops}. ` +
+    "Use system languages C# and Node.js to build scalable, distributed systems deployed with Kubernetes, Docker, and cloud native solutions.",
 
   skills: [
     {
@@ -172,8 +178,8 @@ const resume = {
 
   talksAndOss: [
     { label: "Mentor and open source contributor, including contributions to Gatsby and Cypress" },
-    { label: "Co-founder of ReactATL Meetup of over 4K members" },
-    { label: "Delivered 7 workshops and presentations at major conferences, focused on React.js, Redux, and GraphQL" },
+    { label: reactAtl },
+    { label: workshops },
   ],
 } satisfies Resume
 
