@@ -63,6 +63,25 @@ describe("connect with me page", () => {
     })
   })
 
+  // Intent: someone who adds the card from here can read what the site keeps
+  // for it, as they can on /connect.
+  it("links an iPhone from under the Wallet badge to what the site keeps", () => {
+    cy.viewport(393, 690)
+    visitAs("/connect-with-me", IPHONE)
+
+    cy.get('a[href$=".pkpass"]')
+      .next("a")
+      .should("have.text", "Privacy")
+      .and("have.attr", "href", "/privacy/")
+      .and("have.attr", "target", "_blank")
+      .and(([link]) => {
+        const privacy = link.getBoundingClientRect()
+        const badge = link.previousElementSibling!.getBoundingClientRect()
+        expect(privacy.top, "under the badge").to.be.at.least(badge.bottom)
+        expect((privacy.left + privacy.right) / 2, "centered with the badge").to.be.closeTo((badge.left + badge.right) / 2, 1)
+      })
+  })
+
   for (const [device, userAgent] of [["Android", ANDROID], ["a desktop", undefined]] as const) {
     it(`offers no Wallet card on ${device}`, () => {
       if (userAgent) visitAs("/connect-with-me", userAgent)
@@ -72,6 +91,7 @@ describe("connect with me page", () => {
       // nothing before that.
       waitForStartup()
       cy.get('a[href$=".pkpass"]').should("not.exist")
+      cy.contains("a", "Privacy").should("not.exist")
     })
   }
 

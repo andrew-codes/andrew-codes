@@ -77,7 +77,7 @@ const ConnectWithMeRoute = () => {
             </Card>
           ))}
         </Stack>
-        <AddToWalletBadge />
+        <AddToWalletBadge withPrivacyLink />
       </Section>
     </Stack>
   )

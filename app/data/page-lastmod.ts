@@ -27,8 +27,8 @@ const pageLastmod: Readonly<Record<string, PageLastmod>> = {
   },
   "/connect-with-me": {
     lastmod: "2026-12-31",
-    sources: ["app/routes/connect-with-me.tsx", "app/data/profile.ts", "app/components/PageHeader.tsx", "app/components/AddToWalletBadge.tsx", "app/public/images/add-to-apple-wallet.svg"],
-    hash: "818f96f1e651794ab296c25ba82940fa6b8eda1c5af81dc1fabaea4a5b7814b8",
+    sources: ["app/routes/connect-with-me.tsx", "app/data/profile.ts", "app/components/PageHeader.tsx", "app/components/AddToWalletBadge.tsx", "app/public/images/add-to-apple-wallet.svg", "app/data/wallet-card.ts"],
+    hash: "66858700ddbef5c5de0b49cdf9add5589850f40f0a19ffc431c6942a38fb2b11",
   },
   "/privacy": {
     lastmod: "2026-12-30",
