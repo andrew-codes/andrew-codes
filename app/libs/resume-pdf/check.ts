@@ -128,31 +128,49 @@ const outOfOrder = (items: TextItem[]) => {
   return items.filter((item, index) => item.text.trim() !== placed[index].text.trim()).length
 }
 
-// Affinda's resume parser skips a printed address that has neither https:// nor
-// a link, and keeps only the first of several links. It reads all three only
-// when LinkedIn and GitHub are printed with https:// and the website is page 1's
-// one link.
-const checkAddressLinks = ({ items, links }: PageContent, website: string) => {
-  const findings: string[] = []
-  const printed = items.filter((item) => !item.artifact && item.text.toLowerCase().includes(website.toLowerCase()) && !item.text.includes("@"))
-  const onAddress = ({ url, rect: [left, bottom, right, top] }: Link) =>
-    url.toLowerCase() === `https://${website}/`.toLowerCase() &&
-    // An address missing from the body cannot be placed, and is the contact
-    // rule's finding. In the body, LibreOffice ends a piece of text where a
-    // link starts or ends, so the linked address is a piece of its own.
-    (!printed.length || printed.some(({ text, x, y, width }) => text.trim().toLowerCase() === website.toLowerCase() && x + width / 2 > left && x + width / 2 < right && y >= bottom && y < top))
-  const others = links.filter((link) => !onAddress(link)).length
-  if (printed.length && others === links.length) report(findings, "addresses", "the website address is not a link to it", "in Word, select the address and link it to https:// followed by the address")
-  if (others) report(findings, "addresses", `page 1 has ${others} link(s) other than the one on the website address`, "remove every other link in Word, or Affinda's parser may skip the website address")
-  return findings
-}
-
 // The text of a page without its headers and footers.
 const bodyOf = ({ items }: PageContent) =>
   items
     .filter((item) => !item.artifact)
     .map((item) => item.text + (item.endOfLine ? "\n" : ""))
     .join("")
+
+// An email address ends in the website without being a mention of it.
+const mentionsOf = (text: string, address: string, isWebsite: boolean) => {
+  const wanted = address.toLowerCase()
+  return text.split(/[\s|]+/).filter((word) => word.toLowerCase().includes(wanted) && !(isWebsite && word.toLowerCase().includes(`@${wanted}`)))
+}
+
+// Points by which a link's area and the text under it may differ.
+const EDGE = 1
+
+// Affinda's resume parser skips a printed address that has neither https:// nor
+// a link, and keeps only the first of several links. It reads all three only
+// when LinkedIn and GitHub are printed with https:// and the website is page 1's
+// one link.
+const checkAddressLinks = (page: PageContent, website: string) => {
+  const findings: string[] = []
+  // A website missing from the body is the contact rule's finding, and there is
+  // then no text to place the link on.
+  const printed = mentionsOf(bodyOf(page), website, true).length > 0
+  const coversAddressAlone = ([left, bottom, right, top]: number[]) => {
+    const under = page.items.filter((item) => !item.artifact && item.text.trim() && item.y >= bottom && item.y < top && item.x < right - EDGE && item.x + item.width > left + EDGE).sort((a, b) => a.x - b.x)
+    const inside = under.every((item) => item.x >= left - EDGE && item.x + item.width <= right + EDGE)
+    return (
+      inside &&
+      under
+        .map((item) => item.text)
+        .join("")
+        .trim()
+        .toLowerCase() === website.toLowerCase()
+    )
+  }
+  const linked = page.links.some(({ url, rect }) => url.toLowerCase() === `https://${website}/`.toLowerCase() && (!printed || coversAddressAlone(rect)))
+  const others = page.links.length - (linked ? 1 : 0)
+  if (printed && !linked) report(findings, "addresses", "the website address is not a link to it", "in Word, select the address alone and link it to https:// followed by the address")
+  if (others) report(findings, "addresses", `page 1 has ${others} link(s) other than the one on the website address`, "remove every other link in Word, or Affinda's parser may skip the website address")
+  return findings
+}
 
 const readBodies = async (bytes: Uint8Array) => (await readPdf(bytes)).pages.map(bodyOf)
 
@@ -186,17 +204,15 @@ const checkText = (bodies: string[], expected: ResumeFacts) => {
   factCount += contactFacts.length
   for (const [label, found] of contactFacts) if (!found) add("contact", `${label} is not in the body at the top of page 1`, "put it in the contact line in the body, not in a header")
 
-  const words = contact.split(/[\s|]+/)
   const printedForms: [string, string, string, string][] = [
     ["LinkedIn", expected.linkedin, "https://", "type https:// directly in front of it in Word"],
     ["GitHub", expected.github, "https://", "type https:// directly in front of it in Word"],
     ["website", expected.website, "", "type it in Word with nothing before or after it, and link it"],
   ]
   for (const [label, address, scheme, fix] of printedForms) {
-    // The website is also the end of the email address.
-    const mentions = words.filter((word) => !word.includes("@") && word.toLowerCase().includes(address.toLowerCase()))
+    const mentions = mentionsOf(contact, address, !scheme)
     // "https:// andrew.codes" reads as the address alone, plus a stray word.
-    const stray = !scheme && words.some((word) => /^(https?:\/*|www\.)$/i.test(word))
+    const stray = !scheme && contact.split(/[\s|]+/).some((word) => /^(https?:\/*|www\.)$/i.test(word))
     if (stray || mentions.some((word) => !word.startsWith(scheme) || word.slice(scheme.length).toLowerCase() !== address.toLowerCase()))
       add("addresses", `the ${label} address is not printed ${scheme ? "with https:// and nothing else added" : "on its own"}`, fix)
   }

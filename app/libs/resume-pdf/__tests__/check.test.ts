@@ -37,6 +37,10 @@ const BROKEN: [string, string[]][] = [
   ["one-colour-mask", ["images"]],
   // The addresses as plain text, the way the resume printed them before.
   ["plain-addresses", ["addresses"]],
+  ["two-website-links", ["addresses"]],
+  ["wide-website-link", ["addresses"]],
+  // Unlinked, and read as two pieces of text.
+  ["split-website-unlinked", ["addresses"]],
   // Every finding that can be made without the scanned page is made.
   ["scan-and-symbol-bullets", ["characters", "images", "text"]],
 ]
@@ -267,7 +271,7 @@ describe("the text of the resume", async () => {
 
 // From the accepted change: LinkedIn and GitHub are printed with https://,
 // andrew.codes is printed on its own and is page 1's only link, and every other
-// form is refused. Each case below is run on the real resume.
+// form is refused. Each case below changes the made-up resume of the fixtures.
 describe("the web addresses", async () => {
   const bodies = await readBodies(clean)
   const [{ items, links }] = (await readPdf(clean)).pages
@@ -277,10 +281,10 @@ describe("the web addresses", async () => {
     ["GitHub", "https://github.com/andrew-codes", "github.com/andrew-codes", "https://"],
     ["website", "andrew.codes", "andrew.codes", ""],
   ]
-  const forms = ["", "https://", "http://", "www.", "https://www.", "https:// "].flatMap((prefix) => ["", "/"].map((suffix) => ({ prefix, suffix })))
+  const forms = ["", "https://", "http://", "www.", "https://www.", "https:// "].flatMap((prefix) => ["", "/", "@example.invalid"].map((suffix) => ({ prefix, suffix })))
 
   it.each(printed)("are refused in any other printed form: %s", (label, now, bare, scheme) => {
-    // The email address ends in the website, so the website is found after a space.
+    // After a space, so that the end of a longer address is never replaced.
     const address = new RegExp(`(?<=\\s)${now.replaceAll(".", "\\.")}`)
     expect(address.test(bodies[0])).toBe(true)
 
@@ -301,21 +305,22 @@ describe("the web addresses", async () => {
   }
   const candidates = [
     links[0],
+    { ...links[0] },
     over("linkedin.com", "https://andrew.codes/"),
     over("andrew.codes", "http://andrew.codes/"),
     over("linkedin.com", "https://linkedin.com/in/jamesandrewsmith"),
     over("github.com", "https://github.com/andrew-codes"),
   ]
 
-  it("have one link on page 1, on the website address", () => {
+  it("have one link on page 1, on the website address alone", () => {
     expect(links.map((link) => link.url)).toEqual(["https://andrew.codes/"])
 
-    // Every set of the five links: only the first one alone passes.
+    // Every set of the six links: only one of the first two, alone, passes.
     const wrong: number[] = []
     for (let set = 0; set < 2 ** candidates.length; set++) {
       const findings = checkAddressLinks({ items, links: candidates.filter((_, index) => set & (1 << index)), pictures: 0, hasTable: false }, facts.website)
       expect(findings.join("\n")).not.toMatch(/http:|linkedin\.com|github\.com/)
-      if (!findings.length !== (set === 1)) wrong.push(set)
+      if (!findings.length !== (set === 1 || set === 2)) wrong.push(set)
     }
 
     expect(wrong).toEqual([])
