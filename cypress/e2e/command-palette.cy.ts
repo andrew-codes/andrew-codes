@@ -151,6 +151,16 @@ describe("command palette", () => {
     box().should("be.focused").and("have.css", "outline-style", "solid")
   })
 
+  // Intent: what is typed has space between it and the box around it.
+  it("keeps space between the search box's ring and its text", () => {
+    open()
+    box().should(([input]) => {
+      const { paddingLeft, outlineOffset } = input.ownerDocument.defaultView!.getComputedStyle(input)
+      // A negative offset draws the ring that far inside the box.
+      expect(parseFloat(paddingLeft) + parseFloat(outlineOffset)).to.be.at.least(8)
+    })
+  })
+
   // Intent: the number announced is the number found, not the number listed.
   it("announces every match, those behind Show all too", () => {
     // Five of the site's recommendations and nothing else, so the total is known.

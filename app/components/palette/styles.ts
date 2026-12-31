@@ -94,7 +94,7 @@ const input = {
   color: "#f0ede4",
   // At least 16px, or iPhone zooms in on the box.
   font: "400 max(16px, 1.125rem)/1.4 Lato, sans-serif",
-  px: 0.75,
+  px: 1.75,
   py: 0,
   caretColor: hot,
   "&:focus-visible": { outline: "2px solid #b85c38", outlineOffset: "-6px", borderRadius: "10px" },
