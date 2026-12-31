@@ -107,7 +107,7 @@ describe("signing the Wallet card", () => {
     const { primaryFields, footerFields } = pass.posterGeneric
     expect([primaryFields, footerFields].map(keys)).toEqual([["name"], ["title"]])
     expect(pass.posterGeneric).not.toHaveProperty("headerFields")
-    expect([pass.generic.primaryFields, pass.generic.secondaryFields, pass.generic.auxiliaryFields].map(keys)).toEqual([["name"], ["title"], ["company"]])
+    expect([pass.generic.primaryFields, pass.generic.secondaryFields, pass.generic.auxiliaryFields].map(keys)).toEqual([["name"], ["company"], ["title"]])
   })
 
   // The verifier trusts only the root, as a phone does, so the signature has to

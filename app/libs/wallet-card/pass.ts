@@ -65,8 +65,8 @@ const buildPass = ({ passTypeIdentifier, teamIdentifier }: PassIdentity) => {
     },
     generic: {
       primaryFields: [name],
-      secondaryFields: [role],
-      auxiliaryFields: [employer],
+      secondaryFields: [employer],
+      auxiliaryFields: [role],
       backFields,
     },
   }
