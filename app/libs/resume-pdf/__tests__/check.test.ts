@@ -112,8 +112,8 @@ const relocated = ({ section, list, from, index }: (typeof relocations)[number])
   return data
 }
 
-// Email and phone are not in the site's data, and the contact line is checked
-// as one block, so contact facts move only in the contact-in-header fixture.
+// Email and phone are not in the site's data, so contact facts are not traded
+// here. The cases on the text of the resume move each one.
 const movable = printed.filter((path) => path[0] === "resume" || path[0] === "title")
 
 // A property of every printed fact, run over all of them.
@@ -200,15 +200,21 @@ describe("the text of the resume", async () => {
     expect(passing(cases)).toEqual([])
   })
 
+  // Jobs share technologies, so each list is found whole and edited in place.
   it("is refused when two items of a list run together", () => {
     const lists = [...facts.resume.skills.map(({ items }) => ({ items, separator: "|" })), ...facts.resume.experience.map(({ technologies }) => ({ items: technologies, separator: "," }))]
-    const cases = lists.flatMap(({ items, separator }) =>
-      items.slice(1).map((item, index): [string, string[]] => {
-        const [first, second] = [printedAs(items[index]).source, printedAs(item).source]
-        return [`${items[index]} and ${item}`, replaceIn(new RegExp(`(${first})\\s*\\${separator}\\s*(${second})`), "$1 $2")]
-      }),
-    )
+    const cases = lists.flatMap(({ items, separator }) => {
+      const list = new RegExp(items.map((item) => printedAs(item).source).join(`\\s*\\${separator}\\s*`))
+      const page = bodies.findIndex((body) => list.test(body))
+      const found = list.exec(bodies[page])!
+      return [...found[0].matchAll(new RegExp(`\\${separator}`, "g"))].map(({ index }): [string, string[]] => {
+        const at = found.index + index
+        return [`page ${page + 1} at ${at}`, bodies.map((body, number) => (number === page ? `${body.slice(0, at)} ${body.slice(at + 1)}` : body))]
+      })
+    })
 
+    // One case for every separator, none of them the same place twice.
+    expect(new Set(cases.map(([label]) => label)).size).toBe(lists.reduce((total, { items }) => total + items.length - 1, 0))
     expect(passing(cases)).toEqual([])
   })
 
