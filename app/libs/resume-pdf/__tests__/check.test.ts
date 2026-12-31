@@ -57,10 +57,7 @@ describe("checkResumePdf", () => {
 
 type Path = (string | number)[]
 
-const leaves = (value: unknown, path: Path = []): Path[] =>
-  typeof value === "string"
-    ? [path]
-    : Object.entries(value as object).flatMap(([key, child]) => leaves(child, [...path, /^\d+$/.test(key) ? +key : key]))
+const leaves = (value: unknown, path: Path = []): Path[] => (typeof value === "string" ? [path] : Object.entries(value as object).flatMap(([key, child]) => leaves(child, [...path, /^\d+$/.test(key) ? +key : key])))
 
 // Slugs are internal codes that no resume prints.
 const printed = leaves(facts).filter((path) => path.at(-1) !== "slug")
@@ -98,10 +95,8 @@ const moved = (path: Path) => {
 
 // Takes one item out of a job or group and puts it under the next one.
 const relocations = (["technologies", "highlights", "items"] as const).flatMap((list) => {
-  const section = list === "items" ? "skills" : "experience"
-  return facts.resume[section].flatMap((entry, from) =>
-    (entry as unknown as Record<string, string[]>)[list].map((item, index) => ({ section, list, from, index, item })),
-  )
+  const section: "skills" | "experience" = list === "items" ? "skills" : "experience"
+  return (facts.resume[section] as unknown as Record<string, string[]>[]).flatMap((entry, from) => entry[list].map((item, index) => ({ section, list, from, index, item })))
 })
 
 const relocated = ({ section, list, from, index }: (typeof relocations)[number]) => {
@@ -152,11 +147,7 @@ describe("every printed fact", () => {
 describe("yarn check:resume", () => {
   const script = fileURLToPath(new URL("../../../../scripts/check-resume-pdf.ts", import.meta.url))
   const run = (path: string) =>
-    new Promise<{ code: number; output: string }>((resolve) =>
-      execFile(process.execPath, [script, path], (error, stdout, stderr) =>
-        resolve({ code: error ? Number(error.code) : 0, output: stdout + stderr }),
-      ),
-    )
+    new Promise<{ code: number; output: string }>((resolve) => execFile(process.execPath, [script, path], (error, stdout, stderr) => resolve({ code: error ? Number(error.code) : 0, output: stdout + stderr })))
 
   // The script reads the live resume data, which these fixtures may no longer
   // match, so only what must hold whatever that data says is asserted.

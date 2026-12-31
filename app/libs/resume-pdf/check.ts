@@ -47,10 +47,7 @@ const normalize = (text: string) =>
 
 const countWords = (text: string) => text.split(/[\s|:,.]+/).filter(Boolean).length
 
-const month = (date: string) =>
-  date === "present"
-    ? "Present"
-    : new Date(`${date}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })
+const month = (date: string) => (date === "present" ? "Present" : new Date(`${date}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }))
 
 const readPdf = async (bytes: Uint8Array) => {
   const { getDocument, OPS } = await getResolvedPDFJS()
@@ -117,8 +114,7 @@ const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts): Promise
   const report = () => ({ findings, pages: pageCount, facts: factCount })
   const add = (rule: string, problem: string, fix: string) => findings.push(`${rule}: ${problem}. Fix: ${fix}.`)
 
-  if (bytes.length > MAX_BYTES)
-    add("size", `${(bytes.length / 1048576).toFixed(1)} MB; the limit is 2.5 MB`, "take large objects out of the Word document and export again")
+  if (bytes.length > MAX_BYTES) add("size", `${(bytes.length / 1048576).toFixed(1)} MB; the limit is 2.5 MB`, "take large objects out of the Word document and export again")
 
   let pdf: Awaited<ReturnType<typeof readPdf>>
   try {
@@ -147,29 +143,26 @@ const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts): Promise
 
   pages.forEach((page, index) => {
     const counts = new Map<string, number>()
-    for (const [character] of page.items.map((item) => item.text).join("").matchAll(UNREADABLE)) {
+    for (const [character] of page.items
+      .map((item) => item.text)
+      .join("")
+      .matchAll(UNREADABLE)) {
       const code = `U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`
       counts.set(code, (counts.get(code) ?? 0) + 1)
     }
-    for (const [code, count] of counts)
-      add(
-        "characters",
-        `page ${index + 1} has ${count} x ${code}, which has no standard meaning`,
-        "use a standard character in Word, such as U+2022 in Calibri for a bullet",
-      )
+    for (const [code, count] of counts) add("characters", `page ${index + 1} has ${count} x ${code}, which has no standard meaning`, "use a standard character in Word, such as U+2022 in Calibri for a bullet")
 
     const body = page.items.filter((item) => !item.artifact && item.text.trim())
     const moved = outOfOrder(body)
-    if (moved)
-      add(
-        "order",
-        `page ${index + 1} reads differently top to bottom than as stored (${moved} of ${body.length} pieces)`,
-        "use one column, without tables or text boxes",
-      )
+    if (moved) add("order", `page ${index + 1} reads differently top to bottom than as stored (${moved} of ${body.length} pieces)`, "use one column, without tables or text boxes")
 
-    const artifacts = normalize(page.items.filter((item) => item.artifact).map((item) => item.text).join(" "))
-    if (artifacts)
-      add("header", `page ${index + 1} has ${countWords(artifacts)} words in a header or footer`, "remove the header or footer in Word")
+    const artifacts = normalize(
+      page.items
+        .filter((item) => item.artifact)
+        .map((item) => item.text)
+        .join(" "),
+    )
+    if (artifacts) add("header", `page ${index + 1} has ${countWords(artifacts)} words in a header or footer`, "remove the header or footer in Word")
   })
 
   const text = normalize(
@@ -193,9 +186,7 @@ const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts): Promise
   })
   if (findings.some((finding) => finding.startsWith("headings:"))) return report()
 
-  const [skills, experience, additional, education] = HEADINGS.map((heading, index) =>
-    text.slice(at[index] + heading.length, at[index + 1]),
-  )
+  const [skills, experience, additional, education] = HEADINGS.map((heading, index) => text.slice(at[index] + heading.length, at[index + 1]))
   const top = text.slice(0, at[0])
   const title = expected.title.toUpperCase()
   const titleAt = top.indexOf(title)
@@ -211,8 +202,7 @@ const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts): Promise
     ["website", new RegExp(`(^|\\s)${expected.website.replaceAll(".", "\\.")}(\\s|$)`, "i").test(contact)],
   ]
   factCount += contactFacts.length
-  for (const [label, found] of contactFacts)
-    if (!found) add("contact", `${label} is not in the body at the top of page 1`, "put it in the contact line in the body, not in a header")
+  for (const [label, found] of contactFacts) if (!found) add("contact", `${label} is not in the body at the top of page 1`, "put it in the contact line in the body, not in a header")
 
   // Each fact has to come next, after only separators. That is what ties it to
   // its job and section and keeps the order of the resume data.
@@ -245,10 +235,7 @@ const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts): Promise
   expect(
     "Skills",
     skills,
-    resume.skills.flatMap(({ group, items }) => [
-      { label: "group", value: group },
-      ...items.map((item) => ({ label: `${group} skill`, value: item })),
-    ]),
+    resume.skills.flatMap(({ group, items }) => [{ label: "group", value: group }, ...items.map((item) => ({ label: `${group} skill`, value: item }))]),
   )
   expect(
     "Experience",
