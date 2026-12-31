@@ -21,6 +21,8 @@ import {
 import { FaLinkedin } from "react-icons/fa"
 
 const touchScreen = "@media (pointer: coarse), (hover: none)"
+// A line of its own for the link would push the recommendation down here, so the link goes in the empty space under the photo.
+const phoneOrTouchScreen = "@media (max-width: 599.95px), (pointer: coarse), (hover: none)"
 
 const Recommendation: FC<
   PropsWithChildren<{
@@ -46,9 +48,12 @@ const Recommendation: FC<
       spacing={2}
       sx={(theme) => ({
         width: "100%",
+        position: "relative",
         [theme.breakpoints.down("sm")]: {
           height: expanded ? "100%" : "unset",
         },
+        // The link under the photo is out of the flow, so a short recommendation would end above it.
+        [phoneOrTouchScreen]: linkedIn ? { minHeight: { xs: "93px", sm: "128px" } } : {},
       })}
     >
       <Avatar
@@ -99,14 +104,7 @@ const Recommendation: FC<
               {company}
             </Chip>
           </Stack>
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            flexWrap="wrap"
-            alignItems={{ xs: "flex-start", sm: "center" }}
-            columnGap={2}
-            // Chrome follows a link up to 16px away from the middle of a fingertip, so a smaller gap lets a tap on the title open LinkedIn.
-            sx={{ rowGap: 0.5, [touchScreen]: { rowGap: "16px" } }}
-          >
+          <Stack direction="row" flexWrap="wrap" alignItems="center" columnGap={2} rowGap={0.5}>
             <Typography level="body-sm">{title}</Typography>
             {linkedIn && (
               <Link
@@ -118,15 +116,21 @@ const Recommendation: FC<
                 startDecorator={<FaLinkedin aria-hidden />}
                 sx={{
                   color: "primary.plainColor",
-                  // Room of its own and not an overlay, which would reach into the title and turn that text into a link.
-                  // Under the title all of it goes below the text, which keeps the link next to the title.
-                  [touchScreen]: {
-                    minHeight: "44px",
-                    paddingBottom: { xs: "23px", sm: 0 },
+                  // As wide as the photo and no wider: Chrome follows a link up to 16px away from the middle of a fingertip, and the text starts 16px from the photo.
+                  [phoneOrTouchScreen]: {
+                    position: "absolute",
+                    left: 0,
+                    top: { xs: "49px", sm: "84px" },
+                    width: { xs: "45px", sm: "80px" },
+                    height: "44px",
+                    justifyContent: "center",
+                    "& .MuiLink-startDecorator": { margin: 0, fontSize: "24px" },
                   },
                 }}
               >
-                LinkedIn
+                <Box component="span" sx={{ [phoneOrTouchScreen]: { display: "none" } }}>
+                  LinkedIn
+                </Box>
               </Link>
             )}
           </Stack>

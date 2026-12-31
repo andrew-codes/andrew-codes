@@ -105,17 +105,16 @@ describe("LinkedIn profile of each author", () => {
       setTouch(false)
     })
 
-    it("can be pressed anywhere in a 44px square, away from the title and Read more", () => {
+    it("can be pressed anywhere in a 44px square, away from the text and Read more", () => {
       cy.visit("/recommendations")
       cy.window().should((win) => expect(win.matchMedia("(pointer: coarse)").matches, "touch screen").to.equal(true))
 
-      profiled.forEach(({ id }) => {
+      profiled.forEach(({ id, author }) => {
+        namesOf("link", `[id="${id}"]`).should("deep.equal", [`${author.name} on LinkedIn (opens in a new tab)`])
         cy.get(`[id="${id}"]`)
           .scrollIntoView()
           .should(($card) => {
             const [link] = $card.find<HTMLElement>(profileLink)
-            const [readMore] = $card.find<HTMLElement>('button:contains("Read more")')
-            const [title] = $card.find<HTMLElement>(".MuiTypography-body-sm")
             const box = link.getBoundingClientRect()
             const middle = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
             // Just inside each edge of the square, because a point on the edge itself can belong to what is next to it.
@@ -124,12 +123,24 @@ describe("LinkedIn profile of each author", () => {
               expect(link.contains(pressed), `${x}, ${y} from the middle of the link of ${id} presses the link`).to.equal(true)
             }
             // Chrome follows a link up to 16px away from the middle of a fingertip.
-            for (const below of [-1, 15]) {
-              const pressed = link.ownerDocument.elementFromPoint(middle.x, title.getBoundingClientRect().bottom + below)
-              expect($card[0].contains(pressed) && !link.contains(pressed), `${below}px below the title of ${id} is in the card and off the link`).to.equal(true)
+            for (const beside of $card.find<HTMLElement>('h3, .MuiTypography-body-sm, .MuiTypography-body-md, button:contains("Read more")')) {
+              expect(beside.getBoundingClientRect().left - box.right, `gap between the link and "${beside.textContent!.slice(0, 20)}" of ${id}`).to.be.at.least(16)
             }
-            expect(readMore.getBoundingClientRect().top - (middle.y + 22), `gap between the link and Read more of ${id}`).to.be.at.least(8)
           })
+      })
+    })
+
+    // Asked for: on a phone the link must not push the recommendation down.
+    it("adds no height to a recommendation", () => {
+      cy.visit("/recommendations")
+
+      profiled.forEach(({ id }) => {
+        cy.get(`[id="${id}"] .MuiCard-root`).then(([card]) => {
+          const link = card.querySelector<HTMLElement>(profileLink)!
+          const height = card.getBoundingClientRect().height
+          link.style.display = "none"
+          expect(height, `height of ${id} with the link and without it`).to.equal(card.getBoundingClientRect().height)
+        })
       })
     })
   })
