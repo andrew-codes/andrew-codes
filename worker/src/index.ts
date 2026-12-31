@@ -1,4 +1,5 @@
-import { MCP_ROUTE, handleMcp, type AssetsBinding } from "./mcp"
+import { MCP_ROUTE, handleMcp } from "./mcp"
+import { WALLET_ROUTE_PREFIX, handleWallet, type WalletEnv } from "./wallet"
 
 const API_HOST = "us.i.posthog.com"
 const ASSET_HOST = "us-assets.i.posthog.com"
@@ -45,10 +46,8 @@ const posthogProxy = async (request: Request): Promise<Response> => {
   })
 }
 
-type Env = { ASSETS: AssetsBinding }
-
 export default {
-  async fetch(request: Request, env: Env, ctx: Parameters<typeof handleMcp>[2]): Promise<Response> {
+  async fetch(request: Request, env: WalletEnv, ctx: Parameters<typeof handleMcp>[2]): Promise<Response> {
     const url = new URL(request.url)
 
     if (url.pathname.startsWith("/afph/")) {
@@ -57,6 +56,10 @@ export default {
 
     if (url.pathname === MCP_ROUTE) {
       return handleMcp(request, env, ctx)
+    }
+
+    if (url.pathname.startsWith(WALLET_ROUTE_PREFIX)) {
+      return handleWallet(request, env)
     }
 
     if (url.pathname === "/healthcheck") {

@@ -1,0 +1,87 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { createTestHarness, unstable_readConfig } from "wrangler"
+import { walletCard } from "../../../app/data/wallet-card"
+import type { WalletEnv } from "../wallet"
+
+// Runs the Worker in Cloudflare's own runtime with a real local D1 database,
+// rate limiter and static assets, all from wrangler.toml. Only the assets
+// folder is swapped, for one holding nothing but the card file, so that these
+// tests need no build of the site.
+
+const root = resolve(__dirname, "../../..")
+
+type Registration = { device_id: string; push_token: string }
+type Budget = { day: string; used: number }
+type Statement = {
+  bind(...values: unknown[]): Statement
+  first<Row>(): Promise<Row | null>
+  run(): Promise<{ meta: { changes: number } }>
+  all<Row>(): Promise<{ results: Row[] }>
+}
+type HarnessEnv = Omit<WalletEnv, "WALLET_DB"> & { WALLET_DB: { prepare(sql: string): Statement; batch(statements: Statement[]): Promise<unknown> } }
+
+// The statements of the migration, for a database of a test's own.
+const readMigration = async () => {
+  const sql = await readFile(join(root, "worker/migrations/0001_wallet_registrations.sql"), "utf8")
+  return sql
+    .replace(/--.*$/gm, "")
+    .split(";")
+    .map((statement) => statement.trim())
+    .filter(Boolean)
+}
+
+const startWalletWorker = async () => {
+  const assets = await mkdtemp(join(tmpdir(), "wallet-assets-"))
+  const { name, compatibility_date, compatibility_flags, d1_databases, ratelimits } = unstable_readConfig({ config: join(root, "wrangler.toml") })
+  const options = () => ({
+    workers: [{ config: { name, main: join(root, "worker/src/index.ts"), compatibility_date, compatibility_flags, d1_databases, ratelimits, assets: { directory: assets, binding: "ASSETS" } } }],
+  })
+
+  const server = createTestHarness(options())
+  const { url } = await server.listen()
+  const readEnv = () => server.getWorker<HarnessEnv>().getEnv()
+  let env = await readEnv()
+  const run = async <Row>(sql: string, ...values: unknown[]) => {
+    const { results } = await env.WALLET_DB.prepare(sql)
+      .bind(...values)
+      .all<Row>()
+    return results
+  }
+  for (const statement of await readMigration()) await run(statement)
+
+  return {
+    // Reached through the running Worker, as a phone reaches it.
+    fetch: (path: string, init?: RequestInit) => server.fetch(path, init as never) as unknown as Promise<Response>,
+    url: () => url.href,
+    // For calling the handler itself with other limits or another address.
+    env: () => env,
+    run,
+    registrations: () => run<Registration>("SELECT device_id, push_token FROM registrations ORDER BY device_id"),
+    budget: async () => (await run<Budget>("SELECT day, used FROM registration_budget"))[0],
+    setState: async (registrations: readonly Registration[], { day, used }: Budget) => {
+      await env.WALLET_DB.batch([
+        env.WALLET_DB.prepare("DELETE FROM registrations").bind(),
+        ...registrations.map((row) => env.WALLET_DB.prepare("INSERT INTO registrations VALUES (?1, ?2)").bind(row.device_id, row.push_token)),
+        env.WALLET_DB.prepare("UPDATE registration_budget SET day = ?1, used = ?2").bind(day, used),
+      ])
+    },
+    // Deploys a card file, or takes it down.
+    publish: async (card: string | undefined) => {
+      const file = join(assets, walletCard.path)
+      await (card === undefined ? rm(file, { force: true }) : writeFile(file, card))
+      await server.update(options())
+      env = await readEnv()
+    },
+    close: async () => {
+      await server.close()
+      await rm(assets, { recursive: true })
+    },
+  }
+}
+
+type WalletWorker = Awaited<ReturnType<typeof startWalletWorker>>
+
+export { readMigration, startWalletWorker }
+export type { Budget, Registration, WalletWorker }

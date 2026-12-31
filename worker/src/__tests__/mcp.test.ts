@@ -21,6 +21,8 @@ const assets = {
   },
 }
 
+// The other bindings belong to the Wallet card and are never read for /mcp.
+const env = { ASSETS: assets } as unknown as Parameters<typeof worker.fetch>[1]
 const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined } as unknown as Parameters<typeof worker.fetch>[2]
 
 const rpc = async (method: string, params: unknown = {}, id = 1) => {
@@ -30,7 +32,7 @@ const rpc = async (method: string, params: unknown = {}, id = 1) => {
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
       body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
     }),
-    { ASSETS: assets },
+    env,
     ctx,
   )
   const body = await response.text()
@@ -124,7 +126,7 @@ describe("/mcp", () => {
   })
 
   it("leaves other paths alone", async () => {
-    const response = await worker.fetch(new Request("https://andrew.codes/healthcheck"), { ASSETS: assets }, ctx)
+    const response = await worker.fetch(new Request("https://andrew.codes/healthcheck"), env, ctx)
 
     expect(await response.text()).toBe("OK")
   })
