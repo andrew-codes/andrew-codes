@@ -2,7 +2,8 @@ import type { Recommendation } from "../../data/recommendations"
 import { absoluteUrl, buildEnvelope } from "./envelope"
 
 // The /agent/recommendations.json document. Public fields only: name, title,
-// employer and photo of each author, plus the recommendation text. `facets`
+// employer, photo and LinkedIn profile of each author, plus the recommendation
+// text. An author without a known profile has no `linkedIn` field. `facets`
 // is an inverted index (company slug -> recommendation ids) so an agent can
 // filter without scanning every record.
 
@@ -22,7 +23,7 @@ const buildRecommendationsDocument = (recommendations: readonly Recommendation[]
         id,
         url: absoluteUrl(`/recommendations#${id}`),
         featured,
-        author: { name: author.name, title: author.title, company: { slug: author.company.slug, name: author.company.name }, image: absoluteUrl(author.image) },
+        author: { name: author.name, title: author.title, company: { slug: author.company.slug, name: author.company.name }, image: absoluteUrl(author.image), ...(author.linkedIn ? { linkedIn: author.linkedIn } : {}) },
         paragraphs,
       })),
       facets: { company: facetsByCompany },

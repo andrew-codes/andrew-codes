@@ -51,8 +51,17 @@ describe("recommendations", () => {
   it("exposes only the approved public fields", () => {
     for (const recommendation of recommendations) {
       expect(Object.keys(recommendation).sort()).toEqual(["author", "featured", "id", "paragraphs"])
-      expect(Object.keys(recommendation.author).sort()).toEqual(["company", "image", "name", "title"])
+      expect(Object.keys(recommendation.author).filter((key) => key !== "linkedIn").sort()).toEqual(["company", "image", "name", "title"])
     }
+  })
+
+  // Asked for: a link must never lead to a stranger. An address pasted twice sends one author's visitors to another.
+  it("gives each author a LinkedIn profile address of their own", () => {
+    const addresses = recommendations.flatMap(({ author }) => author.linkedIn ?? [])
+
+    expect(addresses).not.toHaveLength(0)
+    for (const address of addresses) expect(address).toMatch(/^https:\/\/www\.linkedin\.com\/in\/[^/?#\s]+$/)
+    expect(new Set(addresses.map((address) => address.toLowerCase())).size).toBe(addresses.length)
   })
 
   it("contains no email, phone number, or mailto/tel values", () => {

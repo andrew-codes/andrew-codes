@@ -3,6 +3,7 @@ import Box from "@mui/joy/Box"
 import Button from "@mui/joy/Button"
 import Card from "@mui/joy/Card"
 import Chip from "@mui/joy/Chip"
+import Link from "@mui/joy/Link"
 import Modal from "@mui/joy/Modal"
 import ModalClose from "@mui/joy/ModalClose"
 import ModalDialog from "@mui/joy/ModalDialog"
@@ -17,6 +18,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { FaLinkedin } from "react-icons/fa"
 
 const touchScreen = "@media (pointer: coarse), (hover: none)"
 
@@ -27,9 +29,10 @@ const Recommendation: FC<
     name: string
     title: string
     company: string
+    linkedIn?: string
     summarized?: boolean
   }>
-> = ({ id, profileImage, name, title, children, company, summarized }) => {
+> = ({ id, profileImage, name, title, children, company, linkedIn, summarized }) => {
   const [isOpen, setIsOpen] = useState(false)
   const toggleOpen = useCallback(() => {
     setIsOpen((prev) => !prev)
@@ -96,7 +99,43 @@ const Recommendation: FC<
               {company}
             </Chip>
           </Stack>
-          <Typography level="body-sm">{title}</Typography>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            flexWrap="wrap"
+            alignItems={{ xs: "flex-start", sm: "center" }}
+            columnGap={2}
+            rowGap={0.5}
+          >
+            <Typography level="body-sm">{title}</Typography>
+            {linkedIn && (
+              <Link
+                href={linkedIn}
+                target="_blank"
+                rel="noopener noreferrer"
+                level="body-sm"
+                aria-label={`${name} on LinkedIn (opens in a new tab)`}
+                startDecorator={<FaLinkedin aria-hidden />}
+                sx={{
+                  color: "primary.plainColor",
+                  position: "relative",
+                  // The minimum touch target, as an overlay so that the card grows by one line of text and the focus ring stays tight.
+                  [touchScreen]: {
+                    "&::after": {
+                      content: '""',
+                      position: "absolute",
+                      top: "50%",
+                      left: "-8px",
+                      right: "-8px",
+                      height: "max(44px, 100%)",
+                      transform: "translateY(-50%)",
+                    },
+                  },
+                }}
+              >
+                LinkedIn
+              </Link>
+            )}
+          </Stack>
         </Stack>
         <Box
           ref={expanded ? scrollable : undefined}

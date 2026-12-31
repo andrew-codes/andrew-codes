@@ -28,9 +28,18 @@ describe("buildRecommendationsDocument", () => {
         title: "Principal Group Engineering Manager (Director)",
         company: { slug: "microsoft", name: "Microsoft" },
         image: "https://andrew.codes/images/denise.jpeg",
+        linkedIn: "https://www.linkedin.com/in/denise-architetto-8254952",
       },
     })
     expect(first.paragraphs).toEqual(recommendations[0].paragraphs)
+  })
+
+  // Asked for: an author with no known LinkedIn profile is listed without one.
+  it("leaves the LinkedIn field out for an author without a profile", () => {
+    const [denise] = recommendations
+    const withoutProfile = { ...denise, author: { ...denise.author, linkedIn: undefined } }
+
+    expect(buildRecommendationsDocument([withoutProfile], now).data.recommendations[0].author).not.toHaveProperty("linkedIn")
   })
 
   it("adds no relationship field", () => {

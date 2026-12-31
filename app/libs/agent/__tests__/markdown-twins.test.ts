@@ -107,6 +107,12 @@ describe("renderRecommendationsMarkdown", () => {
       featured: true,
       paragraphs: ["First paragraph.", "Second paragraph."],
     },
+    {
+      id: "grace-hopper",
+      author: { name: "Grace Hopper", title: "Director", company: getCompany("calendly"), image: "/images/grace.jpeg", linkedIn: "https://www.linkedin.com/in/grace-hopper" },
+      featured: false,
+      paragraphs: ["Only paragraph."],
+    },
   ]
   const markdown = renderRecommendationsMarkdown(graph, recommendations)
 
@@ -114,6 +120,11 @@ describe("renderRecommendationsMarkdown", () => {
     expect(markdown).toContain("## Ada Lovelace")
     expect(markdown).toContain("![Ada Lovelace](https://andrew.codes/images/ada.jpeg)")
     expect(markdown).toContain("Principal Engineer, Microsoft")
+  })
+
+  // Asked for: each recommendation links to its author's LinkedIn profile, and an author without one gets no link.
+  it("links the LinkedIn profile of the recommender who has one", () => {
+    expect(markdown.match(/^.*linkedin.*$/gim)).toEqual(["[Grace Hopper on LinkedIn](https://www.linkedin.com/in/grace-hopper)"])
   })
 
   it("quotes every paragraph as one blockquote", () => {

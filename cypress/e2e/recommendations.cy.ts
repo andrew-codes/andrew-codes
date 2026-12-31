@@ -1,3 +1,4 @@
+import { recommendations } from "../../app/data/recommendations"
 import { namesOf } from "../support/accessibility"
 
 describe("recommendations page", () => {
@@ -59,5 +60,71 @@ describe("recommendations page", () => {
         expect(jsonLd["@graph"][0].author).to.include({ name: "Denise Architetto" })
         expect(jsonLd["@graph"][0].author.worksFor).to.include({ name: "Microsoft" })
       })
+  })
+})
+
+// Asked for: each recommendation links to its author's LinkedIn profile, on every page that shows one.
+describe("LinkedIn profile of each author", () => {
+  const profileLink = 'a[href*="linkedin.com/in/"]'
+  const profiled = recommendations.filter(({ author }) => author.linkedIn)
+  const featured = profiled.filter((recommendation) => recommendation.featured)
+
+  ;[
+    { path: "/", listed: featured },
+    { path: "/recommendations", listed: profiled },
+    { path: "/recommendations?priority=featured", listed: profiled },
+  ].forEach(({ path, listed }) => {
+    it(`is linked from each card of ${path}, by a link that names the author`, () => {
+      cy.visit(path)
+
+      cy.get(`.MuiCard-root ${profileLink}`).should("have.length", listed.length)
+      listed.forEach(({ id, author }) => {
+        cy.get(`[id="${id}"] ${profileLink}`).should("have.length", 1).and("have.attr", "href", author.linkedIn).and("have.attr", "target", "_blank")
+        namesOf("link", `[id="${id}"]`).should("deep.equal", [`${author.name} on LinkedIn (opens in a new tab)`])
+      })
+    })
+  })
+
+  it("is linked once from the full recommendation", () => {
+    const [{ id, author }] = profiled
+    cy.visit("/recommendations")
+
+    cy.get(`[id="${id}"]`).contains("button", "Read more").click()
+    cy.get(`[role="dialog"] ${profileLink}`).should("have.length", 1).and("be.visible").and("have.attr", "href", author.linkedIn)
+    namesOf("link", '[role="dialog"]').should("deep.equal", [`${author.name} on LinkedIn (opens in a new tab)`])
+  })
+
+  describe("on a phone", () => {
+    const setTouch = (enabled: boolean) => cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setTouchEmulationEnabled", params: { enabled } }))
+
+    beforeEach(() => {
+      cy.viewport(390, 844)
+      setTouch(true)
+    })
+    afterEach(() => {
+      setTouch(false)
+    })
+
+    it("can be pressed anywhere in a 44px square, away from Read more", () => {
+      cy.visit("/recommendations")
+      cy.window().should((win) => expect(win.matchMedia("(pointer: coarse)").matches, "touch screen").to.equal(true))
+
+      profiled.forEach(({ id }) => {
+        cy.get(`[id="${id}"]`)
+          .scrollIntoView()
+          .should(($card) => {
+            const [link] = $card.find<HTMLElement>(profileLink)
+            const [readMore] = $card.find<HTMLElement>('button:contains("Read more")')
+            const box = link.getBoundingClientRect()
+            const middle = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
+            // Just inside each edge of the square, because a point on the edge itself can belong to what is next to it.
+            for (const [x, y] of [[0, 0], [-21, -21], [21, -21], [-21, 21], [21, 21]]) {
+              const pressed = link.ownerDocument.elementFromPoint(middle.x + x, middle.y + y)
+              expect(link.contains(pressed), `${x}, ${y} from the middle of the link of ${id} presses the link`).to.equal(true)
+            }
+            expect(readMore.getBoundingClientRect().top - (middle.y + 22), `gap between the link and Read more of ${id}`).to.be.at.least(8)
+          })
+      })
+    })
   })
 })
