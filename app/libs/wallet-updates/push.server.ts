@@ -30,17 +30,26 @@ const checkSender = ({ certificate, topic }: PushServer) => {
   if (!isForCard) throw new Error(`The certificate is not for ${topic}.`)
 }
 
-// A word such as "Unregistered". Anything else is not from Apple as documented,
-// and is not repeated, because it could hold a push token.
+// Every reason Apple documents:
+// https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns
+const APPLE_REASONS = new Set([
+  "BadCertificate", "BadCertificateEnvironment", "BadCollapseId", "BadDeviceToken", "BadEnvironmentKeyIdInToken", "BadExpirationDate", "BadMessageId", "BadPath", "BadPriority", "BadTopic",
+  "DeviceTokenNotForTopic", "DuplicateHeaders", "ExpiredProviderToken", "ExpiredToken", "Forbidden", "IdleTimeout", "InternalServerError", "InvalidProviderToken", "InvalidPushType",
+  "MethodNotAllowed", "MissingDeviceToken", "MissingProviderToken", "MissingTopic", "PayloadEmpty", "PayloadTooLarge", "ServiceUnavailable", "Shutdown", "TooManyProviderTokenUpdates",
+  "TooManyRequests", "TopicDisallowed", "UnrelatedKeyIdInToken", "Unregistered",
+])
+
+// Anything but a documented reason is not repeated, because it could be a push
+// token: one can be all letters, like a reason.
 const readReason = (body: string) => {
   if (!body) return ""
   try {
     const { reason } = JSON.parse(body)
-    if (typeof reason === "string" && /^[a-z]+$/i.test(reason)) return reason
+    if (APPLE_REASONS.has(reason)) return reason
   } catch {
     // Reported below.
   }
-  return "with an unreadable reason"
+  return "with an unknown reason"
 }
 
 const signal = (session: ClientHttp2Session, topic: string, token: string) =>

@@ -55,7 +55,15 @@ let pushServer: PushServer
 let queryUrl: string
 let contacts: Contact[]
 let answers: Map<string, AppleAnswer>
-let whileAppleAnswers: () => Promise<unknown>
+// What a phone does once, when the send step gets to this moment.
+type Moment = "while Apple answers" | "just before the clean-up"
+let interruption: { moment: Moment; act: () => Promise<unknown> } | undefined
+const reach = async (moment: Moment) => {
+  if (interruption?.moment !== moment) return
+  const { act } = interruption
+  interruption = undefined
+  await act()
+}
 const sessions = new Set<ServerHttp2Session>()
 
 // Apple's certificate for a card names the card's type as its user ID.
@@ -74,6 +82,7 @@ beforeAll(async () => {
     for await (const chunk of request) body += chunk
     const { sql, params } = JSON.parse(body)
     const isAllowed = request.headers.authorization === "Bearer database-token"
+    if (sql.startsWith("DELETE")) await reach("just before the clean-up")
     const answer = isAllowed ? { success: true, errors: [], result: [{ results: await worker.run(sql, ...params) }] } : { success: false, errors: [{ code: 10000, message: "Authentication error" }], result: null }
     response.writeHead(isAllowed ? 200 : 403, { "Content-Type": "application/json" }).end(JSON.stringify(answer))
   })
@@ -106,7 +115,7 @@ beforeAll(async () => {
         stream.write('{"reason":"Unregis', () => (answer === "cut off by a reset" ? stream.destroy(new Error("reset")) : stream.session?.destroy()))
         return
       }
-      await whileAppleAnswers()
+      await reach("while Apple answers")
       stream.respond({ ":status": answer.status })
       stream.end(answer.body ?? (answer.reason && JSON.stringify({ reason: answer.reason })))
     })
@@ -125,12 +134,14 @@ afterAll(async () => {
 beforeEach(async () => {
   contacts = []
   answers = new Map()
-  whileAppleAnswers = async () => undefined
+  interruption = undefined
   await worker.publish(CARD)
 })
 
 const tokenOf = (index: number) => index.toString(16).padStart(64, "a")
 const install = (...pushTokens: string[]) => worker.setState(pushTokens.map((push_token, index) => ({ device_id: `phone-${index}`, push_token })), { day: "", written: 0 })
+// A push token is hex digits, so it can look like a word.
+const LETTERS_TOKEN = "facadedeadbeefed".repeat(4)
 const ACCEPTED = "Accepted means that Apple took the signal, not that the phone has the new card."
 const storedTokens = async () => (await worker.registrations()).map((row) => row.push_token)
 
@@ -173,10 +184,16 @@ describe("signalling installed cards", () => {
     await install(...errors.map((_, index) => tokenOf(index)))
     errors.forEach((error, index) => answers.set(tokenOf(index), error))
 
-    expect((await signal()).result).toEqual({ accepted: 0, gone: 4, failed: 28, removed: 4 })
+    const { result, output } = await signal()
+
+    const gone = ["BadDeviceToken", "DeviceTokenNotForTopic", "ExpiredToken", "Unregistered"]
+    expect(result).toEqual({ accepted: 0, gone: 4, failed: 28, removed: 4 })
     const kept = await storedTokens()
     const removed = errors.filter((_, index) => !kept.includes(tokenOf(index)))
-    expect(removed.map(({ reason }) => reason).sort()).toEqual(["BadDeviceToken", "DeviceTokenNotForTopic", "ExpiredToken", "Unregistered"])
+    expect(removed.map(({ reason }) => reason).sort()).toEqual(gone)
+    // The owner reads why the others failed in Apple's own words.
+    const failures = errors.filter(({ reason }) => !gone.includes(reason)).map(({ status, reason }) => `  1 failed: ${status} ${reason}`)
+    expect(output.split("\n").slice(1, -1).sort()).toEqual(failures.sort())
   })
 
   // Apple could call every phone unknown.
@@ -188,25 +205,28 @@ describe("signalling installed cards", () => {
     expect(contacts).toEqual([])
   })
 
-  // The card goes back on a phone while Apple still answers for the time before.
-  // The site's yes to that phone must stay true after the clean-up.
-  it.each([
-    ["keeps a phone whose card was removed and added again", ["DELETE", "POST"], 0, [200, 201], 0],
-    ["keeps a phone whose card was added again after a removal the site never heard of", ["POST"], 0, [200], 0],
-    ["removes a phone that was told no when its card was added again", ["POST"], LIMITS.writesPerDay, [429], 1],
-  ])("%s during the send", async (_name, methods, written, expected, removed) => {
+  // The card goes back on a phone after the step read which phones have it, and
+  // Apple answers for the time before. A yes from the site to that phone must
+  // stay true after the clean-up, at either moment such a request can come in.
+  it.each(
+    (["while Apple answers", "just before the clean-up"] satisfies Moment[]).flatMap((moment) => [
+      { does: "keeps a phone whose card was removed and added again", moment, methods: ["DELETE", "POST"], written: 0, expected: [200, 201], removed: 0 },
+      { does: "keeps a phone whose card was added again after a removal the site never heard of", moment, methods: ["POST"], written: 0, expected: [200], removed: 0 },
+      { does: "removes a phone that was told no when its card was added again", moment, methods: ["POST"], written: LIMITS.writesPerDay, expected: [429], removed: 1 },
+    ]),
+  )("$does $moment", async ({ moment, methods, written, expected, removed }) => {
     const [accepted, returning] = [1, 2].map(tokenOf)
     // A day that cannot end while this runs.
     await worker.setState([accepted, returning].map((push_token, index) => ({ device_id: `phone-${index}`, push_token })), { day: "9999-12-31", written })
     answers.set(returning, { status: 410, reason: "Unregistered" })
     const statuses: number[] = []
-    whileAppleAnswers = async () => {
-      whileAppleAnswers = async () => undefined
+    const act = async () => {
       for (const method of methods) {
         const init = { method, headers: { Authorization: `ApplePass ${walletCard.authenticationToken}` }, ...(method === "POST" && { body: JSON.stringify({ pushToken: returning }) }) }
         statuses.push((await worker.fetch("/wallet/v1/devices/phone-1/registrations/pass.codes.andrew.card/andrew-smith", init)).status)
       }
     }
+    interruption = { moment, act }
 
     const { result, output } = await signal()
 
@@ -217,13 +237,14 @@ describe("signalling installed cards", () => {
   })
 
   it.each<[string, AppleAnswer, string]>([
-    ["is not JSON", { status: 410, body: "<html>" }, "410 with an unreadable reason"],
-    ["has no reason", { status: 410, body: "{}" }, "410 with an unreadable reason"],
-    ["repeats the push token", { status: 400, body: JSON.stringify({ reason: `BadDeviceToken ${"a".repeat(63)}2` }) }, "400 with an unreadable reason"],
+    ["is not JSON", { status: 410, body: "<html>" }, "410 with an unknown reason"],
+    ["has no reason", { status: 410, body: "{}" }, "410 with an unknown reason"],
+    ["repeats the push token", { status: 400, reason: `BadDeviceToken ${LETTERS_TOKEN}` }, "400 with an unknown reason"],
+    ["is nothing but the push token", { status: 410, reason: LETTERS_TOKEN }, "410 with an unknown reason"],
     ["is reset half way", "cut off by a reset", "no answer"],
     ["ends half way with the connection", "cut off by a hang-up", "no answer"],
   ])("counts a phone as failed, and keeps it, when Apple's answer %s", async (_name, answer, reason) => {
-    const [accepted, unclear] = [1, 2].map(tokenOf)
+    const [accepted, unclear] = [tokenOf(1), LETTERS_TOKEN]
     await install(accepted, unclear)
     answers.set(unclear, answer)
 
