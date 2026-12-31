@@ -28,18 +28,18 @@ describe("connect route", () => {
     expect(positions).toEqual([...positions].sort((a, b) => a - b))
   })
 
-  it("points each link at the contact file, the profiles, the resume, the posts and the privacy page", async () => {
+  it("points each link at the contact file, the profiles, the resume, the posts, the Wallet card and the privacy page", async () => {
     const html = await renderPage()
 
-    expect(linkTags(html).map((tag) => attribute(tag, "href"))).toEqual(["/andrew-smith.vcf", "https://linkedin.com/in/JamesAndrewSmith", "https://github.com/andrew-codes", "/James%20Andrew%20Smith%20-%20Resume.pdf", "/posts/", "/privacy/"])
+    expect(linkTags(html).map((tag) => attribute(tag, "href"))).toEqual(["/andrew-smith.vcf", "https://linkedin.com/in/JamesAndrewSmith", "https://github.com/andrew-codes", "/James%20Andrew%20Smith%20-%20Resume.pdf", "/posts/", "/andrew-smith.pkpass", "/privacy/"])
     expect(html).not.toMatch(/<a [^>]*\sdownload/)
   })
 
-  it("opens every link but the contact file in a new tab and says so", async () => {
+  it("opens every link but the two card files in a new tab and says so", async () => {
     const tags = linkTags(await renderPage())
 
-    expect(tags.map((tag) => [attribute(tag, "target"), attribute(tag, "rel")])).toEqual([[undefined, undefined], ...Array(5).fill(["_blank", "noopener"])])
-    expect(tags.map((tag) => attribute(tag, "aria-label"))).toEqual([undefined, "LinkedIn (opens in a new tab)", "GitHub (opens in a new tab)", "Resume (PDF, opens in a new tab)", "My posts (opens in a new tab)", "Privacy (opens in a new tab)"])
+    expect(tags.map((tag) => [attribute(tag, "target"), attribute(tag, "rel")])).toEqual([[undefined, undefined], ...Array(4).fill(["_blank", "noopener"]), [undefined, undefined], ["_blank", "noopener"]])
+    expect(tags.map((tag) => attribute(tag, "aria-label"))).toEqual([undefined, "LinkedIn (opens in a new tab)", "GitHub (opens in a new tab)", "Resume (PDF, opens in a new tab)", "My posts (opens in a new tab)", undefined, "Privacy (opens in a new tab)"])
   })
 
   it("opens the same resume as View Resume", async () => {

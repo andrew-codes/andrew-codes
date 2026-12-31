@@ -1,6 +1,6 @@
 import { showScrollbar } from "../support/scrollbar"
 import { setBrowserTextSize } from "../support/text"
-import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
+import { ANDROID, expectNoSpaceFor, IPHONE, visitAs, waitForStartup } from "../support/commands"
 
 describe("connect page", () => {
   const labels = ["Save my contact", "LinkedIn", "GitHub", "Resume", "My posts"]
@@ -32,7 +32,7 @@ describe("connect page", () => {
       expect(resume.top - linkedin.bottom, "gap between rows").to.be.closeTo(12, 1)
     })
     buttons().each(($button) => cy.wrap($button).should("have.css", "font-size", "16px"))
-    cy.get('img[alt="Add to Apple Wallet"]').should("be.visible").and(([badge]) => expect((badge as HTMLImageElement).naturalWidth).to.be.greaterThan(0))
+    cy.get('[aria-label="Add to Apple Wallet"] svg').should("be.visible")
     cy.document().should(({ documentElement }) => {
       expect(documentElement.scrollHeight).to.be.at.most(690)
       expect(documentElement.scrollWidth).to.be.at.most(393)
@@ -147,17 +147,15 @@ describe("connect page", () => {
   it("offers no Wallet card on Android", () => {
     visitAs("/connect", ANDROID)
 
-    // The badge is added once the page has started, so its absence means
-    // nothing before that.
     waitForStartup()
-    cy.get('a[href$=".pkpass"]').should("not.exist")
+    expectNoSpaceFor('a[href$=".pkpass"]')
   })
 
   it("offers no Wallet card on a desktop", () => {
     cy.visit("/connect")
 
     waitForStartup()
-    cy.get('a[href$=".pkpass"]').should("not.exist")
+    expectNoSpaceFor('a[href$=".pkpass"]')
   })
 
   // The unit tests check the committed card's words and signature, so the badge
@@ -165,7 +163,7 @@ describe("connect page", () => {
   it("serves the signed card file the badge links to", () => {
     visitAs("/connect", IPHONE)
 
-    cy.get('img[alt="Add to Apple Wallet"]')
+    cy.get('[aria-label="Add to Apple Wallet"]')
       .parent("a")
       .invoke("attr", "href")
       .then((href) => {

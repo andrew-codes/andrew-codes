@@ -1,5 +1,5 @@
 import { setBrowserTextSize } from "../support/text"
-import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
+import { ANDROID, expectNoSpaceFor, IPHONE, visitAs, waitForStartup } from "../support/commands"
 
 describe("connect with me page", () => {
   it("is reachable from the Connect / Resume button on the home page", () => {
@@ -43,16 +43,15 @@ describe("connect with me page", () => {
     cy.viewport(393, 690)
     visitAs("/connect-with-me", IPHONE)
 
-    cy.get('img[alt="Add to Apple Wallet"]')
+    cy.get('[aria-label="Add to Apple Wallet"]')
       .scrollIntoView()
       .should("be.visible")
-      .and(([badge]) => expect((badge as HTMLImageElement).naturalWidth).to.be.greaterThan(0))
       .parent("a")
       .should(([link]) => {
         expect(link.getAttribute("href")).to.eq("/andrew-smith.pkpass")
-        expect(link.getBoundingClientRect().width, "only the badge is pressable").to.be.closeTo(link.querySelector("img")!.getBoundingClientRect().width, 1)
+        expect(link.getBoundingClientRect().width, "only the badge is pressable").to.be.closeTo(link.querySelector("svg")!.getBoundingClientRect().width, 1)
       })
-    cy.get('img[alt="Add to Apple Wallet"]').should(([badge]) => {
+    cy.get('[aria-label="Add to Apple Wallet"] svg').should(([badge]) => {
       const image = badge.getBoundingClientRect()
       const list = badge.closest("section")!.querySelector("ul")!.getBoundingClientRect()
       expect(image.top - list.bottom, "clear of the last card").to.be.at.least(12)
@@ -87,11 +86,9 @@ describe("connect with me page", () => {
       if (userAgent) visitAs("/connect-with-me", userAgent)
       else cy.visit("/connect-with-me")
 
-      // The badge is added once the page has started, so its absence means
-      // nothing before that.
       waitForStartup()
-      cy.get('a[href$=".pkpass"]').should("not.exist")
-      cy.contains("a", "Privacy").should("not.exist")
+      expectNoSpaceFor('a[href$=".pkpass"]')
+      expectNoSpaceFor('a[href="/privacy/"]')
     })
   }
 
@@ -109,12 +106,12 @@ describe("connect with me page", () => {
         visitAs(path, IPHONE)
 
         cy.get("html").should("have.css", "font-size", "48px")
-        cy.get('img[alt="Add to Apple Wallet"]').should(([badge]) => {
+        cy.get<SVGSVGElement>('[aria-label="Add to Apple Wallet"] svg').should(([badge]) => {
           const { left, right, width, height } = badge.getBoundingClientRect()
           expect(left).to.be.at.least(0)
           expect(right).to.be.at.most(320)
-          const artwork = badge as HTMLImageElement
-          expect(width / height, "Apple's proportions").to.be.closeTo(artwork.naturalWidth / artwork.naturalHeight, 0.05)
+          const artwork = badge.viewBox.baseVal
+          expect(width / height, "Apple's proportions").to.be.closeTo(artwork.width / artwork.height, 0.05)
         })
       })
     }

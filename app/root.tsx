@@ -6,11 +6,12 @@ import { type FC } from "react"
 import { useAnalytics } from "./analytics/useAnalytics"
 import Baseline from "./components/Baseline"
 import { feed, profile } from "./data/profile"
+import { iPhoneAttribute, markIPhoneScript } from "./libs/iphone"
 import theme from "./theme"
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-US">
+    <html lang="en-US" {...iPhoneAttribute()}>
       <head>
         {/*
           Charset must be declared as a literal tag here, as the first child of
@@ -26,6 +27,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           text mismatch once the client re-renders the correctly-decoded string.
         */}
         <meta charSet="utf-8" />
+        <script dangerouslySetInnerHTML={{ __html: markIPhoneScript }} />
         <meta name="emotion-insertion-point" content="" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="keywords" content={`Software Engineer, ${profile.currentRole.title}, Tech Lead, Full Stack Developer, JavaScript, React, Node.js`} />

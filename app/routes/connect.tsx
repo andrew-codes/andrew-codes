@@ -11,6 +11,7 @@ import type { LoaderFunctionArgs, MetaFunction } from "react-router"
 import { useLoaderData } from "react-router"
 import AddToWalletBadge from "../components/AddToWalletBadge"
 import { contactCard, getSocialLink, profile } from "../data/profile"
+import { onIPhone } from "../libs/iphone"
 import { buildMeta, toCanonicalUrl } from "../libs/meta"
 import { resumeHref } from "../libs/resume"
 
@@ -109,7 +110,7 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
         maxWidth: "100%",
         mt: 2,
         // Smaller below the Wallet badge, so that the card still fits an iPhone screen.
-        'a[href$=".pkpass"] + &': { width: "9rem", mt: 1.5 },
+        [onIPhone]: { width: "9rem", mt: 1.5 },
         borderRadius: "md",
         overflow: "hidden",
         "& svg": {
