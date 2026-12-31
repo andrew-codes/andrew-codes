@@ -46,6 +46,8 @@ type ResumeEducation = {
   school: string
   degree: string
   field: string
+  // City level only.
+  location: string
 }
 
 type ResumeCommunityItem = {
@@ -64,7 +66,7 @@ type Resume = {
 
 const resume = {
   summary:
-    "Principal software engineer with expansive experience designing scalable, high-impact front-end systems at enterprise scale. Technical lead building a native, AI-native desktop application from zero to production. Proven leader in front-end architecture, developer experience, and testing strategy using React.js, TypeScript, and GraphQL. Trusted mentor across teams for building sustainable engineering practices. Enjoy mentoring and contributing to open source, including contributions to Gatsby and Cypress. Use system languages C# and Node.js to build scalable, distributed systems deployed with Kubernetes, Docker, and cloud native solutions.",
+    "Principal software engineer with expansive experience designing scalable, high-impact front-end systems at enterprise scale. Technical lead building a native, AI-native desktop application from zero to production. Proven leader in front-end architecture, developer experience, and testing strategy using React.js, TypeScript, and GraphQL. Trusted mentor across teams for building sustainable engineering practices. Enjoy mentoring and contributing to open source, including contributions to Gatsby and Cypress. Co-founder of ReactATL Meetup of over 4K members. Delivered 7 workshops and presentations at major conferences, focused on React.js, Redux, and GraphQL. Use system languages C# and Node.js to build scalable, distributed systems deployed with Kubernetes, Docker, and cloud native solutions.",
 
   skills: [
     {
@@ -166,11 +168,11 @@ const resume = {
     { company: "Columbus Technical College", title: "Adjunct Faculty" },
   ],
 
-  education: [{ school: "Columbus State University", degree: "Bachelor of Science (BS)", field: "Computer Science" }],
+  education: [{ school: "Columbus State University", degree: "Bachelor of Science (BS)", field: "Computer Science", location: "Columbus, GA" }],
 
   talksAndOss: [
     { label: "Mentor and open source contributor, including contributions to Gatsby and Cypress" },
-    { label: "Co-founder of ReactATL Meetup, a community of over 4K members" },
+    { label: "Co-founder of ReactATL Meetup of over 4K members" },
     { label: "Delivered 7 workshops and presentations at major conferences, focused on React.js, Redux, and GraphQL" },
   ],
 } satisfies Resume

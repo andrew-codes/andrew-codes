@@ -170,10 +170,10 @@ describe("projects and companies", () => {
     expect(post).toMatchObject({ projects: ["forecaster"], technologies: ["jest"], companies: ["microsoft"] })
   })
 
-  it("builds the company registry from the resume slugs plus recommender-only organisations", () => {
+  it("builds the company registry from the resume slugs plus organisations without a full resume entry", () => {
     const slugs = graph.companies.map((company) => company.slug)
 
-    expect(slugs).toEqual(expect.arrayContaining(["microsoft", "versionone-collabnet", "calendly", "amazon-studios"]))
+    expect(slugs).toEqual(expect.arrayContaining(["microsoft", "versionone-collabnet", "matrix-professional-services", "calendly", "amazon-studios"]))
     expect(new Set(slugs).size).toBe(slugs.length)
     // The resume's own entry wins for a slug both sources name.
     expect(graph.companies.find((company) => company.slug === "experience")?.name).toBe("Experience")

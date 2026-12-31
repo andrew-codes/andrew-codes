@@ -54,6 +54,12 @@ describe("renderResumeMarkdown", () => {
     expect(markdown).toContain("### Staff-level Software Engineer, Microsoft\n\nDecember 2020 - March 2025, Atlanta, GA")
   })
 
+  // The machine copies say what the published resume PDF says.
+  it("carries the PDF's community sentences and the school's city", () => {
+    expect(markdown).toContain("including contributions to Gatsby and Cypress. Co-founder of ReactATL Meetup of over 4K members. Delivered 7 workshops and presentations at major conferences, focused on React.js, Redux, and GraphQL.")
+    expect(markdown).toContain("- Bachelor of Science (BS) in Computer Science, Columbus State University, Columbus, GA")
+  })
+
   // The published resume PDF lists Matrix as one line, not as a full job.
   it("lists Matrix with the additional roles only", () => {
     expect(markdown).toContain("- Matrix Professional Services, Senior Software Engineer")
