@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { vi } from "vitest"
@@ -20,14 +20,34 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 type Registration = { device_id: string; push_token: string }
 type Totals = { phones: number; day: string; written: number }
 
-// The statements of the migration, for a database of a test's own.
-const readMigration = async () => unstable_splitSqlQuery(await readFile(join(root, "worker/migrations/0001_wallet_registrations.sql"), "utf8"))
+const migrations = join(root, "worker/migrations")
 
-const startWalletWorker = async () => {
+// The statements of the migrations, in order, for a database of a test's own.
+const readMigrations = async () => {
+  const files = (await readdir(migrations)).sort()
+  return (await Promise.all(files.map(async (file) => unstable_splitSqlQuery(await readFile(join(migrations, file), "utf8"))))).flat()
+}
+
+// "apple" names a Worker that answers in place of the certificate binding.
+const startWalletWorker = async ({ apple }: { apple?: string } = {}) => {
   const assets = await mkdtemp(join(tmpdir(), "wallet-assets-"))
   const { name, compatibility_date, compatibility_flags, d1_databases, ratelimits } = unstable_readConfig({ config: join(root, "wrangler.toml") })
   const options = () => ({
-    workers: [{ config: { name, main: join(root, "worker/src/index.ts"), compatibility_date, compatibility_flags, d1_databases, ratelimits, assets: { directory: assets, binding: "ASSETS" } } }],
+    workers: [
+      {
+        config: {
+          name,
+          main: join(root, "worker/src/index.ts"),
+          compatibility_date,
+          compatibility_flags,
+          d1_databases,
+          ratelimits,
+          assets: { directory: assets, binding: "ASSETS" },
+          ...(apple && { services: [{ binding: "WALLET_SIGNAL", service: "apple" }] }),
+        },
+      },
+      ...(apple ? [{ config: { name: "apple", main: apple, compatibility_date } }] : []),
+    ],
   })
 
   const server = createTestHarness(options())
@@ -47,7 +67,7 @@ const startWalletWorker = async () => {
       .run<Row>()
     return results
   }
-  for (const statement of await readMigration()) await run(statement)
+  for (const statement of await readMigrations()) await run(statement)
 
   return {
     // Reached through the running Worker, as a phone reaches it.
@@ -55,6 +75,8 @@ const startWalletWorker = async () => {
     url: () => url.href,
     // For calling the handler itself with other limits or another address.
     env: () => env,
+    // Runs the schedule's handler, as Cloudflare does.
+    scheduled: () => server.getWorker().scheduled({ cron: "*/5 * * * *", scheduledTime: new Date() }),
     run,
     registrations: () => run<Registration>("SELECT device_id, push_token FROM registrations ORDER BY device_id"),
     totals: async () => (await run<Totals>("SELECT phones, day, written FROM registration_totals"))[0],
@@ -62,12 +84,12 @@ const startWalletWorker = async () => {
     setState: async (registrations: readonly Registration[], { day, written }: Omit<Totals, "phones">) => {
       await env.WALLET_DB.batch([
         env.WALLET_DB.prepare("DELETE FROM registrations").bind(),
-        ...registrations.map((row) => env.WALLET_DB.prepare("INSERT INTO registrations VALUES (?1, ?2, hex(randomblob(16)))").bind(row.device_id, row.push_token)),
+        ...registrations.map((row) => env.WALLET_DB.prepare("INSERT INTO registrations (device_id, push_token, generation) VALUES (?1, ?2, hex(randomblob(16)))").bind(row.device_id, row.push_token)),
         env.WALLET_DB.prepare("UPDATE registration_totals SET day = ?1, written = ?2").bind(day, written),
       ])
     },
     // Deploys a card file, or takes it down.
-    publish: async (card: string | undefined) => {
+    publish: async (card: string | Uint8Array | undefined) => {
       const file = join(assets, walletCard.path)
       await (card === undefined ? rm(file, { force: true }) : writeFile(file, card))
       await server.update(options())
@@ -82,5 +104,5 @@ const startWalletWorker = async () => {
 
 type WalletWorker = Awaited<ReturnType<typeof startWalletWorker>>
 
-export { readMigration, startWalletWorker }
+export { readMigrations, startWalletWorker }
 export type { Registration, Totals, WalletWorker }

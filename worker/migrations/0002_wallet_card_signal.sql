@@ -1,0 +1,38 @@
+-- Which details of the Apple Wallet card phones have been told about, so that
+-- each phone is signalled once when the published card shows something new
+-- (worker/src/wallet-signal.ts). "Details" is the code that
+-- app/libs/wallet-card/details.ts reads from a card.
+CREATE TABLE card_signal (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  -- The published card's details at the last check.
+  seen TEXT,
+  -- The details every phone was last told. Empty until the first check.
+  told TEXT,
+  -- The details being sent: the last ones seen on two checks in a row.
+  target TEXT,
+  -- When phones began waiting for them (Unix seconds).
+  since INTEGER,
+  failed INTEGER NOT NULL DEFAULT 0,
+  -- Where the queue of waiting phones was left, so that phones Apple refuses
+  -- take turns and cannot keep others waiting. It is a random code of this
+  -- site's own, which says nothing about a phone once the phone is gone.
+  last_tried TEXT NOT NULL DEFAULT '',
+  -- A check holds the table until then, so that only one sends at a time.
+  busy_until INTEGER NOT NULL DEFAULT 0
+);
+
+INSERT INTO card_signal (id) VALUES (1);
+
+-- The details this phone was last told. Without any, it counts as told what
+-- every phone was: the Worker from before this migration stores none.
+ALTER TABLE registrations ADD COLUMN told TEXT;
+-- The details Apple is being asked to tell this phone, kept until the answer
+-- says whether it was. A phone whose answer never came may have them.
+ALTER TABLE registrations ADD COLUMN asking TEXT;
+
+-- Marking a phone is not a registration, so it must not count against the
+-- day's limit on those.
+DROP TRIGGER registration_renewed;
+CREATE TRIGGER registration_renewed AFTER UPDATE OF device_id, push_token, generation ON registrations BEGIN
+  UPDATE registration_totals SET written = CASE WHEN day >= date('now') THEN written + 1 ELSE 1 END, day = max(day, date('now'));
+END;

@@ -53,17 +53,24 @@ post slug, every tag, plus `/robots.txt`, `/sitemap.xml`, `/feed.xml`, `/search-
   addresses answer 404.
   - Locally, `yarn start` does not serve it; `yarn start:cf` does, once
     `yarn wrangler d1 migrations apply WALLET_DB --local` has made its tables.
+  - A deploy that changes what the card shows signals the phones by itself,
+    from the 5 minute schedule (`worker/src/wallet-signal.ts`).
+    `/wallet/status` says whether that is done, and the `Wallet card` workflow
+    fails when a merged card is not done in 45 minutes. The schedule does not
+    run on previews.
   - A deploy does not migrate the live database. Before a change that needs a
     new file in `worker/migrations` merges, ask the owner, then run the same
     command with `--remote` and a token that can edit D1. The live Worker must
     keep working on the new tables until the deploy.
-  - After a new card file is live, run `scripts/signal-wallet-cards.ts` by hand,
-    as its header says, or phones keep the old card.
 - The Apple Wallet card (`app/public/andrew-smith.pkpass`) is signed by hand and
   committed. After changing the name, job, links or headshot, sign it again with
   the command at the top of `scripts/sign-wallet-card.ts`, not through `yarn`,
   so that fewer processes hold the signing key. The key stays out of this
-  repository.
+  repository. The script leaves a card that would show nothing new as it is.
+- Two certificates end in January 2028: the one that signs the card (Jan 29,
+  `app/libs/wallet-card/certificates/`) and the one that sends the signals
+  (Jan 30, held by Cloudflare, `wrangler.toml`). Renew both in December 2027,
+  then sign the card with `--renew`.
 - `yarn start` (the Vite dev server) does per-request SSR and is **not**
 representative of production rendering behavior for anything time-, locale-,
 or environment-sensitive. To reproduce a production-only rendering bug

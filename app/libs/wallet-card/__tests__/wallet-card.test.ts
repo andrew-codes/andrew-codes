@@ -9,8 +9,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { getSocialLink, profile } from "../../../data/profile"
 import { walletCard } from "../../../data/wallet-card"
 import { toCanonicalUrl } from "../../meta"
+import { readCardDetails } from "../details"
 import { buildPassImages } from "../images.server"
-import { writeWalletCard } from "../sign.server"
+import { buildCardFiles, writeWalletCard } from "../sign.server"
 
 const entry = (card: string, name: string) => execFileSync("unzip", ["-p", card, name], { maxBuffer: 16 * 1024 * 1024 })
 const entries = (card: string) => execFileSync("unzip", ["-Z1", card]).toString().trim().split("\n")
@@ -213,15 +214,14 @@ describe("the signed card the site serves", () => {
     ])
   })
 
-  // The name on iOS 27 is only pixels, so the served picture is held against what
-  // today's profile draws. Edges are smoothed a little differently from one
-  // system to another, so only pixels far apart in color count.
-  it.each(["artwork@2x.png", "artwork@3x.png"])("matches a fresh render of today's profile in %s", async (picture) => {
-    const pixels = async (image: Buffer) => sharp(image).removeAlpha().raw().toBuffer()
-    const [shown, drawn] = await Promise.all([pixels(entry(served, picture)), pixels((await buildPassImages())[picture])])
+  // Intent: "only if the card details change". The details are the manifest, so
+  // signing today must list what the served card lists: its words, colors, links
+  // and every picture. The name on iOS 27 is only pixels.
+  it("is the card that signing today's profile would list, file for file", async () => {
+    const { passTypeIdentifier, teamIdentifier } = passOf(served)
+    const files = await buildCardFiles({ passTypeIdentifier, teamIdentifier }, new Uint8Array(readFileSync(served)).buffer)
 
-    expect(shown.length).toBe(drawn.length)
-    expect(shown.reduce((apart, value, at) => apart + (Math.abs(value - drawn[at]) > 96 ? 1 : 0), 0)).toBeLessThan(150)
+    expect(JSON.parse(files["manifest.json"] as string), "The served card is out of date. Sign it again with scripts/sign-wallet-card.ts.").toEqual(JSON.parse(entry(served, "manifest.json").toString()))
   })
 
   // Apple's intermediate is the trust anchor: the project holds no Apple root.
@@ -259,6 +259,81 @@ describe("the signed card the site serves", () => {
     expect(pass.description).toBe(`${profile.displayName}'s business card`)
     expect(pass.barcodes[0].message).toBe(pageUrl)
   })
+})
+
+// Intent: "only if the card details change in a deployment". Signing again
+// without a change must not read as one, on this computer or another.
+describe("signing a card again", () => {
+  let directory: string
+  let card: string
+
+  const details = async () => readCardDetails(new Uint8Array(readFileSync(card)).buffer)
+  const sign = async (options?: { renew: boolean }) => writeWalletCard(card, await standInMaterial(directory), options)
+
+  beforeAll(async () => {
+    directory = await mkdtemp(join(tmpdir(), "wallet-card-again-test-"))
+    standInCertificates(directory)
+    mkdirSync(join(directory, "public"))
+    card = join(directory, "public", "card.pkpass")
+  }, 30_000)
+
+  afterAll(() => rm(directory, { recursive: true, force: true }))
+
+  // Puts the card together again with one picture redrawn, as another computer
+  // would have drawn it: every color value moved by so much.
+  const redraw = async (name: string, by: number) => {
+    const { data, info } = await sharp(entry(card, name)).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    for (let at = 0; at < data.length; at++) data[at] = data[at] < 128 ? data[at] + by : data[at] - by
+    const work = join(directory, "redrawn")
+    mkdirSync(work, { recursive: true })
+    execFileSync("unzip", ["-o", "-q", card, "-d", work])
+    await sharp(data, { raw: info }).png().toFile(join(work, name))
+    const manifest = JSON.parse(readFileSync(join(work, "manifest.json"), "utf8"))
+    manifest[name] = createHash("sha1").update(readFileSync(join(work, name))).digest("hex")
+    writeFileSync(join(work, "manifest.json"), JSON.stringify(manifest))
+    execFileSync("zip", ["-X", "-q", "-r", card, "."], { cwd: work })
+    return entry(card, name)
+  }
+
+  it("leaves the card alone when it would show nothing new, and signs it when told to renew with the same details", async () => {
+    await expect(sign()).resolves.toBe(true)
+    const [first, shown] = [readFileSync(card), await details()]
+
+    await expect(sign()).resolves.toBe(false)
+    expect(readFileSync(card).equals(first)).toBe(true)
+
+    await expect(sign({ renew: true })).resolves.toBe(true)
+    expect(await details()).toBe(shown)
+  }, 30_000)
+
+  it("keeps a picture that differs only as a redraw does, and replaces one that differs more", async () => {
+    await sign()
+    const redrawn = await redraw("thumbnail@2x.png", 2)
+    const shown = await details()
+
+    await expect(sign()).resolves.toBe(false)
+    await sign({ renew: true })
+    expect(entry(card, "thumbnail@2x.png").equals(redrawn)).toBe(true)
+    expect(await details()).toBe(shown)
+
+    const changed = await redraw("thumbnail@2x.png", 3)
+    await expect(sign()).resolves.toBe(true)
+    expect(entry(card, "thumbnail@2x.png").equals(changed)).toBe(false)
+  }, 30_000)
+
+  it("writes a new card when its words change", async () => {
+    await sign()
+    const shown = await details()
+    const owner = profile.currentRole.title
+
+    try {
+      Object.assign(profile.currentRole, { title: "The next role" })
+      await expect(sign()).resolves.toBe(true)
+    } finally {
+      Object.assign(profile.currentRole, { title: owner })
+    }
+    expect(await details()).not.toBe(shown)
+  }, 30_000)
 })
 
 // Intent: the signing key never leaves the signing step or outlives it, and a
@@ -356,7 +431,7 @@ ${after.replace("REAL", `"${real}"`)}
     shim("zip", `echo "$3" >> "${directory}/archives"\nexec REAL "$@"`)
     useShims()
 
-    await Promise.all([writeWalletCard(card, material), writeWalletCard(card, material)])
+    await Promise.all([writeWalletCard(card, material, { renew: true }), writeWalletCard(card, material, { renew: true })])
 
     const archives = (await noted("archives")).trim().split("\n")
     expect(new Set(archives.map((archive) => dirname(archive))).size).toBe(2)
