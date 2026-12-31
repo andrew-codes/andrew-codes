@@ -1,5 +1,5 @@
 import { setBrowserTextSize } from "../support/text"
-import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
+import { ANDROID, expectNoSpaceFor, IPHONE, visitAs, waitForStartup } from "../support/commands"
 
 describe("connect with me page", () => {
   it("is reachable from the Connect / Resume button on the home page", () => {
@@ -87,8 +87,8 @@ describe("connect with me page", () => {
       else cy.visit("/connect-with-me")
 
       waitForStartup()
-      cy.get('a[href$=".pkpass"]:visible').should("not.exist")
-      cy.get('a:contains("Privacy"):visible').should("not.exist")
+      expectNoSpaceFor('a[href$=".pkpass"]')
+      expectNoSpaceFor('a[href="/privacy/"]')
     })
   }
 

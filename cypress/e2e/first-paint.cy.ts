@@ -1,12 +1,12 @@
-import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
+import { ANDROID, expectNoSpaceFor, IPHONE, visitAs, waitForStartup } from "../support/commands"
 
 // Intent: "When I load the connect page the Apple wallet add button loads a
 // little later and causes a layout jitter." On an iPhone the badge is in its
 // place in the first frame that is painted, and nothing moves when the page's
 // scripts run. No other device is shown it, not even for a frame.
 //
-// Only Chromium, from version 145, gives the time of the first paint in a form
-// that names its frame. Safari does not give it.
+// It needs Chromium 145 or later: the first painted frame is found by the
+// paintTime of the browser's own record of that paint.
 describe("what the connect pages show from their first paint", { browser: { family: "chromium" } }, () => {
   type Frame = { at: number; pictures: string[]; layout: string[]; fonts: FontFaceSetLoadStatus }
 
@@ -16,16 +16,15 @@ describe("what the connect pages show from their first paint", { browser: { fami
   afterEach(() => stopRecording())
 
   const readFrame = (page: Document): Omit<Frame, "at"> => {
-    // What is transparent or hidden has a box too.
-    const drawn = Array.from(page.querySelectorAll("body *"), (element) => ({ element, box: element.getBoundingClientRect() })).filter(
-      ({ element, box }) => (box.width > 0 || box.height > 0) && element.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
-    )
-    const describeAs = (name: string | null, { width, height, left, top }: DOMRect) => `${name}: ${width}x${height} at ${left},${top}`
+    const boxes = Array.from(page.querySelectorAll("body *"), (element) => ({ element, box: element.getBoundingClientRect() })).filter(({ box }) => box.width > 0 || box.height > 0)
+    // What is transparent or hidden takes up space too, so it is named and not left out.
+    const describeAs = (name: string | null, element: Element, { width, height, left, top }: DOMRect) =>
+      `${element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? "" : "unseen "}${name}: ${width}x${height} at ${left},${top}`
 
     return {
       // The badge and the QR code, which are part of the page itself: an image could be drawn later than the page.
-      pictures: drawn.filter(({ element }) => element.matches('[role="img"] svg')).map(({ element, box }) => describeAs(element.closest(`[role="img"]`)!.getAttribute("aria-label"), box)),
-      layout: [`page: ${page.documentElement.scrollHeight}px tall`, ...drawn.map(({ element, box }) => describeAs(element.tagName, box))],
+      pictures: boxes.filter(({ element }) => element.matches('[role="img"] svg')).map(({ element, box }) => describeAs(element.closest(`[role="img"]`)!.getAttribute("aria-label"), element, box)),
+      layout: [`page: ${page.documentElement.scrollHeight}px tall`, ...boxes.map(({ element, box }) => describeAs(element.tagName, element, box))],
       // Read last: measuring the text is what starts the loading of a font.
       fonts: page.fonts.status,
     }
@@ -97,7 +96,7 @@ describe("what the connect pages show from their first paint", { browser: { fami
     it(`has the Wallet badge in its place on an iPhone on ${path}`, () => {
       cy.viewport(393, 690)
       recordFrames(path, IPHONE).then((frames) => {
-        expect(frames.started.pictures.join(), "pictures on the page").to.contain(badge)
+        expect(frames.started.pictures.join("\n"), "pictures on the page").to.match(new RegExp(`^${badge}:`, "m"))
         expectNothingMoves(frames)
       })
     })
@@ -105,9 +104,10 @@ describe("what the connect pages show from their first paint", { browser: { fami
     it(`shows no Wallet badge and leaves no gap for it on Android on ${path}`, () => {
       cy.viewport(393, 690)
       recordFrames(path, ANDROID).then((frames) => {
-        expect(frames.started.pictures.join(), "pictures on the page").not.to.contain(badge)
+        expect(frames.started.pictures.join("\n"), "pictures on the page").not.to.contain(badge)
         expectNothingMoves(frames)
       })
+      expectNoSpaceFor('a[href$=".pkpass"]')
     })
   }
 })

@@ -1,6 +1,6 @@
 import { showScrollbar } from "../support/scrollbar"
 import { setBrowserTextSize } from "../support/text"
-import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
+import { ANDROID, expectNoSpaceFor, IPHONE, visitAs, waitForStartup } from "../support/commands"
 
 describe("connect page", () => {
   const labels = ["Save my contact", "LinkedIn", "GitHub", "Resume", "My posts"]
@@ -148,14 +148,14 @@ describe("connect page", () => {
     visitAs("/connect", ANDROID)
 
     waitForStartup()
-    cy.get('a[href$=".pkpass"]:visible').should("not.exist")
+    expectNoSpaceFor('a[href$=".pkpass"]')
   })
 
   it("offers no Wallet card on a desktop", () => {
     cy.visit("/connect")
 
     waitForStartup()
-    cy.get('a[href$=".pkpass"]:visible').should("not.exist")
+    expectNoSpaceFor('a[href$=".pkpass"]')
   })
 
   // The unit tests check the committed card's words and signature, so the badge
