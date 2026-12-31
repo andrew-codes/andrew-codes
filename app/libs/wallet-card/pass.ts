@@ -59,7 +59,8 @@ const buildPass = ({ passTypeIdentifier, teamIdentifier }: PassIdentity) => {
       primaryFields: [{ ...name, label: company }],
       footerFields: [role],
       // Under the card, so that someone new to Wallet need not open its details.
-      additionalInfoFields: [link("connect", "Connect with me", CARD_PAGE_URL, CARD_PAGE_WORDS)],
+      // The address alone: Wallet shows an HTML link there as its markup.
+      additionalInfoFields: [{ key: "connect", label: "Connect with me", value: CARD_PAGE_URL }],
       backFields,
     },
     generic: {

@@ -209,10 +209,14 @@ describe("the signed card the site serves", () => {
     expect({ webServiceURL, serialNumber, authenticationToken, passTypeIdentifier }).toEqual(expected)
   })
 
-  // Intent: the link choice, "a link under the card", with the card page renamed
-  // and the posts and resume added to the details.
-  it("links to the card page from the section under the card", () => {
-    expect(passOf(served).posterGeneric.additionalInfoFields).toEqual([expect.objectContaining({ label: "Connect with me", ...link(pageUrl, "Contact and all my links") })])
+  // Intent: the link choice, "a link under the card", and "the connect with me
+  // link at the bottom of the wallet card shows an HTML anchor link as text".
+  // Wallet shows markup there as written, so the field is the address alone.
+  it("gives the card page's address, without markup, in the section under the card", () => {
+    const fields = passOf(served).posterGeneric.additionalInfoFields
+
+    expect(fields).toEqual([expect.objectContaining({ label: "Connect with me", value: pageUrl })])
+    expect(fields[0]).not.toHaveProperty("attributedValue")
   })
 
   it("names the profile's owner and opens the card page from its QR code", () => {
