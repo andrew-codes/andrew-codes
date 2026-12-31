@@ -10,6 +10,10 @@ CREATE TABLE card_signal (
   told TEXT,
   -- The details being sent: the last ones seen on two checks in a row.
   target TEXT,
+  -- Details of a card the site sent to a phone it could not name, while phones
+  -- waited or that card was not both told and being sent. Empty text for more
+  -- than one, or one that could not be read.
+  handed TEXT,
   -- When phones began waiting, or may have (Unix seconds). Empty says that
   -- none does, so a check with nothing to do reads no phones.
   since INTEGER,
@@ -19,7 +23,9 @@ CREATE TABLE card_signal (
   -- site's own, which says nothing about a phone once the phone is gone.
   last_tried TEXT NOT NULL DEFAULT '',
   -- A check holds the table until then, so that only one sends at a time.
-  busy_until INTEGER NOT NULL DEFAULT 0
+  busy_until INTEGER NOT NULL DEFAULT 0,
+  -- How many checks have begun asking Apple.
+  sends INTEGER NOT NULL DEFAULT 0
 );
 
 INSERT INTO card_signal (id) VALUES (1);
@@ -28,17 +34,20 @@ INSERT INTO card_signal (id) VALUES (1);
 -- every phone was: the Worker from before this migration stores none.
 ALTER TABLE registrations ADD COLUMN told TEXT;
 -- Details of a card the site handed this phone that it was not told of, kept
--- until Apple accepts a signal. The phone may have them.
+-- until Apple accepts a signal. The phone may have them. Empty for a card that
+-- could not be read.
 ALTER TABLE registrations ADD COLUMN served TEXT;
+-- card_signal.sends when the phone was handed a card other than the one being
+-- sent, so that the answer to that send does not mark it.
+ALTER TABLE registrations ADD COLUMN overtaken_in INTEGER;
 
 -- A check looks phones up by push token, and reads of the whole table for each
 -- would use up the database's daily allowance.
 CREATE INDEX registrations_push_token ON registrations (push_token);
 
 -- Marking a phone is not a registration, so it must not count against the
--- day's limit on those. A mark can give a row a new generation, so that column
--- alone does not count; registering always writes the push token too.
+-- day's limit on those.
 DROP TRIGGER registration_renewed;
-CREATE TRIGGER registration_renewed AFTER UPDATE OF device_id, push_token ON registrations BEGIN
+CREATE TRIGGER registration_renewed AFTER UPDATE OF device_id, push_token, generation ON registrations BEGIN
   UPDATE registration_totals SET written = CASE WHEN day >= date('now') THEN written + 1 ELSE 1 END, day = max(day, date('now'));
 END;

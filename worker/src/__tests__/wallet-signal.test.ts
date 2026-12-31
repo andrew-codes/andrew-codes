@@ -153,6 +153,17 @@ const phone = (method: "POST" | "DELETE", device: string, pushToken: string) => 
   return worker.fetch(`/wallet/v1/devices/${device}/registrations/pass.codes.andrew.card/andrew-smith`, init)
 }
 const whatChanged = (device: string) => `/wallet/v1/devices/${device}/registrations/pass.codes.andrew.card`
+const registrationOf = (device: string) => `${whatChanged(device)}/andrew-smith`
+const authorization = { Authorization: `ApplePass ${walletCard.authenticationToken}` }
+const register = (pushToken: string) => ({ method: "POST", headers: authorization, body: JSON.stringify({ pushToken }) })
+
+// The Worker's handler, run from here against the running Worker's database.
+const askSite = (path: string, env = worker.env(), init?: RequestInit) => handleWallet(new Request(`https://andrew.codes${path}`, init), env)
+// The running Worker with another card than the published one, as when a deploy
+// lands between two statements.
+const serving = (card: Uint8Array) => ({ ...worker.env(), ASSETS: { fetch: async () => new Response(card as BodyInit, { headers: { ETag: `"${detailsOf(card)}"` } }) } })
+// The bytes Wallet gets. It names no phone when it asks for them.
+const download = async (env = worker.env()) => Buffer.from(await (await askSite("/wallet/v1/passes/pass.codes.andrew.card/andrew-smith", env, { headers: authorization })).arrayBuffer())
 
 type Meta = { rows_read: number; rows_written: number }
 type Statement = ReturnType<WalletDatabase["prepare"]>
@@ -204,7 +215,7 @@ const install = async (...pushTokens: string[]) => {
 
 beforeEach(async () => {
   await deploy(cards.today)
-  await worker.run("UPDATE card_signal SET seen = NULL, told = NULL, target = NULL, since = NULL, failed = 0, busy_until = 0")
+  await worker.run("UPDATE card_signal SET seen = NULL, told = NULL, target = NULL, handed = NULL, since = NULL, failed = 0, busy_until = 0")
   await worker.setState([], { day: "", written: 0 })
   contacts = []
   answers = new Map()
@@ -430,19 +441,186 @@ describe("after a deploy that changes what the card shows", () => {
     await install(tokenOf(1))
     await deploy(cards.next)
     await check()
+    let fetched = Buffer.alloc(0)
     // A deploy lands while Apple is asked, and the phone fetches what it serves.
-    const newer = { ...worker.env(), ASSETS: { fetch: async () => new Response(cards.third as BodyInit, { headers: { ETag: '"third"' } }) } }
     await checkFromHere({
       send: async () => {
-        await handleWallet(new Request(`https://andrew.codes${whatChanged("phone-0")}`), newer)
+        await askSite(whatChanged("phone-0"), serving(cards.third))
+        fetched = await download(serving(cards.third))
         return new Response(null)
       },
     })
+    expect(fetched.equals(cards.third)).toBe(true)
 
     await check()
 
     expect(signalled()).toEqual([tokenOf(1)])
     expect((await status()).state).toBe("done")
+  })
+
+  // Intent: the owner's choice to signal possible recipients. Wallet asks what
+  // changed, then downloads without naming the phone, and a deploy can land
+  // between the two.
+  it("signals every phone when a card that was downloaded is taken back before two checks read it", async () => {
+    await install(tokenOf(1), tokenOf(2))
+    await asked()
+    await deploy(cards.next)
+    expect((await download()).equals(cards.next)).toBe(true)
+
+    await deploy(cards.today)
+    expect((await status()).state).toBe("waiting")
+    await check()
+
+    expect(signalled()).toEqual([tokenOf(1), tokenOf(2)])
+    expect((await download()).equals(cards.today)).toBe(true)
+    expect((await status()).state).toBe("done")
+    contacts = []
+    await checkTwice()
+    expect(contacts).toEqual([])
+  })
+
+  it("signals a phone again when two cards went out unnamed and the later one stayed", async () => {
+    const [told, refused] = tokens(2)
+    await install(told, refused)
+    answers.set(refused, { status: 429, reason: "TooManyRequests" })
+    await deploy(cards.third)
+    await checkTwice()
+    await deploy(cards.next)
+    await download()
+    await deploy(cards.third)
+    await download()
+    contacts = []
+
+    await check()
+
+    expect(signalled()).toEqual([told, refused])
+  })
+
+  it("signals every phone that may have a withdrawn card, wherever the check that finds it is stopped", async () => {
+    for (let steps = 1; steps < 6; steps++) {
+      await deploy(cards.today)
+      await worker.run("UPDATE card_signal SET seen = NULL, told = NULL, target = NULL, handed = NULL, since = NULL, busy_until = 0")
+      await install(tokenOf(1))
+      await deploy(cards.next)
+      await download()
+      await deploy(cards.today)
+      contacts = []
+      let run = 0
+      await checkFromHere({
+        before: () => {
+          if (run++ >= steps) throw new Error("stopped")
+        },
+        send: async () => new Response(null),
+      }).catch((error: Error) => expect(error.message).toBe("stopped"))
+      await worker.run("UPDATE card_signal SET busy_until = 0")
+
+      await check()
+
+      expect(contacts.length, `stopped after ${steps} statements`).toBeGreaterThan(0)
+    }
+  })
+
+  it("signals nobody for downloads of the card everyone was told about", async () => {
+    await install(tokenOf(1))
+    await download()
+    await checkTwice()
+
+    expect(contacts).toEqual([])
+    expect((await status()).state).toBe("done")
+  })
+
+  it("notes the card in the write that stores the phone, so a Worker stopped right after it loses nothing", async () => {
+    const [first, late] = tokens(2)
+    await install(first)
+    await deploy(cards.next)
+    const env = worker.env()
+    const stopping: WalletDatabase = {
+      prepare: env.WALLET_DB.prepare,
+      batch: async (statements) => {
+        await env.WALLET_DB.batch(statements)
+        throw new Error("stopped")
+      },
+    }
+    await expect(askSite(registrationOf("late-phone"), { ...env, WALLET_DB: stopping }, register(late))).rejects.toThrow("stopped")
+
+    await deploy(cards.today)
+    await check()
+
+    expect(signalled()).toEqual([late])
+  })
+
+  it("does not count a phone as told when the card it was handed could not be read", async () => {
+    const [first, late] = tokens(2)
+    await install(first)
+    await deploy(broken("its list of files does not unpack"))
+    expect((await phone("POST", "late-phone", late)).status).toBe(201)
+
+    await deploy(cards.today)
+    await check()
+
+    expect(signalled()).toEqual([late])
+    expect((await status()).state).toBe("done")
+  })
+
+  // Intent: the free daily allowance of the database is shared by the whole
+  // account (LIMITS in wallet.ts), and no limit counts these requests.
+  it.each([
+    ["is on its way", "next" as const],
+    ["is taken back half way", "today" as const],
+  ])("writes once, however often a phone asks what changed, while a change %s", async (_name, live) => {
+    await install(tokenOf(1))
+    await deploy(cards.next)
+    await check()
+    let written = 0
+    const env = worker.env()
+    const counting: WalletDatabase = {
+      prepare: env.WALLET_DB.prepare,
+      batch: async <Row>(statements: Statement[]) => {
+        const results = await env.WALLET_DB.batch<Row>(statements)
+        for (const result of results) written += (result as unknown as { meta: Meta }).meta.rows_written
+        return results
+      },
+    }
+    const askFiveTimes = async () => {
+      written = 0
+      for (let time = 0; time < 5; time++) await askSite(whatChanged("phone-0"), { ...serving(cards[live]), WALLET_DB: counting })
+      return written
+    }
+
+    // Before any signal is out, and then while one is.
+    const before = await askFiveTimes()
+    let during = 0
+    await checkFromHere({
+      send: async () => {
+        during = await askFiveTimes()
+        return new Response(null)
+      },
+    })
+
+    // The note, and the first time also the time it began to wait.
+    expect(before).toBeLessThanOrEqual(2)
+    expect(during).toBeLessThanOrEqual(1)
+  })
+
+  it("writes once, however often a card on its way is downloaded", async () => {
+    await install(tokenOf(1))
+    await deploy(cards.next)
+    let written = 0
+    const env = worker.env()
+    const watch = (statement: Statement): Statement => ({
+      bind: (...values) => watch(statement.bind(...values)),
+      first: statement.first.bind(statement),
+      run: async <Row>() => {
+        const result = (await statement.run<Row>()) as { results: Row[]; meta: Meta }
+        written += result.meta.rows_written
+        return result
+      },
+    })
+    const counting = { ...env, WALLET_DB: { prepare: (sql: string) => watch(env.WALLET_DB.prepare(sql)), batch: env.WALLET_DB.batch } }
+
+    for (let time = 0; time < 5; time++) await download(counting)
+
+    expect(written).toBe(1)
   })
 
   // A signal with no clear answer may have arrived, and then the phone asks.
