@@ -96,6 +96,7 @@ describe("LinkedIn profile of each author", () => {
 
   describe("on a phone", () => {
     const setTouch = (enabled: boolean) => cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setTouchEmulationEnabled", params: { enabled } }))
+    const setCacheDisabled = (cacheDisabled: boolean) => cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Network.setCacheDisabled", params: { cacheDisabled } }))
 
     beforeEach(() => {
       cy.viewport(390, 844)
@@ -103,6 +104,7 @@ describe("LinkedIn profile of each author", () => {
     })
     afterEach(() => {
       setTouch(false)
+      setCacheDisabled(false)
     })
 
     it("can be pressed anywhere in a 44px square, away from the text and Read more", () => {
@@ -116,6 +118,8 @@ describe("LinkedIn profile of each author", () => {
           .should(($card) => {
             const [link] = $card.find<HTMLElement>(profileLink)
             const box = link.getBoundingClientRect()
+            expect(box.width, `width of the link of ${id}`).to.be.at.least(44)
+            expect(box.height, `height of the link of ${id}`).to.be.at.least(44)
             const middle = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
             // Just inside each edge of the square, because a point on the edge itself can belong to what is next to it.
             for (const [x, y] of [[0, 0], [-21, -21], [21, -21], [-21, 21], [21, 21]]) {
@@ -131,16 +135,35 @@ describe("LinkedIn profile of each author", () => {
     })
 
     // Asked for: on a phone the link must not push the recommendation down.
-    it("adds no height to a recommendation", () => {
-      cy.visit("/recommendations")
+    it("leaves a recommendation as tall, and its text as high up, as one without a link", () => {
+      const [{ id }] = profiled
+      const layoutWith = (links: number) => {
+        // The prerendered page holds the links, so React would not match it once they are gone. A page opened from another one has nothing to match.
+        cy.visit("/connect-with-me")
+        cy.contains("button", "Navigation").click()
+        cy.contains('[role="menuitem"]', "View Recommendations").click()
+        cy.get(".MuiCard-root h3").should("have.length", recommendations.length)
+        cy.get(`.MuiCard-root ${profileLink}`).should("have.length", links)
+        cy.document().its("fonts.status").should("equal", "loaded")
+        cy.get(`[id="${id}"]`).contains("button", "Read more").click()
+        cy.get('[role="dialog"]').should("be.visible")
+        return cy.get<HTMLElement>('.MuiCard-root, [role="dialog"]').then(($boxes) =>
+          $boxes.toArray().map((box) => {
+            const { top, height } = box.getBoundingClientRect()
+            return `${box.role ?? "card"} of ${box.querySelector("h3")!.textContent}: ${height}px tall, text at ${box.querySelector(".MuiTypography-body-md")!.getBoundingClientRect().top - top}px`
+          }),
+        )
+      }
 
-      profiled.forEach(({ id }) => {
-        cy.get(`[id="${id}"] .MuiCard-root`).then(([card]) => {
-          const link = card.querySelector<HTMLElement>(profileLink)!
-          const height = card.getBoundingClientRect().height
-          link.style.display = "none"
-          expect(height, `height of ${id} with the link and without it`).to.equal(card.getBoundingClientRect().height)
-        })
+      // A cached script never reaches cy.intercept.
+      setCacheDisabled(true)
+      layoutWith(profiled.length).then((linked) => {
+        cy.intercept("/assets/recommendations-*.js", (request) =>
+          request.continue((response) => {
+            response.body = response.body.replace(/"https:\/\/www\.linkedin\.com\/in\/[^"]+"/g, '""')
+          }),
+        )
+        layoutWith(0).then((unlinked) => expect(linked).to.deep.equal(unlinked))
       })
     })
   })
