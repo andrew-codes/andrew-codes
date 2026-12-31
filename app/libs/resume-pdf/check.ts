@@ -207,7 +207,7 @@ const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts): Promise
   // Each fact has to come next, after only separators. That is what ties it to
   // its job and section and keeps the order of the resume data.
   const agree = "make the Word document and app/data/resume.ts agree, then export again"
-  const expect = (section: string, printed: string, facts: Fact[]) => {
+  const inOrder = (section: string, printed: string, facts: Fact[]) => {
     factCount += facts.length
     let rest = printed
     for (const { label, value } of facts) {
@@ -228,16 +228,16 @@ const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts): Promise
   }
 
   const { resume } = expected
-  expect("Summary", titleAt < 0 ? "" : top.slice(titleAt), [
+  inOrder("Summary", titleAt < 0 ? "" : top.slice(titleAt), [
     { label: "title", value: title },
     { label: "summary", value: resume.summary },
   ])
-  expect(
+  inOrder(
     "Skills",
     skills,
     resume.skills.flatMap(({ group, items }) => [{ label: "group", value: group }, ...items.map((item) => ({ label: `${group} skill`, value: item }))]),
   )
-  expect(
+  inOrder(
     "Experience",
     experience,
     resume.experience.flatMap((job) => {
@@ -254,7 +254,7 @@ const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts): Promise
       ]
     }),
   )
-  expect(
+  inOrder(
     "Additional experience",
     additional,
     resume.additional.flatMap(({ company, title }) => [
@@ -262,7 +262,7 @@ const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts): Promise
       { label: `${company} title`, value: title },
     ]),
   )
-  expect(
+  inOrder(
     "Education",
     education,
     resume.education.flatMap(({ degree, field, school, location }) => [
