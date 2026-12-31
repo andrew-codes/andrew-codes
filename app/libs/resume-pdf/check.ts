@@ -21,8 +21,10 @@ type ResumeFacts = {
 
 type ResumeReport = { findings: string[]; pages: number; facts: number }
 
-type TextItem = { text: string; x: number; y: number; artifact: boolean; endOfLine: boolean }
-type PageContent = { items: TextItem[]; pictures: number; hasTable: boolean }
+type TextItem = { text: string; x: number; y: number; width: number; artifact: boolean; endOfLine: boolean }
+// A clickable area and, for a link that leaves the file, its address.
+type Link = { url: string; rect: number[] }
+type PageContent = { items: TextItem[]; links: Link[]; pictures: number; hasTable: boolean }
 // What has to stand between a fact and the one before it.
 type Boundary = { pattern: RegExp; problem: string }
 type Fact = { id: string; value: string; boundary?: Boundary }
@@ -92,6 +94,7 @@ const readPdf = async (bytes: Uint8Array) => {
         text: item.str,
         x: item.transform[4],
         y: item.transform[5],
+        width: item.width,
         artifact: marked.includes("Artifact"),
         endOfLine: item.hasEOL,
       })
@@ -101,8 +104,10 @@ const readPdf = async (bytes: Uint8Array) => {
       const { role, children } = (node ?? {}) as { role?: string; children?: unknown[] }
       return role === "Table" || (children ?? []).some(hasTableRole)
     }
+    const annotations: { subtype: string; url?: string; unsafeUrl?: string; rect: number[] }[] = await page.getAnnotations()
     pages.push({
       items,
+      links: annotations.filter(({ subtype }) => subtype === "Link").map(({ url, unsafeUrl, rect }) => ({ url: url ?? unsafeUrl ?? "", rect })),
       pictures: operators.fnArray.filter((op) => pictureOps.has(op)).length,
       hasTable: hasTableRole(await page.getStructTree()),
     })
@@ -121,6 +126,25 @@ const outOfOrder = (items: TextItem[]) => {
   }
   const placed = rows.flatMap((row) => row.sort((a, b) => a.x - b.x))
   return items.filter((item, index) => item.text.trim() !== placed[index].text.trim()).length
+}
+
+// Affinda's resume parser skips a printed address that has neither https:// nor
+// a link, and keeps only the first of several links. It reads all three only
+// when LinkedIn and GitHub are printed with https:// and the website is page 1's
+// one link.
+const checkAddressLinks = ({ items, links }: PageContent, website: string) => {
+  const findings: string[] = []
+  const printed = items.filter((item) => !item.artifact && item.text.toLowerCase().includes(website.toLowerCase()) && !item.text.includes("@"))
+  const onAddress = ({ url, rect: [left, bottom, right, top] }: Link) =>
+    url.toLowerCase() === `https://${website}/`.toLowerCase() &&
+    // An address missing from the body cannot be placed, and is the contact
+    // rule's finding. In the body, LibreOffice ends a piece of text where a
+    // link starts or ends, so the linked address is a piece of its own.
+    (!printed.length || printed.some(({ text, x, y, width }) => text.trim().toLowerCase() === website.toLowerCase() && x + width / 2 > left && x + width / 2 < right && y >= bottom && y < top))
+  const others = links.filter((link) => !onAddress(link)).length
+  if (printed.length && others === links.length) report(findings, "addresses", "the website address is not a link to it", "in Word, select the address and link it to https:// followed by the address")
+  if (others) report(findings, "addresses", `page 1 has ${others} link(s) other than the one on the website address`, "remove every other link in Word, or Affinda's parser may skip the website address")
+  return findings
 }
 
 // The text of a page without its headers and footers.
@@ -161,6 +185,21 @@ const checkText = (bodies: string[], expected: ResumeFacts) => {
   ]
   factCount += contactFacts.length
   for (const [label, found] of contactFacts) if (!found) add("contact", `${label} is not in the body at the top of page 1`, "put it in the contact line in the body, not in a header")
+
+  const words = contact.split(/[\s|]+/)
+  const printedForms: [string, string, string, string][] = [
+    ["LinkedIn", expected.linkedin, "https://", "type https:// directly in front of it in Word"],
+    ["GitHub", expected.github, "https://", "type https:// directly in front of it in Word"],
+    ["website", expected.website, "", "type it in Word with nothing before or after it, and link it"],
+  ]
+  for (const [label, address, scheme, fix] of printedForms) {
+    // The website is also the end of the email address.
+    const mentions = words.filter((word) => !word.includes("@") && word.toLowerCase().includes(address.toLowerCase()))
+    // "https:// andrew.codes" reads as the address alone, plus a stray word.
+    const stray = !scheme && words.some((word) => /^(https?:\/*|www\.)$/i.test(word))
+    if (stray || mentions.some((word) => !word.startsWith(scheme) || word.slice(scheme.length).toLowerCase() !== address.toLowerCase()))
+      add("addresses", `the ${label} address is not printed ${scheme ? "with https:// and nothing else added" : "on its own"}`, fix)
+  }
 
   HEADINGS.forEach((heading, index) => {
     const fix = `type the heading as ${heading} in Word, in the usual order`
@@ -301,8 +340,9 @@ const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts): Promise
   if (textless) return { findings, pages: pages.length, facts: 0 }
 
   const compared = checkText(pages.map(bodyOf), expected)
-  return { findings: [...findings, ...compared.findings], pages: pages.length, facts: compared.facts }
+  const links = checkAddressLinks(pages[0], expected.website)
+  return { findings: [...findings, ...compared.findings, ...links], pages: pages.length, facts: compared.facts }
 }
 
-export { checkResumePdf, checkText, readBodies }
+export { checkAddressLinks, checkResumePdf, checkText, readBodies, readPdf }
 export type { ResumeFacts, ResumeReport }
