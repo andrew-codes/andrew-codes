@@ -170,11 +170,11 @@ type Statement = ReturnType<WalletDatabase["prepare"]>
 
 // The real check on the running Worker's database and card, run from here so
 // that a test can stop it at a statement or count what each one costs.
-const checkFromHere = async ({ before = () => {}, cost = () => {}, send }: { before?: (sql: string) => void; cost?: (meta: Meta) => void; send: SignalEnv["WALLET_SIGNAL"]["fetch"] }) => {
+const checkFromHere = async ({ before = () => {}, cost = () => {}, send }: { before?: (sql: string) => unknown; cost?: (meta: Meta) => void; send: SignalEnv["WALLET_SIGNAL"]["fetch"] }) => {
   const { ASSETS, WALLET_DB } = worker.env()
   const watch = (sql: string, statement: Statement): Statement => {
     const run = async <Row>() => {
-      before(sql)
+      await before(sql)
       const result = (await statement.run<Row>()) as { results: Row[]; meta: Meta }
       cost(result.meta)
       return result
@@ -215,7 +215,7 @@ const install = async (...pushTokens: string[]) => {
 
 beforeEach(async () => {
   await deploy(cards.today)
-  await worker.run("UPDATE card_signal SET seen = NULL, told = NULL, target = NULL, handed = NULL, since = NULL, failed = 0, busy_until = 0")
+  await worker.run("UPDATE card_signal SET seen = NULL, told = NULL, target = NULL, handed = NULL, recalled = NULL, since = NULL, failed = 0, busy_until = 0")
   await worker.setState([], { day: "", written: 0 })
   contacts = []
   answers = new Map()
@@ -520,6 +520,71 @@ describe("after a deploy that changes what the card shows", () => {
     }
   })
 
+  // The queue is read, and only then is Apple asked.
+  it("signals a phone again that fetched a newer card after the check had read the queue", async () => {
+    await install(tokenOf(1))
+    await deploy(cards.next)
+    await check()
+    let isFetched = false
+    await checkFromHere({
+      before: async (sql) => {
+        if (isFetched || !sql.includes("since = coalesce(since")) return
+        isFetched = true
+        await askSite(whatChanged("phone-0"), serving(cards.third))
+        await download(serving(cards.third))
+      },
+      send: async () => new Response(null),
+    })
+
+    await check()
+
+    expect(isFetched).toBe(true)
+    expect(signalled()).toEqual([tokenOf(1)])
+  })
+
+  it.each(Object.keys(FAULTS) as (keyof typeof FAULTS)[])("still sends Wallet a card where %s, and signals once it is withdrawn", async (fault) => {
+    await install(tokenOf(1))
+    await deploy(broken(fault))
+    expect((await download()).equals(broken(fault))).toBe(true)
+
+    await deploy(cards.today)
+    await check()
+
+    expect(signalled()).toEqual([tokenOf(1)])
+  })
+
+  it("signals each phone once through a rollout, though the card was downloaded before and during it", async () => {
+    await install(tokenOf(1))
+    await download()
+    await deploy(cards.next)
+    await download()
+    await checkTwice()
+    await download()
+    await checkTwice()
+
+    expect(signalled()).toEqual([tokenOf(1)])
+  })
+
+  // Intent: sending stops after 24 hours, also while a deploy is still
+  // spreading and the withdrawn card goes out again.
+  it("keeps the 24 hours when a withdrawn card is downloaded again", async () => {
+    await install(...tokens(3))
+    for (const token of tokens(3)) answers.set(token, { status: 429, reason: "TooManyRequests" })
+    await deploy(cards.next)
+    await checkTwice()
+    await download(serving(cards.third))
+    await check()
+    await worker.run("UPDATE card_signal SET since = unixepoch() - 86400")
+    await check()
+    contacts = []
+
+    await download(serving(cards.third))
+    await checkTwice()
+
+    expect(contacts).toEqual([])
+    expect((await status()).state).toBe("failed")
+  })
+
   it("signals nobody for downloads of the card everyone was told about", async () => {
     await install(tokenOf(1))
     await download()
@@ -600,6 +665,29 @@ describe("after a deploy that changes what the card shows", () => {
     // The note, and the first time also the time it began to wait.
     expect(before).toBeLessThanOrEqual(2)
     expect(during).toBeLessThanOrEqual(1)
+  })
+
+  // Intent: as above. While a deploy spreads, one phone can be named two cards.
+  it("writes a waiting phone once, though it is named two cards in turn", async () => {
+    await install(tokenOf(1))
+    await deploy(cards.next)
+    await check()
+    let written = 0
+    const env = worker.env()
+    const counting: WalletDatabase = {
+      prepare: env.WALLET_DB.prepare,
+      batch: async <Row>(statements: Statement[]) => {
+        const results = await env.WALLET_DB.batch<Row>(statements)
+        for (const result of results) written += (result as unknown as { meta: Meta }).meta.rows_written
+        return results
+      },
+    }
+    await askSite(whatChanged("phone-0"), { ...serving(cards.next), WALLET_DB: counting })
+    written = 0
+
+    for (let time = 0; time < 5; time++) await askSite(whatChanged("phone-0"), { ...serving(time % 2 ? cards.next : cards.third), WALLET_DB: counting })
+
+    expect(written).toBe(0)
   })
 
   it("writes once, however often a card on its way is downloaded", async () => {

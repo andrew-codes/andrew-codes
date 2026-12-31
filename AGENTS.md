@@ -56,8 +56,8 @@ post slug, every tag, plus `/robots.txt`, `/sitemap.xml`, `/feed.xml`, `/search-
   - A deploy that changes what the card shows signals the phones by itself,
     from the 5 minute schedule (`worker/src/wallet-signal.ts`). So does a phone
     that registered or asked what changed while a card was live which was then
-    taken back. A download names no phone, so withdrawing a card that was
-    downloaded signals every phone.
+    taken back. Wallet's update download names no phone, so withdrawing a card
+    it fetched while unsettled signals every phone.
     `/wallet/status` says whether that is done, and the `Wallet card` workflow
     fails when a merged card is not done in 45 minutes. The schedule does not
     run on previews.

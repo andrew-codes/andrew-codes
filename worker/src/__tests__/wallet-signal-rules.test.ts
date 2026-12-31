@@ -49,9 +49,9 @@ type Apple = "accepted" | "refused" | "lost" | "no answer" | "gone" | "stops bef
 // "hasOther" says that the site handed it a card other than that.
 type Phone = { told: string; holds: Version; hasOther: boolean }
 type Row = { device_id: string; told: string | null; served: string | null }
-type Signal = { seen: string | null; told: string | null; target: string | null; handed: string | null; age: "none" | "fresh" | "a day"; failed: number; isBusy: boolean }
-// "out" is what has been downloaded by hands the site cannot name, "both" for
-// more than one, since every phone last confirmed one card.
+type Signal = { seen: string | null; told: string | null; target: string | null; handed: string | null; recalled: string | null; age: "none" | "fresh" | "a day"; failed: number; isBusy: boolean }
+// "out" is what has been downloaded without the site knowing by which phone,
+// "both" for more than one, since every phone last confirmed one card.
 type State = { live: Live; signal: Signal; rows: Row[]; phones: Record<string, Phone>; out?: Version | "both" }
 
 let folder: string
@@ -184,9 +184,8 @@ const askWhatChanged = async (device: string) => {
   if (details[live] !== phone.told) phone.hasOther = true
 }
 // The download names no phone. What a phone holds comes from the bytes it was
-// sent, and a card that is not the settled one may now be on any phone.
+// sent, and that card may now be on any phone.
 const download = async (device?: string) => {
-  const { told, target, since } = query("SELECT told, target, since FROM card_signal").get() as { told: string; target: string; since: number | null }
   const answered = await request("GET", "/wallet/v1/passes/pass.codes.andrew.card/andrew-smith")
   if (answered.status !== 200) return
   const bytes = Buffer.from(await answered.arrayBuffer())
@@ -194,7 +193,7 @@ const download = async (device?: string) => {
   const phone = device === undefined ? undefined : state.phones[device]
   if (phone) phone.holds = sent
   if (sent !== sending) hasOtherDownload = true
-  if (since !== null || told !== details[sent] || target !== details[sent]) state.out = state.out === undefined || state.out === sent ? sent : "both"
+  state.out = state.out === undefined || state.out === sent ? sent : "both"
 }
 const removeCard = async (device: string) => {
   expect((await request("DELETE", registration(device))).status).toBe(200)
@@ -203,13 +202,14 @@ const removeCard = async (device: string) => {
 
 const write = (next: State) => {
   state = structuredClone(next)
-  const { seen, told, target, handed, age, failed, isBusy } = next.signal
+  const { seen, told, target, handed, recalled, age, failed, isBusy } = next.signal
   const code = (version: string | null) => (version !== null && version in details ? details[version as Version] : version)
-  query("UPDATE card_signal SET seen = ?, told = ?, target = ?, handed = ?, since = ?, failed = ?, busy_until = ?, last_tried = ''").run(
+  query("UPDATE card_signal SET seen = ?, told = ?, target = ?, handed = ?, recalled = ?, since = ?, failed = ?, busy_until = ?, last_tried = ''").run(
     code(seen),
     code(told),
     code(target),
     code(handed),
+    code(recalled),
     age === "none" ? null : age === "fresh" ? NOW : NOW - DAY,
     failed,
     isBusy ? NOW + 600 : 0,
@@ -222,7 +222,7 @@ const write = (next: State) => {
   for (const phone of Object.values(state.phones)) phone.told = code(phone.told)!
 }
 const read = (): State => {
-  const signal = query("SELECT seen, told, target, handed, since, failed, busy_until FROM card_signal").get() as Record<string, number & string>
+  const signal = query("SELECT seen, told, target, handed, recalled, since, failed, busy_until FROM card_signal").get() as Record<string, number & string>
   return {
     live: state.live,
     ...(state.out && { out: state.out }),
@@ -231,6 +231,7 @@ const read = (): State => {
       told: versionOf(signal.told),
       target: versionOf(signal.target),
       handed: versionOf(signal.handed),
+      recalled: versionOf(signal.recalled),
       age: signal.since === null ? "none" : NOW - signal.since >= DAY ? "a day" : "fresh",
       failed: signal.failed,
       isBusy: signal.busy_until > NOW,
@@ -315,17 +316,13 @@ const events: Event[] = [
       expect([asked, read()]).toEqual([[], before])
     },
   })),
-  // A download of the settled card changes nothing either. One of a card on its
-  // way is noted, and signals nobody until that card is withdrawn.
+  // Signals nobody by itself; a card on its way is acted on if it is withdrawn.
   {
     name: "a download by nobody in particular",
     act: async () => {
-      const before = read()
       asked = []
       await download()
       expect(asked).toEqual([])
-      const { told, target, age } = before.signal
-      if (age === "none" && told === before.live && target === before.live) expect(read()).toEqual(before)
     },
     isRepeat: (before) => before.live === "unreadable",
   },
@@ -358,7 +355,7 @@ afterAll(async () => {
 
 describe("rules for signalling a changed card, in every order", () => {
   it("hold from every state that deploys, checks, phones and failures can reach", async () => {
-    const nothingKnown: Signal = { seen: null, told: null, target: null, handed: null, age: "none", failed: 0, isBusy: false }
+    const nothingKnown: Signal = { seen: null, told: null, target: null, handed: null, recalled: null, age: "none", failed: 0, isBusy: false }
     // As it ships: phones stored by the Worker before, which keeps no marks.
     const starts: State[] = [[], DEVICES.slice(0, 1), DEVICES].map((devices) => ({
       live: "today",

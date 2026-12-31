@@ -39,11 +39,20 @@ const GONE = ["410 Unregistered", "410 ExpiredToken", "400 BadDeviceToken", "400
 type Signal = { seen: string | null; told: string | null; target: string | null; handed: string | null; since: number | null; failed: number; last_tried: string }
 type Phone = { push_token: string; turn: string; generations: string }
 
+// Nothing when a card's bytes are not a card that can be read.
+const readDetails = async (card: ArrayBuffer) => {
+  try {
+    return await readCardDetails(card)
+  } catch {
+    return undefined
+  }
+}
+
 // Nothing when the published card cannot be read.
 const readLiveDetails = async (env: Pick<WalletEnv, "ASSETS">) => {
   try {
     const card = await env.ASSETS.fetch(new Request(new URL(walletCard.path, walletCard.webServiceURL)))
-    return card.ok ? await readCardDetails(await card.arrayBuffer()) : undefined
+    return card.ok ? await readDetails(await card.arrayBuffer()) : undefined
   } catch {
     return undefined
   }
@@ -55,7 +64,9 @@ const readSignal = (database: WalletDatabase) => database.prepare("SELECT seen, 
 const readStatus = async (env: Pick<WalletEnv, "ASSETS" | "WALLET_DB">) => {
   const [live = null, signal] = await Promise.all([readLiveDetails(env), readSignal(env.WALLET_DB)])
   const isAimedAtLive = live !== null && signal?.target === live
-  const state = isAimedAtLive && signal.failed ? "failed" : isAimedAtLive && signal.told === live && signal.since === null ? "done" : "waiting"
+  // A downloaded card that is not the live one has still to be acted on.
+  const isSettled = signal?.since === null && (signal.handed === null || signal.handed === live)
+  const state = isAimedAtLive && signal.failed ? "failed" : isAimedAtLive && signal.told === live && isSettled ? "done" : "waiting"
   return { live, told: signal?.told ?? null, state }
 }
 
@@ -86,7 +97,7 @@ const signalPhone = async (env: SignalEnv, token: string) => {
 // Only the rows read before asking: a phone that registers meanwhile is new.
 const OF_THIS_ATTEMPT = "push_token = ?1 AND generation IN (SELECT value FROM json_each(?2))"
 
-const tell = async (env: SignalEnv, live: string, sends: number, { push_token, generations }: Phone) => {
+const tell = async (env: SignalEnv, live: string, { push_token, generations }: Phone) => {
   const answer = await signalPhone(env, push_token)
   const save = (sql: string, ...values: unknown[]) =>
     env.WALLET_DB.prepare(sql)
@@ -94,7 +105,7 @@ const tell = async (env: SignalEnv, live: string, sends: number, { push_token, g
       .run()
   // Saved phone by phone, so a run that stops repeats at most what was in flight.
   if (answer === "gone") return save(`DELETE FROM registrations WHERE ${OF_THIS_ATTEMPT}`)
-  if (answer === "accepted") return save(`UPDATE registrations SET told = ?3, served = NULL WHERE ${OF_THIS_ATTEMPT} AND overtaken_in IS NOT ?4`, live, sends)
+  if (answer === "accepted") return save(`UPDATE registrations SET told = ?3, served = NULL WHERE ${OF_THIS_ATTEMPT}`, live)
   // Any other answer writes nothing, so that refusals all day cost no writes per
   // phone. A signal that reached the phone without an answer still makes it ask
   // what changed, and servedNotes() marks what it gets then.
@@ -107,42 +118,36 @@ const tell = async (env: SignalEnv, live: string, sends: number, { push_token, g
 // checks have read it. Before the first check there is nothing to take it back
 // to. A card that cannot be read is noted as empty, which matches none.
 //
-// A card that is not the one being sent may overtake a signal that is out to
-// this phone, and Apple accepting it would then settle nothing. So the row
-// keeps which check it was overtaken in, and that answer passes over it.
-// Anyone can repeat these requests, so a note that says nothing new writes
-// nothing.
-const servedNotes = (database: WalletDatabase, deviceId: string, live = "") => {
-  const DIFFERS = "(SELECT coalesce(registrations.told, card_signal.told) FROM card_signal) IS NOT ?2"
-  const OVERTAKES = "(SELECT busy_until > unixepoch() AND target IS NOT ?2 FROM card_signal)"
-  return [
-    database
-      .prepare(
-        `UPDATE registrations SET
-           served = CASE WHEN ${DIFFERS} THEN ?2 ELSE served END,
-           overtaken_in = CASE WHEN ${OVERTAKES} THEN (SELECT sends FROM card_signal) ELSE overtaken_in END
-         WHERE device_id = ?1 AND (SELECT told FROM card_signal) IS NOT NULL
-           AND ((served IS NOT ?2 AND ${DIFFERS}) OR (${OVERTAKES} AND overtaken_in IS NOT (SELECT sends FROM card_signal)))`,
-      )
-      .bind(deviceId, live),
-    // So that the next check looks for it.
-    database.prepare("UPDATE card_signal SET since = unixepoch() WHERE since IS NULL AND EXISTS (SELECT 1 FROM registrations WHERE device_id = ?1 AND served IS NOT NULL)").bind(deviceId),
-  ]
-}
+// Anyone can repeat these requests, and a deploy still spreading can name two
+// cards in turn, so a phone already waiting is not written again. A phone that
+// fetches another card while Apple is being asked about one is covered by
+// noteDownload().
+const servedNotes = (database: WalletDatabase, deviceId: string, live = "") => [
+  database
+    .prepare(
+      `UPDATE registrations SET served = ?2
+       WHERE device_id = ?1 AND served IS NULL AND (SELECT told FROM card_signal) IS NOT NULL
+         AND (SELECT coalesce(registrations.told, card_signal.told) FROM card_signal) IS NOT ?2`,
+    )
+    .bind(deviceId, live),
+  // So that the next check looks for it.
+  database.prepare("UPDATE card_signal SET since = unixepoch() WHERE since IS NULL AND EXISTS (SELECT 1 FROM registrations WHERE device_id = ?1 AND served IS NOT NULL)").bind(deviceId),
+]
 
-// The site cannot tell which phone downloads a card. One sent out while phones
-// wait, or that is not the card everyone was told about and is being sent, is
-// noted, so that if it is withdrawn, every phone that may have it can be
-// signalled. Two such cards are noted as empty, which matches none. Anyone can
-// repeat the download, so a card already noted writes nothing.
+// Wallet updates a card with a request that does not say which phone asks. So a
+// card sent that way while phones wait, or that is not the card everyone was
+// told about and is being sent, is noted: if it is withdrawn, every phone that
+// may have it can be signalled. Two such cards are noted as empty, which matches
+// none. Anyone can repeat the request, so a card already noted writes nothing.
+// The file the Add to Apple Wallet button links to does not come this way; the
+// registration that follows it names the phone.
 const noteDownload = async (database: WalletDatabase, card: ArrayBuffer) => {
-  const code = (await readCardDetails(card)) ?? ""
   await database
     .prepare(
-      `UPDATE card_signal SET handed = CASE WHEN handed IS NULL OR handed = ?1 THEN ?1 ELSE '' END, since = coalesce(since, unixepoch())
+      `UPDATE card_signal SET handed = CASE WHEN handed IS NULL OR handed = ?1 THEN ?1 ELSE '' END
        WHERE told IS NOT NULL AND (since IS NOT NULL OR told IS NOT ?1 OR target IS NOT ?1) AND handed IS NOT ?1 AND handed IS NOT ''`,
     )
-    .bind(code)
+    .bind((await readDetails(card)) ?? "")
     .run()
 }
 
@@ -166,18 +171,30 @@ const send = async (env: SignalEnv, signal: Signal) => {
     return
   }
 
+  const isNewTarget = live !== signal.target
+  if (isNewTarget) await database.prepare("UPDATE card_signal SET target = ?1, since = unixepoch(), failed = 0, recalled = NULL").bind(live).run()
+
   // A downloaded card that is no longer live may be on any phone, so each one
   // waits. The phones are marked first, so that a check stopped in between does
-  // it again.
+  // it again. A deploy still spreading can send the same card out again after
+  // that, and those retries keep the first one's 24 hours.
   const isWithdrawn = signal.handed !== null && signal.handed !== live
   if (isWithdrawn) {
-    await database.prepare("UPDATE registrations SET served = ?1 WHERE (SELECT coalesce(registrations.told, card_signal.told) FROM card_signal) IS NOT ?1").bind(signal.handed).run()
-    await database.prepare("UPDATE card_signal SET handed = NULL, since = unixepoch(), failed = 0 WHERE handed IS ?1").bind(signal.handed).run()
+    await database.prepare("UPDATE registrations SET served = ?1 WHERE served IS NULL AND (SELECT coalesce(registrations.told, card_signal.told) FROM card_signal) IS NOT ?1").bind(signal.handed).run()
+    await database
+      .prepare(
+        `UPDATE card_signal SET handed = NULL, recalled = ?1,
+           since = CASE WHEN recalled IS ?1 AND since IS NOT NULL THEN since ELSE unixepoch() END,
+           failed = CASE WHEN recalled IS ?1 AND since IS NOT NULL THEN failed ELSE 0 END
+         WHERE handed IS ?1`,
+      )
+      .bind(signal.handed)
+      .run()
   }
 
-  if (live !== signal.target) {
-    await database.prepare("UPDATE card_signal SET target = ?1, since = unixepoch(), failed = 0").bind(live).run()
-  } else if (!isWithdrawn && (signal.failed || (signal.since === null && signal.told === live))) return
+  // The statements above may have started the wait over, so a check that did
+  // either goes on to read the queue.
+  if (!isNewTarget && !isWithdrawn && (signal.failed || (signal.since === null && signal.told === live))) return
 
   // One phone can hold two device codes with one push token. The queue carries
   // on from where the last run left it, and then starts again.
@@ -194,16 +211,15 @@ const send = async (env: SignalEnv, signal: Signal) => {
     .run<Phone>()
 
   if (phones.length > 0) {
-    const asking = await database.prepare("UPDATE card_signal SET since = coalesce(since, unixepoch()), sends = sends + 1 RETURNING unixepoch() - since AS seconds, sends").first<{ seconds: number; sends: number }>()
-    if (!asking) throw new Error("The database has no row for the signal.")
-    if (asking.seconds >= GIVE_UP_AFTER_SECONDS) {
+    const waited = await database.prepare("UPDATE card_signal SET since = coalesce(since, unixepoch()) RETURNING unixepoch() - since AS seconds").first<{ seconds: number }>()
+    if (waited && waited.seconds >= GIVE_UP_AFTER_SECONDS) {
       await database.prepare("UPDATE card_signal SET failed = 1").run()
       return
     }
     for (let next = 0; next < phones.length; next += AT_ONCE) {
       const group = phones.slice(next, next + AT_ONCE)
       // Every send ends before this check can, so that none runs beside the next.
-      const failed = (await Promise.allSettled(group.map((phone) => tell(env, live, asking.sends, phone)))).find((outcome) => outcome.status === "rejected")
+      const failed = (await Promise.allSettled(group.map((phone) => tell(env, live, phone)))).find((outcome) => outcome.status === "rejected")
       if (failed) throw failed.reason
     }
     await database.prepare("UPDATE card_signal SET last_tried = ?1").bind(phones.at(-1)!.turn).run()

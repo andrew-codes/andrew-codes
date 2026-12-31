@@ -10,10 +10,12 @@ CREATE TABLE card_signal (
   told TEXT,
   -- The details being sent: the last ones seen on two checks in a row.
   target TEXT,
-  -- Details of a card the site sent to a phone it could not name, while phones
-  -- waited or that card was not both told and being sent. Empty text for more
-  -- than one, or one that could not be read.
+  -- Details of a card Wallet was sent without saying which phone asked, while
+  -- phones waited or that card was not both told and being sent. Empty text for
+  -- more than one, or one that could not be read.
   handed TEXT,
+  -- The withdrawn card phones were last queued for, while this one is sent.
+  recalled TEXT,
   -- When phones began waiting, or may have (Unix seconds). Empty says that
   -- none does, so a check with nothing to do reads no phones.
   since INTEGER,
@@ -23,9 +25,7 @@ CREATE TABLE card_signal (
   -- site's own, which says nothing about a phone once the phone is gone.
   last_tried TEXT NOT NULL DEFAULT '',
   -- A check holds the table until then, so that only one sends at a time.
-  busy_until INTEGER NOT NULL DEFAULT 0,
-  -- How many checks have begun asking Apple.
-  sends INTEGER NOT NULL DEFAULT 0
+  busy_until INTEGER NOT NULL DEFAULT 0
 );
 
 INSERT INTO card_signal (id) VALUES (1);
@@ -33,13 +33,10 @@ INSERT INTO card_signal (id) VALUES (1);
 -- The details this phone was last told. Without any, it counts as told what
 -- every phone was: the Worker from before this migration stores none.
 ALTER TABLE registrations ADD COLUMN told TEXT;
--- Details of a card the site handed this phone that it was not told of, kept
--- until Apple accepts a signal. The phone may have them. Empty for a card that
+-- Details of the first card the site handed this phone, or may have, that it
+-- was not told of, kept until Apple accepts a signal. Empty for a card that
 -- could not be read.
 ALTER TABLE registrations ADD COLUMN served TEXT;
--- card_signal.sends when the phone was handed a card other than the one being
--- sent, so that the answer to that send does not mark it.
-ALTER TABLE registrations ADD COLUMN overtaken_in INTEGER;
 
 -- A check looks phones up by push token, and reads of the whole table for each
 -- would use up the database's daily allowance.
