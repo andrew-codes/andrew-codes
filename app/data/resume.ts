@@ -64,12 +64,16 @@ type Resume = {
 
 const resume = {
   summary:
-    "Staff-level software engineer with expansive experience designing scalable, high-impact front-end systems at enterprise scale. Proven leader in front-end architecture, developer experience, and testing strategy using React.js, TypeScript, and GraphQL. Trusted mentor across teams for building sustainable engineering practices. Enjoy mentoring and contributing to open source, including contributions to Gatsby and Cypress. Uses system languages C# and Node.js to build scalable, distributed systems deployed with Kubernetes, Docker, and cloud native solutions.",
+    "Principal software engineer with expansive experience designing scalable, high-impact front-end systems at enterprise scale. Technical lead building a native, AI-native desktop application from zero to production. Proven leader in front-end architecture, developer experience, and testing strategy using React.js, TypeScript, and GraphQL. Trusted mentor across teams for building sustainable engineering practices. Enjoy mentoring and contributing to open source, including contributions to Gatsby and Cypress. Use system languages C# and Node.js to build scalable, distributed systems deployed with Kubernetes, Docker, and cloud native solutions.",
 
   skills: [
     {
-      group: "Languages & Frameworks",
+      group: "Web Languages & Frameworks",
       items: ["TypeScript", "React.js", "Node.js", "Next.js", "C#", "JavaScript", "GraphQL", "Redux", "Webpack", "esbuild", "Vite", "Remix"],
+    },
+    {
+      group: "Native Languages & Frameworks",
+      items: ["SwiftUI (Swift)", "WinUI (C#)", "Electron"],
     },
     {
       group: "Architecture & Design",
@@ -77,7 +81,7 @@ const resume = {
     },
     {
       group: "Testing & Quality",
-      items: ["Jest", "Mocha", "Cypress", "End-to-End", "Component", "Visual Regression", "NUnit", "xUnit", "MSTest", "Ephemeral Environments"],
+      items: ["Jest", "Mocha", "Cypress", "Playwright", "End-to-End", "Component", "Visual Regression", "NUnit", "xUnit", "MSTest", "Ephemeral Environments"],
     },
     {
       group: "Practices & Agility",
@@ -87,22 +91,38 @@ const resume = {
 
   experience: [
     {
+      company: { slug: "atlassian", name: "Atlassian" },
+      title: "Principal Software Engineer",
+      start: "2025-11",
+      end: "present",
+      location: "Atlanta, GA",
+      summary: "Technical lead of the team building Rovo Desktop, a native, AI-native desktop app for macOS and Windows, from zero to production.",
+      technologies: ["TypeScript", "React.js", "Node.js", "SwiftUI", "C#", "WinUI", "Playwright", "xa11y", "monorepo"],
+      highlights: [
+        "Led the high-profile launch of Rovo Desktop, receiving product feedback directly from executive leadership.",
+        "Delivered native apps for macOS (SwiftUI) and Windows (C#, WinUI), with end-to-end tests in Playwright and xa11y.",
+        "Aligned and managed work streams across 6 teams and 3 organizations to deliver Rovo Desktop’s public release.",
+        "Led AI initiatives across 2 organizations to improve code review ergonomics and efficiency, increasing pull request throughput.",
+        "Delivered 3 AI workshops on the inner development loop to over 150 employees across the company.",
+      ],
+    },
+    {
       company: { slug: "microsoft", name: "Microsoft" },
       title: "Staff-level Software Engineer",
       start: "2020-12",
-      end: "present",
+      end: "2025-03",
       location: "Atlanta, GA",
       summary:
-        "Develop distributed CMS, focusing on authoring tooling and content delivery, for support.microsoft.com, Office applications, and Windows. Influential technical leadership and mentorship across 5 teams.",
+        "Developed distributed CMS, focusing on authoring tooling and content delivery, for support.microsoft.com, Office applications, and Windows. Influential technical leadership and mentorship across 5 teams.",
       technologies: ["TypeScript", "React.js", "Node.js", "Next.js", "Redux", "GraphQL", "C#", "microservices", "Nx", "Azure", "TDD", "XP", "git", "Kanban", "ADR"],
       highlights: [
         "Architected and implemented front-end platform, across 3 teams, powering CMS systems for support.microsoft.com, Office, and Windows, serving 2B+ users and handling 1B+ requests monthly.",
         "Designed and led CQRS systems implementation across 3 teams, increasing key performance metrics by over 95% and customer satisfaction by 50%.",
-        "Designed and implemented scalable authoring tool to enable content onboarding for Co-pilot Labs and partner teams, accelerating Microsoft's generative AI initiative.",
+        "Designed and implemented scalable authoring tool to enable content onboarding for Copilot Labs and partner teams, accelerating Microsoft's generative AI initiative.",
         "Led strategic adoption of Jest and Cypress across 8 teams, increasing test coverage from 0% to 60% and reducing support costs by 50%.",
         "Consolidated microservices into a monorepo with Nx and Yarn PnP, improving CI cycle time by 95% and enhancing developer workflows.",
         "Created an open-source AI-driven project forecasting tool, improving timeline communication to leadership by 80%.",
-        "Ensured alignment of 5 teams of 30+ engineers on engineering north star with the use of ADRs (Architectural Design Records) and an architectural review committee.",
+        "Ensured alignment of 5 teams of 30+ engineers on engineering north star with the use of ADRs (Architecture Decision Records) and an architectural review committee.",
       ],
     },
     {
@@ -134,23 +154,10 @@ const resume = {
         "Delivered 3 high-profile projects critical to product's market strategy: product road mapping, time sheets, and a complex filtering experience.",
       ],
     },
-    {
-      company: { slug: "matrix-professional-services", name: "Matrix Professional Services" },
-      title: "Senior Software Engineer",
-      start: "2013-02",
-      end: "2014-09",
-      location: "Atlanta, GA",
-      summary: "Focused on full-stack development using C#, JavaScript, and TDD for 3 major clients.",
-      technologies: ["C#", "MVC.NET", "Node.js", "JavaScript", "React.js", "jQuery", "KnockoutJS", "TDD", "Jasmine", "Karma", "MSTest", "Scrum", "grunt", "git"],
-      highlights: [
-        "Crafted over 4 unique developer workshops on test-driven development and front-end best practices presented to groups of 7+ engineers.",
-        "Implemented CI-ready test frameworks (Jasmine, Mocha, Karma) integrated with Gulp/Grunt, reducing defects by ~60%.",
-        "Created a redesigned e-commerce checkout for a major client, reducing steps by 50% and improving conversion rates.",
-      ],
-    },
   ],
 
   additional: [
+    { company: "Matrix Professional Services", title: "Senior Software Engineer" },
     { company: "MModal", title: "Software Engineer" },
     { company: "Response Mine Interactive", title: "Senior Software Engineer" },
     { company: "Daxko", title: "Senior Software Engineer" },

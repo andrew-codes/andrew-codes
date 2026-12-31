@@ -20,12 +20,14 @@ describe("recommendations", () => {
     for (const id of ids) expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
   })
 
-  it("joins recommendation companies to resume company slugs, except recommendation-only organisations", () => {
+  it("joins recommendation companies to resume company slugs, except organisations without a full resume entry", () => {
     const resumeSlugs = new Set(resume.experience.map((e) => e.company.slug))
-    const recommendationOnly = new Set(["calendly", "amazon-studios"])
+    // Calendly and Amazon Studios were never employers. The published resume
+    // lists Matrix as one line under additional experience, which has no slug.
+    const withoutEntry = new Set(["calendly", "amazon-studios", "matrix-professional-services"])
 
     for (const { author } of recommendations) {
-      if (recommendationOnly.has(author.company.slug)) continue
+      if (withoutEntry.has(author.company.slug)) continue
       expect(resumeSlugs.has(author.company.slug)).toBe(true)
     }
   })

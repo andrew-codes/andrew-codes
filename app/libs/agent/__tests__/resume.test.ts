@@ -50,9 +50,14 @@ describe("renderResumeMarkdown", () => {
   })
 
   it("renders each job with its company, title and formatted dates", () => {
-    expect(markdown).toContain("### Staff-level Software Engineer, Microsoft")
-    expect(markdown).toContain("December 2020 - Present, Atlanta, GA")
-    expect(markdown).toContain("February 2013 - September 2014, Atlanta, GA")
+    expect(markdown).toContain("### Principal Software Engineer, Atlassian\n\nNovember 2025 - Present, Atlanta, GA")
+    expect(markdown).toContain("### Staff-level Software Engineer, Microsoft\n\nDecember 2020 - March 2025, Atlanta, GA")
+  })
+
+  // The published resume PDF lists Matrix as one line, not as a full job.
+  it("lists Matrix with the additional roles only", () => {
+    expect(markdown).toContain("- Matrix Professional Services, Senior Software Engineer")
+    expect(markdown).not.toContain("### Senior Software Engineer, Matrix Professional Services")
   })
 
   it("links the posts that back a skill with absolute URLs", () => {
@@ -68,7 +73,7 @@ describe("buildPersonJsonLd", () => {
   })
 
   it("sets worksFor from the current role", () => {
-    expect(person.worksFor).toEqual({ "@type": "Organization", name: "Microsoft" })
+    expect(person.worksFor).toEqual({ "@type": "Organization", name: "Atlassian" })
   })
 
   it("lists resume skills and profile expertise topics in knowsAbout without duplicates", () => {

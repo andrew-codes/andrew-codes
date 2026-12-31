@@ -176,7 +176,7 @@ describe("projects and companies", () => {
     expect(slugs).toEqual(expect.arrayContaining(["microsoft", "versionone-collabnet", "calendly", "amazon-studios"]))
     expect(new Set(slugs).size).toBe(slugs.length)
     // The resume's own entry wins for a slug both sources name.
-    expect(graph.companies.find((company) => company.slug === "matrix-professional-services")?.name).toBe("Matrix Professional Services")
+    expect(graph.companies.find((company) => company.slug === "experience")?.name).toBe("Experience")
   })
 
   it("accepts a post naming a recommender-only company", () => {
