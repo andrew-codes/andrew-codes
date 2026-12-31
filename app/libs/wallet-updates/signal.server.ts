@@ -41,23 +41,22 @@ const signalInstalledCards = async ({ publishedCard, committedCard, database, pu
   const tokens = [...new Set(registrations.map((row) => row.push_token))]
   if (!pushServer) {
     log(`${phones(tokens.length)} registered for updates. Nothing was sent.`)
-    return { reached: 0, removed: 0, failed: 0 }
+    return { accepted: 0, gone: 0, failed: 0, removed: 0 }
   }
 
   const answers = await signalPhones(tokens, pushServer)
-  const reached = tokens.filter((token) => answers.get(token)?.status === 200)
-  const removed = tokens.filter((token) => GONE.includes(describe(answers.get(token))))
-  const removedTokens = new Set(removed)
-  if (removed.length > 0) await removeRegistrations(database, registrations.filter((row) => removedTokens.has(row.push_token)))
+  const reasonOf = (token: string) => describe(answers.get(token))
+  const { accepted = [], gone = [], failed = [] } = Object.groupBy(tokens, (token) => (answers.get(token)?.status === 200 ? "accepted" : GONE.includes(reasonOf(token)) ? "gone" : "failed"))
 
-  const settled = new Set([...reached, ...removed])
-  const failed = tokens.filter((token) => !settled.has(token))
-  const reasons = Map.groupBy(failed, (token) => describe(answers.get(token)))
+  log(`Signalled ${phones(tokens.length)}: ${accepted.length} accepted by Apple, ${gone.length} no longer valid, ${failed.length} failed.`)
+  for (const [reason, { length }] of Map.groupBy(failed, reasonOf)) log(`  ${length} failed: ${reason}`)
+  if (accepted.length > 0) log("Accepted means that Apple took the signal, not that the phone has the new card.")
 
-  log(`Signalled ${phones(tokens.length)}: ${reached.length} reached, ${removed.length} removed because the card is gone, ${failed.length} failed.`)
-  for (const [reason, { length }] of reasons) log(`  ${length} failed: ${reason}`)
+  const goneTokens = new Set(gone)
+  const removed = gone.length > 0 ? await removeRegistrations(database, registrations.filter((row) => goneTokens.has(row.push_token))) : 0
+  if (gone.length > 0) log(`Registrations removed: ${removed}.`)
 
-  return { reached: reached.length, removed: removed.length, failed: failed.length }
+  return { accepted: accepted.length, gone: gone.length, failed: failed.length, removed }
 }
 
 export { signalInstalledCards }

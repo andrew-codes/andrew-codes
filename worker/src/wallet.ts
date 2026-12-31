@@ -12,11 +12,14 @@ import type { AssetsBinding } from "./mcp"
 type Statement = {
   bind(...values: unknown[]): Statement
   first<Row>(): Promise<Row | null>
-  run(): Promise<{ meta: { changes: number } }>
+  run<Row>(): Promise<{ results: Row[] }>
 }
 type WalletEnv = {
   ASSETS: AssetsBinding
-  WALLET_DB: { prepare(sql: string): Statement }
+  WALLET_DB: {
+    prepare(sql: string): Statement
+    batch<Row>(statements: Statement[]): Promise<{ results: Row[] }[]>
+  }
   REGISTRATION_LIMIT: { limit(options: { key: string }): Promise<{ success: boolean }> }
 }
 
@@ -93,27 +96,27 @@ const register = async (request: Request, env: WalletEnv, limits: typeof LIMITS,
   if (!pushToken) return answer(400)
   if (!(await fetchCard(request, env, { method: "HEAD" })).ok) return answer(404)
 
-  const known = await env.WALLET_DB.prepare("SELECT push_token FROM registrations WHERE device_id = ?1").bind(deviceId).first<{ push_token: string }>()
-  // A phone stored with this token has what it asked for, whatever the limits.
-  const refuse = (status: number) => answer(known?.push_token === pushToken ? 200 : status)
-
   const { success: isWithinRate } = await env.REGISTRATION_LIMIT.limit({ key: toNetwork(request.headers.get("CF-Connecting-IP") ?? "") })
-  if (!isWithinRate) return refuse(429)
+  if (!isWithinRate) return answer(429)
 
-  // The limits are checked inside the statement that writes, because requests
-  // that arrive together would all pass a check made before it.
-  const stored = await env.WALLET_DB.prepare(
-    `INSERT INTO registrations (device_id, push_token, generation)
-     SELECT ?1, ?2, hex(randomblob(16)) FROM registration_totals
-     WHERE (phones < ?3 OR EXISTS (SELECT 1 FROM registrations WHERE device_id = ?1)) AND (day < date('now') OR written < ?4)
-     ON CONFLICT (device_id) DO UPDATE SET push_token = excluded.push_token, generation = excluded.generation`,
-  )
-    .bind(deviceId, pushToken, limits.devices, limits.writesPerDay)
-    .run()
-  if (stored.meta.changes > 0) return answer(known ? 200 : 201)
+  // One transaction, because requests that arrive together would all pass a
+  // check made before the write, or all take themselves for the first.
+  const [before, stored] = await env.WALLET_DB.batch<{ isKnown: number; isFull: number }>([
+    env.WALLET_DB.prepare("SELECT EXISTS (SELECT 1 FROM registrations WHERE device_id = ?1) AS isKnown, phones >= ?2 AS isFull FROM registration_totals").bind(deviceId, limits.devices),
+    env.WALLET_DB.prepare(
+      `INSERT INTO registrations (device_id, push_token, generation)
+       SELECT ?1, ?2, hex(randomblob(16)) FROM registration_totals
+       WHERE (phones < ?3 OR EXISTS (SELECT 1 FROM registrations WHERE device_id = ?1)) AND (day < date('now') OR written < ?4)
+       ON CONFLICT (device_id) DO UPDATE SET push_token = excluded.push_token, generation = excluded.generation
+       RETURNING 1`,
+    ).bind(deviceId, pushToken, limits.devices, limits.writesPerDay),
+  ])
+  const [{ isKnown, isFull }] = before.results
+  if (stored.results.length > 0) return answer(isKnown ? 200 : 201)
 
-  const totals = await env.WALLET_DB.prepare("SELECT phones FROM registration_totals").first<{ phones: number }>()
-  return refuse(!known && totals && totals.phones >= limits.devices ? 503 : 429)
+  // A phone that is already stored is refused too. A signal's clean-up may be
+  // about to remove its earlier registration, so "registered" could be untrue.
+  return answer(isFull && !isKnown ? 503 : 429)
 }
 
 const unregister = async (env: WalletEnv, deviceId: string) => {

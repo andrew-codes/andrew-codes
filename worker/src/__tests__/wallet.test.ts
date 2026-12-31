@@ -163,13 +163,6 @@ describe("a published card", () => {
     expect(await worker.registrations()).toHaveLength(accepted)
     expect(await registerFrom(other, "someone-else")).toBe(201)
   })
-
-  it("still answers a stored phone from a network over its limit", async () => {
-    await Promise.all(Array.from({ length: 41 }, (_, index) => registerFrom("203.0.113.90", `flood-${index}`)))
-    const [{ device_id: stored }] = await worker.registrations()
-
-    expect(await registerFrom("203.0.113.90", stored)).toBe(200)
-  })
 })
 
 // Intent: it must do no harm while no card exists yet.

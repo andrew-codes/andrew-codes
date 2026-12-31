@@ -14,13 +14,6 @@ const root = resolve(__dirname, "../../..")
 
 type Registration = { device_id: string; push_token: string }
 type Totals = { phones: number; day: string; written: number }
-type Statement = {
-  bind(...values: unknown[]): Statement
-  first<Row>(): Promise<Row | null>
-  run(): Promise<{ meta: { changes: number } }>
-  all<Row>(): Promise<{ results: Row[] }>
-}
-type HarnessEnv = Omit<WalletEnv, "WALLET_DB"> & { WALLET_DB: { prepare(sql: string): Statement; batch(statements: Statement[]): Promise<unknown> } }
 
 // The statements of the migration, for a database of a test's own.
 const readMigration = async () => unstable_splitSqlQuery(await readFile(join(root, "worker/migrations/0001_wallet_registrations.sql"), "utf8"))
@@ -34,12 +27,12 @@ const startWalletWorker = async () => {
 
   const server = createTestHarness(options())
   const { url } = await server.listen()
-  const readEnv = () => server.getWorker<HarnessEnv>().getEnv()
+  const readEnv = () => server.getWorker<WalletEnv>().getEnv()
   let env = await readEnv()
   const run = async <Row>(sql: string, ...values: unknown[]) => {
     const { results } = await env.WALLET_DB.prepare(sql)
       .bind(...values)
-      .all<Row>()
+      .run<Row>()
     return results
   }
   for (const statement of await readMigration()) await run(statement)

@@ -8,12 +8,14 @@ import { join, resolve } from "node:path"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { walletCard } from "../../../data/wallet-card"
 import { startWalletWorker, type WalletWorker } from "../../../../worker/src/__tests__/wallet-harness"
+import { LIMITS } from "../../../../worker/src/wallet"
 import type { PushServer } from "../push.server"
 import { signalInstalledCards } from "../signal.server"
 
 // Intent: after a new card is published, the owner runs one step on purpose. It
-// tells every phone that has the card, says how many were reached and how many
-// failed, and never runs by accident.
+// tells every phone that has the card, says how many signals Apple accepted and
+// how many failed, and never runs by accident. Whether an accepted signal gets to
+// the phone is Apple's part, which only a real iPhone shows.
 //
 // The phones are rows in the Worker's own table on a local D1 database. Apple
 // and Cloudflare's API are stand-ins, because Apple's failures cannot be caused
@@ -129,6 +131,7 @@ beforeEach(async () => {
 
 const tokenOf = (index: number) => index.toString(16).padStart(64, "a")
 const install = (...pushTokens: string[]) => worker.setState(pushTokens.map((push_token, index) => ({ device_id: `phone-${index}`, push_token })), { day: "", written: 0 })
+const ACCEPTED = "Accepted means that Apple took the signal, not that the phone has the new card."
 const storedTokens = async () => (await worker.registrations()).map((row) => row.push_token)
 
 // Serves what the Worker publishes, at an address the step can reach.
@@ -147,30 +150,30 @@ const signal = async (options: Partial<Parameters<typeof signalInstalledCards>[0
 
 describe("signalling installed cards", () => {
   it("tells each phone once with an empty signal, drops the phones the card has left and counts the rest", async () => {
-    const [reached, shared, gone, invented, broken] = [1, 2, 3, 4, 5].map(tokenOf)
-    await install(reached, shared, shared, gone, invented, broken)
+    const [accepted, shared, gone, invented, broken] = [1, 2, 3, 4, 5].map(tokenOf)
+    await install(accepted, shared, shared, gone, gone, invented, broken)
     answers.set(gone, { status: 410, reason: "Unregistered" })
     answers.set(invented, { status: 400, reason: "BadDeviceToken" })
     answers.set(broken, { status: 500, reason: "InternalServerError" })
 
     const { result, output } = await signal()
 
-    expect(result).toEqual({ reached: 2, removed: 2, failed: 1 })
-    expect(output).toBe("Signalled 5 phones: 2 reached, 2 removed because the card is gone, 1 failed.\n  1 failed: 500 InternalServerError")
-    expect(await storedTokens()).toEqual([reached, shared, shared, broken])
-    expect(contacts.map((contact) => contact.path).sort()).toEqual([reached, shared, gone, invented, broken].map((token) => `/3/device/${token}`))
+    expect(result).toEqual({ accepted: 2, gone: 2, failed: 1, removed: 3 })
+    expect(output).toBe(`Signalled 5 phones: 2 accepted by Apple, 2 no longer valid, 1 failed.\n  1 failed: 500 InternalServerError\n${ACCEPTED}\nRegistrations removed: 3.`)
+    expect(await storedTokens()).toEqual([accepted, shared, shared, broken])
+    expect(contacts.map((contact) => contact.path).sort()).toEqual([accepted, shared, gone, invented, broken].map((token) => `/3/device/${token}`))
     for (const contact of contacts) expect(contact).toMatchObject({ topic: TOPIC, type: "background", priority: "5", body: "{}" })
   })
 
   // Intent: made-up registrations that fill every place must not keep new
-  // phones out, so they go even when Apple reaches nobody. Every other phone
+  // phones out, so they go even when Apple accepts no signal. Every other phone
   // stays, because it registers again only when the card is added again.
   it("removes exactly the phones Apple says are gone, whatever else it answers", async () => {
     const errors = Object.entries(APPLE_ERRORS).flatMap(([status, reasons]) => reasons.map((reason) => ({ status: Number(status), reason })))
     await install(...errors.map((_, index) => tokenOf(index)))
     errors.forEach((error, index) => answers.set(tokenOf(index), error))
 
-    expect((await signal()).result).toEqual({ reached: 0, removed: 4, failed: 28 })
+    expect((await signal()).result).toEqual({ accepted: 0, gone: 4, failed: 28, removed: 4 })
     const kept = await storedTokens()
     const removed = errors.filter((_, index) => !kept.includes(tokenOf(index)))
     expect(removed.map(({ reason }) => reason).sort()).toEqual(["BadDeviceToken", "DeviceTokenNotForTopic", "ExpiredToken", "Unregistered"])
@@ -186,25 +189,31 @@ describe("signalling installed cards", () => {
   })
 
   // The card goes back on a phone while Apple still answers for the time before.
+  // The site's yes to that phone must stay true after the clean-up.
   it.each([
-    ["was removed and added again", ["DELETE", "POST"]],
-    ["was added again after a removal the site never heard of", ["POST"]],
-  ])("keeps a phone whose card %s during the send", async (_name, methods) => {
-    const [reached, returning] = [1, 2].map(tokenOf)
-    await install(reached, returning)
+    ["keeps a phone whose card was removed and added again", ["DELETE", "POST"], 0, [200, 201], 0],
+    ["keeps a phone whose card was added again after a removal the site never heard of", ["POST"], 0, [200], 0],
+    ["removes a phone that was told no when its card was added again", ["POST"], LIMITS.writesPerDay, [429], 1],
+  ])("%s during the send", async (_name, methods, written, expected, removed) => {
+    const [accepted, returning] = [1, 2].map(tokenOf)
+    // A day that cannot end while this runs.
+    await worker.setState([accepted, returning].map((push_token, index) => ({ device_id: `phone-${index}`, push_token })), { day: "9999-12-31", written })
     answers.set(returning, { status: 410, reason: "Unregistered" })
+    const statuses: number[] = []
     whileAppleAnswers = async () => {
       whileAppleAnswers = async () => undefined
       for (const method of methods) {
         const init = { method, headers: { Authorization: `ApplePass ${walletCard.authenticationToken}` }, ...(method === "POST" && { body: JSON.stringify({ pushToken: returning }) }) }
-        const response = await worker.fetch("/wallet/v1/devices/phone-1/registrations/pass.codes.andrew.card/andrew-smith", init)
-        expect(response.ok).toBe(true)
+        statuses.push((await worker.fetch("/wallet/v1/devices/phone-1/registrations/pass.codes.andrew.card/andrew-smith", init)).status)
       }
     }
 
-    await signal()
+    const { result, output } = await signal()
 
-    expect(await storedTokens()).toEqual([reached, returning])
+    expect(statuses).toEqual(expected)
+    expect(await storedTokens()).toEqual(removed === 0 ? [accepted, returning] : [accepted])
+    expect(result).toEqual({ accepted: 1, gone: 1, failed: 0, removed })
+    expect(output).toContain(`\nRegistrations removed: ${removed}.`)
   })
 
   it.each<[string, AppleAnswer, string]>([
@@ -214,15 +223,15 @@ describe("signalling installed cards", () => {
     ["is reset half way", "cut off by a reset", "no answer"],
     ["ends half way with the connection", "cut off by a hang-up", "no answer"],
   ])("counts a phone as failed, and keeps it, when Apple's answer %s", async (_name, answer, reason) => {
-    const [reached, unclear] = [1, 2].map(tokenOf)
-    await install(reached, unclear)
+    const [accepted, unclear] = [1, 2].map(tokenOf)
+    await install(accepted, unclear)
     answers.set(unclear, answer)
 
     const { result, output } = await signal()
 
-    expect(result).toEqual({ reached: 1, removed: 0, failed: 1 })
-    expect(output).toBe(`Signalled 2 phones: 1 reached, 0 removed because the card is gone, 1 failed.\n  1 failed: ${reason}`)
-    expect(await storedTokens()).toEqual([reached, unclear])
+    expect(result).toEqual({ accepted: 1, gone: 0, failed: 1, removed: 0 })
+    expect(output).toBe(`Signalled 2 phones: 1 accepted by Apple, 0 no longer valid, 1 failed.\n  1 failed: ${reason}\n${ACCEPTED}`)
+    expect(await storedTokens()).toEqual([accepted, unclear])
   })
 
   it("carries on over a new connection when Apple hangs up", async () => {
@@ -230,7 +239,7 @@ describe("signalling installed cards", () => {
     await install(...tokens)
     answers.set(tokens[20], "hang up")
 
-    expect((await signal()).result).toEqual({ reached: 30, removed: 0, failed: 0 })
+    expect((await signal()).result).toEqual({ accepted: 30, gone: 0, failed: 0, removed: 0 })
   })
 
   it("counts every phone as failed, and keeps it, when Apple refuses the certificate", async () => {
@@ -239,8 +248,8 @@ describe("signalling installed cards", () => {
 
     const { result, output } = await signal({ pushServer: { ...pushServer, privateKey, certificate } })
 
-    expect(result).toEqual({ reached: 0, removed: 0, failed: 2 })
-    expect(output).toContain("2 failed: no answer")
+    expect(result).toEqual({ accepted: 0, gone: 0, failed: 2, removed: 0 })
+    expect(output).toBe("Signalled 2 phones: 0 accepted by Apple, 0 no longer valid, 2 failed.\n  2 failed: no answer")
     expect(await storedTokens()).toHaveLength(2)
   })
 
@@ -306,10 +315,10 @@ describe("scripts/signal-wallet-cards.ts", () => {
     expect(contacts).toEqual([])
   })
 
-  it("sends with the card's key, and succeeds when every phone is reached", async () => {
+  it("sends with the card's key, and succeeds when Apple accepts every signal", async () => {
     await install(tokenOf(1), tokenOf(2))
 
-    expect(await run(["--send"], { ...databaseToken, WALLET_PASS_KEY: pushServer.privateKey })).toEqual({ code: 0, output: "Signalled 2 phones: 2 reached, 0 removed because the card is gone, 0 failed.\n" })
+    expect(await run(["--send"], { ...databaseToken, WALLET_PASS_KEY: pushServer.privateKey })).toEqual({ code: 0, output: `Signalled 2 phones: 2 accepted by Apple, 0 no longer valid, 0 failed.\n${ACCEPTED}\n` })
     expect(contacts.map((contact) => contact.path).sort()).toEqual([1, 2].map((index) => `/3/device/${tokenOf(index)}`))
   })
 
@@ -317,6 +326,6 @@ describe("scripts/signal-wallet-cards.ts", () => {
     await install(tokenOf(1), tokenOf(2))
     answers.set(tokenOf(2), { status: 503, reason: "ServiceUnavailable" })
 
-    expect(await run(["--send"], { ...databaseToken, WALLET_PASS_KEY: pushServer.privateKey })).toEqual({ code: 1, output: "Signalled 2 phones: 1 reached, 0 removed because the card is gone, 1 failed.\n  1 failed: 503 ServiceUnavailable\n" })
+    expect(await run(["--send"], { ...databaseToken, WALLET_PASS_KEY: pushServer.privateKey })).toEqual({ code: 1, output: `Signalled 2 phones: 1 accepted by Apple, 0 no longer valid, 1 failed.\n  1 failed: 503 ServiceUnavailable\n${ACCEPTED}\n` })
   })
 })

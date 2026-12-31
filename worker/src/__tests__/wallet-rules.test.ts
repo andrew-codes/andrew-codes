@@ -20,7 +20,8 @@ const LIMITS = { devices: 2, writesPerDay: 3 }
 const PHONES = ["a1", "b2", "c3"].map((pair) => pair.repeat(16))
 const PUSH_TOKENS = ["d4", "e5"].map((pair) => pair.repeat(32))
 
-// The limit for one network address counts by the minute, so it has its own test.
+// The limit for one network address counts by the minute, so its count has its
+// own test.
 const REGISTRATION_LIMIT = { limit: async () => ({ success: true }) }
 
 const send = async (env: WalletEnv, method: "POST" | "DELETE", phone: string, pushToken = PUSH_TOKENS[0], token = walletCard.authenticationToken) => {
@@ -51,9 +52,10 @@ describe("rules 1 to 3, in every order", () => {
     const prepare = (sql: string, values: (string | number)[] = []): ReturnType<WalletEnv["WALLET_DB"]["prepare"]> => ({
       bind: (...bound) => prepare(sql, bound as (string | number)[]),
       first: async <Row>() => (database.prepare(sql).get(...values) as Row) ?? null,
-      run: async () => ({ meta: { changes: Number(database.prepare(sql).run(...values).changes) } }),
+      run: async <Row>() => ({ results: database.prepare(sql).all(...values) as Row[] }),
     })
-    env = { ASSETS: { fetch: async () => new Response(null, { headers: { ETag: '"card"' } }) }, WALLET_DB: { prepare }, REGISTRATION_LIMIT }
+    const batch = <Row>(statements: ReturnType<typeof prepare>[]) => Promise.all(statements.map((statement) => statement.run<Row>()))
+    env = { ASSETS: { fetch: async () => new Response(null, { headers: { ETag: '"card"' } }) }, WALLET_DB: { prepare, batch }, REGISTRATION_LIMIT }
   })
   afterAll(() => database.close())
 
@@ -81,8 +83,10 @@ describe("rules 1 to 3, in every order", () => {
     const status = await send(env, "POST", phone, pushToken)
     const after = readState()
 
+    // Refused, also when this phone is stored with this token: no yes without a
+    // new registration, because the earlier one may be about to be cleared up.
     if (isFull || isSpent) {
-      expect([status, after]).toEqual([known?.push_token === pushToken ? 200 : isFull ? 503 : 429, before])
+      expect([status, after]).toEqual([isFull ? 503 : 429, before])
       return
     }
     expect(status).toBe(known ? 200 : 201)
@@ -91,6 +95,10 @@ describe("rules 1 to 3, in every order", () => {
     // What tells a phone that registered again from the one read before it.
     expect(generationOf(phone)).toMatch(/^[\dA-F]{32}$/)
     expect(after.totals).toEqual({ phones: before.registrations.length + (known ? 0 : 1), day: before.totals.day === TOMORROW ? TOMORROW : TODAY, written: writtenToday(before) + 1 })
+  }
+  const addFromFlood = (phone: string) => async (before: State) => {
+    const flooded = { ...env, REGISTRATION_LIMIT: { limit: async () => ({ success: false }) } }
+    expect([await send(flooded, "POST", phone), readState()]).toEqual([429, before])
   }
   const remove = (phone: string) => async (before: State) => {
     const known = find(before, phone)
@@ -113,7 +121,7 @@ describe("rules 1 to 3, in every order", () => {
   const store = (day: string) => async (before: State) => setState({ ...before, totals: { ...before.totals, day } })
 
   const actions = [
-    ...PHONES.flatMap((phone) => [...PUSH_TOKENS.map((pushToken) => add(phone, pushToken)), remove(phone), forge("POST", phone), forge("DELETE", phone)]),
+    ...PHONES.flatMap((phone) => [...PUSH_TOKENS.map((pushToken) => add(phone, pushToken)), addFromFlood(phone), remove(phone), forge("POST", phone), forge("DELETE", phone)]),
     store(YESTERDAY),
     store(TOMORROW),
   ]
@@ -170,13 +178,33 @@ describe("rules on a local D1 database", { timeout: 30_000 }, () => {
     }
   })
 
+  // Apple's answers for a phone: 201 the first time it is stored, 200 after.
+  it("tells one of two simultaneous registrations of a phone that it is the first", async () => {
+    await worker.setState([], { day: "", written: 0 })
+
+    const statuses = await Promise.all([1, 2].map(() => send({ ...worker.env(), REGISTRATION_LIMIT }, "POST", PHONES[0])))
+
+    expect(statuses.sort()).toEqual([200, 201])
+    expect(await worker.registrations()).toEqual([{ device_id: PHONES[0], push_token: PUSH_TOKENS[0] }])
+  })
+
+  const listChanges = async (phone: string, seen?: string) => {
+    const query = seen === undefined ? "" : `?passesUpdatedSince=${seen}`
+    const response = await worker.fetch(`/wallet/v1/devices/${phone}/registrations/pass.codes.andrew.card${query}`)
+    return [response.status, await response.text()]
+  }
+  const offer = (published: number) => [200, `{"serialNumbers":["andrew-smith"],"lastUpdated":"${published}"}`]
+  // The date given to a card that phones first asked for just after this time.
+  const readDate = async (asked: number) => {
+    const [{ changed_at: published }] = await worker.run<{ changed_at: number }>("SELECT changed_at FROM published_card")
+    expect(published).toBeGreaterThanOrEqual(asked)
+    expect(published).toBeLessThan(asked + 60)
+    return published
+  }
+  const now = () => Math.floor(Date.now() / 1000)
+
   it("holds rule 4 for no card, the published card and each earlier card last seen", async () => {
     const [registered, stranger] = PHONES
-    const listChanges = async (phone: string, seen?: string) => {
-      const query = seen === undefined ? "" : `?passesUpdatedSince=${seen}`
-      const response = await worker.fetch(`/wallet/v1/devices/${phone}/registrations/pass.codes.andrew.card${query}`)
-      return [response.status, await response.text()]
-    }
     const nothingNew = [204, ""]
     await worker.setState([{ device_id: registered, push_token: PUSH_TOKENS[0] }], { day: "", written: 0 })
 
@@ -189,15 +217,13 @@ describe("rules on a local D1 database", { timeout: 30_000 }, () => {
         continue
       }
 
-      const asked = Math.floor(Date.now() / 1000)
-      await listChanges(registered)
-      const [{ changed_at: published }] = await worker.run<{ changed_at: number }>("SELECT changed_at FROM published_card")
-      const offered = [200, `{"serialNumbers":["andrew-smith"],"lastUpdated":"${published}"}`]
+      const asked = now()
+      const first = await listChanges(registered)
+      const published = await readDate(asked)
 
-      expect(published).toBeGreaterThanOrEqual(asked)
-      expect(published).toBeLessThan(asked + 60)
+      expect(first).toEqual(offer(published))
       for (const seen of earlier) expect(published).toBeGreaterThan(Number(seen))
-      for (const seen of [undefined, ...earlier]) expect(await listChanges(registered, seen)).toEqual(offered)
+      for (const seen of [undefined, ...earlier]) expect(await listChanges(registered, seen)).toEqual(offer(published))
       expect(await listChanges(registered, String(published))).toEqual(nothingNew)
       for (const seen of [undefined, String(published), ...earlier]) expect(await listChanges(stranger, seen)).toEqual(nothingNew)
       earlier.push(String(published))
@@ -208,8 +234,9 @@ describe("rules on a local D1 database", { timeout: 30_000 }, () => {
     await worker.setState([{ device_id: PHONES[0], push_token: PUSH_TOKENS[0] }], { day: "", written: 0 })
     await worker.publish("a card nobody has asked for")
 
-    const answers = await Promise.all(Array.from({ length: 8 }, async () => (await worker.fetch(`/wallet/v1/devices/${PHONES[0]}/registrations/pass.codes.andrew.card`)).text()))
+    const asked = now()
+    const answers = await Promise.all(Array.from({ length: 8 }, () => listChanges(PHONES[0])))
 
-    expect(new Set(answers).size).toBe(1)
+    expect(answers).toEqual(Array(8).fill(offer(await readDate(asked))))
   })
 })

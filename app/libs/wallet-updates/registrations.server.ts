@@ -34,8 +34,10 @@ const readRegistrations = (database: Database) => query<Registration>(database, 
 
 // By generation, so that a phone which registered again since they were read
 // stays. One list as one value, because D1 binds at most 100 values to a query.
+// Answers how many were there to remove.
 const removeRegistrations = async (database: Database, registrations: readonly Registration[]) => {
-  await query(database, "DELETE FROM registrations WHERE generation IN (SELECT value FROM json_each(?1))", [JSON.stringify(registrations.map((row) => row.generation))])
+  const removed = await query(database, "DELETE FROM registrations WHERE generation IN (SELECT value FROM json_each(?1)) RETURNING 1", [JSON.stringify(registrations.map((row) => row.generation))])
+  return removed.length
 }
 
 export { readDatabase, readRegistrations, removeRegistrations }
