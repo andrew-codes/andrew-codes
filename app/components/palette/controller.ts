@@ -11,8 +11,16 @@ const palette = () => document.getElementById(PALETTE_ID) as HTMLDialogElement |
 
 const coarsePointer = () => window.matchMedia("(pointer: coarse)").matches
 
+// Safari's engine can name a mouse on the click a finger made, so the press is believed before the click.
+let pressedWith = ""
+if (typeof window !== "undefined") window.addEventListener("pointerdown", (event) => (pressedWith = event.pointerType), true)
+
 // A button pressed by a key clicks with no count. Some browsers name no pointer on a click.
-const byFinger = (event: PointerEvent) => event.detail !== 0 && (event.pointerType ? event.pointerType !== "mouse" : coarsePointer())
+const byFinger = (event: PointerEvent) => {
+  if (event.detail === 0) return false
+  const pointer = pressedWith || event.pointerType
+  return pointer ? pointer !== "mouse" : coarsePointer()
+}
 
 const openPalette = (from: HTMLElement | null, touch = false) => {
   const dialog = palette()

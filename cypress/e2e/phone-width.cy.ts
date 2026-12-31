@@ -139,7 +139,7 @@ describe("pages with text enlarged to 200%", () => {
         cy.get(path.startsWith("/posts/") ? "article time" : "html").should("have.css", "font-size", "32px")
         openSections()
         // The tablet layout starts at 600px, where content side by side has the least room. 700px catches a layout that stacks at 600px and goes back to side by side too early.
-        ;[320, 360, 390, 600, 700, 768].forEach((width) => {
+        ;[280, 320, 360, 390, 600, 700, 768].forEach((width) => {
           cy.viewport(width, 844)
           expectToFit(path, width)
         })

@@ -56,7 +56,7 @@ const ConnectWithMeRoute = () => {
                 [noRoomBesideText]: stacked,
               })}
             >
-              <Stack direction="column" spacing={0.5}>
+              <Stack direction="column" spacing={0.5} sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
                 <Typography level="h3">{link.label}</Typography>
                 <Typography level="body-sm">{link.handle}</Typography>
                 <Typography level="body-md">{link.description}</Typography>

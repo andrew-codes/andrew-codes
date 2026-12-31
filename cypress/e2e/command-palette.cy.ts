@@ -131,6 +131,21 @@ describe("command palette", () => {
     box().should("be.focused")
   })
 
+  // Intent: a tap shows the menu without the keyboard. The two events are as
+  // WebKit sends them for a finger.
+  it("believes the finger that pressed over what the click says", () => {
+    cy.visit("/", {
+      onBeforeLoad: (page) => {
+        const matchMedia = page.matchMedia.bind(page)
+        page.matchMedia = (query) => (query === "(pointer: coarse)" ? ({ matches: true } as MediaQueryList) : matchMedia(query))
+      },
+    })
+    menuButton().find("kbd").should("be.visible")
+    menuButton().trigger("pointerdown", { eventConstructor: "PointerEvent", pointerType: "touch" })
+    menuButton().trigger("click", { eventConstructor: "PointerEvent", pointerType: "mouse", detail: 1 })
+    box().should("not.be.focused")
+  })
+
   it("shows where the keyboard is in the search box", () => {
     open()
     box().should("be.focused").and("have.css", "outline-style", "solid")

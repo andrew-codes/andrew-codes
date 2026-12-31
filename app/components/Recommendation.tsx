@@ -92,7 +92,7 @@ const Recommendation: FC<
             rowGap={0.5}
             justifyContent="space-between"
           >
-            <Typography level="h3" fontSize="lg" id={expanded ? nameId : undefined}>
+            <Typography level="h3" fontSize="lg" id={expanded ? nameId : undefined} sx={{ minWidth: 0 }}>
               {name}
             </Typography>
             <Chip
