@@ -264,7 +264,8 @@ describe("command palette", () => {
           const room = width - parseFloat(paddingLeft) - parseFloat(paddingRight)
           const gap = width + parseFloat(marginLeft) + parseFloat(marginRight)
           expect(room, "room for text").to.be.at.least(gap - 12)
-          expect(room, "enough to read a word").to.be.at.least(80)
+          // Low enough to hold where a scrollbar takes 10px of the screen, as on Linux.
+          expect(room, "enough to read a word").to.be.at.least(70)
           expect(parseFloat(paddingLeft) + parseFloat(outlineOffset), "space inside the ring").to.be.at.least(8)
         })
         palette().should(([dialog]) => {
