@@ -255,16 +255,18 @@ describe("command palette", () => {
           })
         cy.get("[data-sticky-header] button").click()
         box().type("recommend")
-        // With large text, the box inside a command keeps room to read what is typed,
-        // and space between that text and the ring around it.
-        if (size === 32) {
-          box().type("{selectall}{backspace}#recommend")
-          box().should(([input]) => {
-            const { paddingLeft, paddingRight, outlineOffset } = input.ownerDocument.defaultView!.getComputedStyle(input)
-            expect(input.getBoundingClientRect().width - parseFloat(paddingLeft) - parseFloat(paddingRight), "room for text").to.be.at.least(80)
-            expect(parseFloat(paddingLeft) + parseFloat(outlineOffset), "space inside the ring").to.be.at.least(8)
-          })
-        }
+        // The box inside a command keeps space between its text and the ring around it,
+        // and that space takes no typing room: only 6px at each end of the gap between its neighbors.
+        box().type("{selectall}{backspace}#recommend")
+        box().should(([input]) => {
+          const { paddingLeft, paddingRight, marginLeft, marginRight, outlineOffset } = input.ownerDocument.defaultView!.getComputedStyle(input)
+          const { width } = input.getBoundingClientRect()
+          const room = width - parseFloat(paddingLeft) - parseFloat(paddingRight)
+          const gap = width + parseFloat(marginLeft) + parseFloat(marginRight)
+          expect(room, "room for text").to.be.at.least(gap - 12)
+          expect(room, "enough to read a word").to.be.at.least(80)
+          expect(parseFloat(paddingLeft) + parseFloat(outlineOffset), "space inside the ring").to.be.at.least(8)
+        })
         palette().should(([dialog]) => {
           expect(dialog.getBoundingClientRect().right).to.be.at.most(280)
           for (const element of [dialog, ...Array.from(dialog.querySelectorAll('[role="listbox"]'), (list) => list.parentElement!)]) {

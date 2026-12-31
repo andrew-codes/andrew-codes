@@ -75,8 +75,11 @@ const box = {
   boxShadow: "0 24px 60px rgba(0, 0, 0, 0.55)",
 } as const
 
-// Room for the box on a narrow screen with large text: this is under 12 times the text size.
-const cramped = "@container (max-width: 12rem)"
+// A 280px screen, or a wider one with large text: the scope chip leaves the box little room.
+const cramped = "@container (max-width: 17rem)"
+
+// A phone's palette, at any text size: the box inside it is this wide or less.
+const phone = "@container (max-width: 36rem)"
 
 const searchIcon = { display: "flex" } as const
 const searchIconInStep = { [cramped]: { display: "none" } } as const
@@ -99,7 +102,7 @@ const input = {
   caretColor: hot,
   "&:focus-visible": { outline: "2px solid #b85c38", outlineOffset: "-6px", borderRadius: "10px" },
   // The ring moves out and the box widens into the gaps beside it, so the space inside the ring costs no typing room.
-  [cramped]: { px: "10px", mx: "-4px", "&:focus-visible": { outlineOffset: "-2px" } },
+  [phone]: { px: "10px", mx: "-4px", "&:focus-visible": { outlineOffset: "-2px" } },
   textOverflow: "ellipsis",
   "&::placeholder": { color: soft, opacity: 1 },
 } as const
