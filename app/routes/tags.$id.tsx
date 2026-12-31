@@ -63,10 +63,7 @@ const TagsRoute = () => {
           Read about my experiences and thoughts on technology and software
           engineering.
         </Typography>
-        <CallToAction
-          secondaryTitle="View Recommendations"
-          secondaryAction="/recommendations?priority=featured"
-        />
+        <CallToAction />
       </PageHeader>
       <Section>
         <SectionHeader title={`Posts tagged ${topic.label}`} />

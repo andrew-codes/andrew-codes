@@ -22,6 +22,9 @@
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=300
 
+/search-index.json
+  X-Robots-Tag: noindex
+
 /*.md
   Content-Type: text/markdown; charset=utf-8
 

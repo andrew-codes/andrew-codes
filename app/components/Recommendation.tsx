@@ -33,9 +33,16 @@ const Recommendation: FC<
     company: string
     linkedIn?: string
     summarized?: boolean
+    // Each new value opens the whole text once.
+    openKey?: string
   }>
-> = ({ id, profileImage, name, title, children, company, linkedIn, summarized }) => {
+> = ({ id, profileImage, name, title, children, company, linkedIn, summarized, openKey }) => {
   const [isOpen, setIsOpen] = useState(false)
+  const [openedKey, setOpenedKey] = useState<string>()
+  if (openKey !== openedKey) {
+    setOpenedKey(openKey)
+    if (openKey) setIsOpen(true)
+  }
   const toggleOpen = useCallback(() => {
     setIsOpen((prev) => !prev)
   }, [])

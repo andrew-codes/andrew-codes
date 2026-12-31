@@ -3,6 +3,13 @@ import { removeTrailingSlash } from "../../app/libs/utils"
 // Every path here can end in a slash: Cloudflare adds one when the browser loads
 // a page itself, as it does for a click that comes before the page has started.
 describe("primary navigation", () => {
+  const chooseInMenu = (name: string) => {
+    cy.get("header").contains("button", "Menu").click()
+    cy.get('#command-palette [role="option"]')
+      .contains(new RegExp(`^${name}$`))
+      .click()
+  }
+
   it("navigates from the home page to posts and back home", () => {
     cy.visit("/")
 
@@ -16,7 +23,7 @@ describe("primary navigation", () => {
     // location/content assertions already retry until they time out, so
     // giving them a generous timeout directly - with no network
     // synchronization in between - removes both races.
-    cy.contains("a", "Read my Posts").click()
+    chooseInMenu("Posts")
     cy.location("pathname", { timeout: 20000 }).should("match", /^\/posts\/?$/)
     // /posts.data embeds every post's fully bundled MDX code, making it a
     // multi-megabyte payload - parsing and rendering it after the network
@@ -44,7 +51,7 @@ describe("primary navigation", () => {
     // longer than defaultCommandTimeout against a live, remote deployment
     // than it does against localhost, so this assertion gets the same
     // more generous timeout used for other heavy post-transition loads.
-    cy.contains("a", "View Recommendations").click()
+    chooseInMenu("Recommendations")
     cy.location("pathname", { timeout: 20000 }).should("match", /^\/recommendations\/?$/)
     cy.contains("h2", "Recommendations").should("be.visible")
   })

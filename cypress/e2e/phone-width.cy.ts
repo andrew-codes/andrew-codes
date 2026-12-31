@@ -1,9 +1,7 @@
 import { readGlow, readHeadings } from "../support/glow"
 import { showScrollbar } from "../support/scrollbar"
+import { sitemapPaths } from "../support/pages"
 import { enlargeText, setBrowserTextSize, textLines } from "../support/text"
-
-const sitemapPaths = () =>
-  cy.request("/sitemap.xml").then((response) => Array.from((response.body as string).matchAll(/<loc>([^<]+)<\/loc>/g), ([, url]) => new URL(url).pathname))
 
 const articlePaths = () =>
   sitemapPaths().then((listed) => {

@@ -2,6 +2,9 @@ import { pressShiftTab, ringedIn } from "../support/accessibility"
 
 const pressTab = () => cy.press(Cypress.Keyboard.Keys.TAB)
 
+// The sticky header covers this much of the top of the window.
+const BAR = 56
+
 type Stop = () => Cypress.Chainable<JQuery<HTMLElement>>
 
 const pictures: Record<string, Stop> = {
@@ -51,7 +54,7 @@ const expectWholeRingAtBothEdges = (stop: Stop) => {
   const expectWholeRing = () =>
     stop().then(([element]) => {
       const { top, bottom } = ringOf(element)
-      expect(top).to.be.at.least(0)
+      expect(top).to.be.at.least(BAR)
       expect(bottom).to.be.at.most(element.ownerDocument.defaultView!.innerHeight)
     })
 
@@ -65,7 +68,7 @@ const expectWholeRingAtBothEdges = (stop: Stop) => {
 }
 
 // Intent: when Tab moves the page to bring something partly in view to the edge
-// of the window, its whole focus ring shows.
+// of the window, or to the sticky header at its top, its whole focus ring shows.
 describe("focus ring at the edge of the window", () => {
   for (const [name, stop] of Object.entries(stops)) {
     it(`shows the whole ring of ${name}`, () => {
@@ -79,7 +82,7 @@ describe("focus ring at the edge of the window", () => {
     it(`shows the whole ring of ${name} that only just fits the window`, () => {
       visitPost()
       stop().focus()
-      stop().then(([element]) => cy.viewport(1280, Math.ceil(ringOf(element).height)))
+      stop().then(([element]) => cy.viewport(1280, BAR + Math.ceil(ringOf(element).height)))
       expectWholeRingAtBothEdges(stop)
     })
   }

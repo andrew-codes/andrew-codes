@@ -3,8 +3,8 @@ import { setBrowserTextSize } from "../support/text"
 import { ANDROID, expectNoSpaceFor, IPHONE, visitAs, waitForStartup } from "../support/commands"
 
 describe("connect page", () => {
-  const labels = ["Save my contact", "LinkedIn", "GitHub", "Resume", "My posts"]
-  const buttons = () => cy.get("h1").parent().find("a.MuiButton-root")
+  const labels = ["Save my contact", "LinkedIn", "GitHub", "Resume", "Menu"]
+  const buttons = () => cy.get("h1").parent().find(".MuiButton-root")
   const boxes = ($buttons: JQuery<HTMLElement>) => Array.from($buttons, (button) => button.getBoundingClientRect())
 
   // Intent: the whole card, QR code included, is on one phone screen: the
@@ -19,9 +19,9 @@ describe("connect page", () => {
     cy.get('[role="img"][aria-label*="QR code"]').should("be.visible").find("svg").should("exist")
     buttons().should(($buttons) => {
       expect(Array.from($buttons, (button) => button.innerText)).to.deep.eq(labels)
-      const [save, linkedin, github, resume, posts] = boxes($buttons)
+      const [save, linkedin, github, resume, menu] = boxes($buttons)
       for (const box of boxes($buttons)) expect(box.height).to.be.at.least(44)
-      for (const [left, right] of [[linkedin, github], [resume, posts]]) {
+      for (const [left, right] of [[linkedin, github], [resume, menu]]) {
         expect(right.top, "the pair shares a row").to.eq(left.top)
         expect(right.width).to.be.closeTo(left.width, 1)
         expect(right.left - left.right, "gap in a row").to.be.closeTo(12, 1)
@@ -42,9 +42,9 @@ describe("connect page", () => {
   const expectPairsInOneRow = () => {
     buttons().should(($buttons) => {
       for (const button of $buttons) expect(button.scrollWidth, button.innerText).to.be.at.most(button.clientWidth)
-      const [, linkedin, github, resume, posts] = boxes($buttons)
+      const [, linkedin, github, resume, menu] = boxes($buttons)
       expect(github.top, "the profiles share a row").to.eq(linkedin.top)
-      expect(posts.top, "the resume and posts share a row").to.eq(resume.top)
+      expect(menu.top, "the resume and Menu share a row").to.eq(resume.top)
       for (const box of boxes($buttons)) expect(box.height, "one line of text").to.eq(44)
     })
     cy.document().should(({ documentElement }) => {
@@ -85,9 +85,9 @@ describe("connect page", () => {
 
       cy.get("html").should("have.css", "font-size", "48px")
       buttons().should(($buttons) => {
-        const [, linkedin, github, resume, posts] = boxes($buttons)
+        const [, linkedin, github, resume, menu] = boxes($buttons)
         expect(github.top, "the profiles share a row").to.eq(linkedin.top)
-        expect(posts.top, "the resume and posts share a row").to.eq(resume.top)
+        expect(menu.top, "the resume and Menu share a row").to.eq(resume.top)
         expect(resume.top, "the second pair is below the first").to.be.greaterThan(linkedin.top)
       })
     })
@@ -97,11 +97,11 @@ describe("connect page", () => {
   // button is left out: the browser saves its file from this tab. Each link is
   // sent to a local page first, so no press leaves the site under test: a link
   // that lost its new tab would take the card there.
-  it("keeps the card open after each profile, resume and posts button is pressed", () => {
+  it("keeps the card open after each profile and resume button is pressed", () => {
     cy.visit("/connect")
 
     buttons().should("have.length", labels.length)
-    labels.slice(1).forEach((label) => {
+    labels.slice(1, -1).forEach((label) => {
       cy.contains("a", label).invoke("attr", "href", "/robots.txt").click()
       // A navigation in this tab would have started by now.
       cy.location("pathname").should("match", /^\/connect\/?$/)
@@ -109,14 +109,26 @@ describe("connect page", () => {
     })
   })
 
-  it("links to a posts page and a resume PDF that exist", () => {
+  // Intent: Menu takes the old posts button's place, and what it leads to opens
+  // in a new tab too.
+  it("opens the menu from the card, with every page in a new tab", () => {
     cy.visit("/connect")
 
-    cy.contains("a", "My posts")
-      .invoke("attr", "href")
-      .then((href) => cy.request(href!))
-      .its("body")
-      .should("contain", "Andrew Smith | Posts")
+    buttons().contains("Menu").click()
+    cy.get("#command-palette").should("be.visible")
+    // The download saves a file and leaves the page where it is.
+    cy.get('#command-palette [role="option"][href]:not([download])').should(($links) => {
+      expect(Array.from($links, (link) => link.getAttribute("target"))).to.deep.eq(Array($links.length).fill("_blank"))
+    })
+    cy.get('#command-palette [role="option"]').contains("Posts").invoke("attr", "href", "/robots.txt")
+    cy.get('#command-palette [role="option"]').contains("Posts").click()
+    cy.get("#command-palette").should("not.be.visible")
+    cy.location("pathname").should("match", /^\/connect\/?$/)
+  })
+
+  it("links to a resume PDF that exists", () => {
+    cy.visit("/connect")
+
     cy.contains("a", "Resume")
       .invoke("attr", "href")
       .then((href) => cy.request(href!))

@@ -9,6 +9,7 @@ export default [
   route("connect", "routes/connect.tsx"),
   route("connect-with-me", "routes/connect-with-me.tsx"),
   route("privacy", "routes/privacy.tsx"),
+  route("search-index.json", "routes/search-index-json.ts"),
   route("robots.txt", "routes/robots.txt.ts"),
   route("sitemap.xml", "routes/sitemap.xml.ts"),
   route("feed.xml", "routes/feed.xml.ts"),

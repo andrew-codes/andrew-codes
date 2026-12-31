@@ -7,6 +7,7 @@ import type { Category, MdxListItem } from "../../types"
 import { getMdxPostSources, type MdxPostSource } from "../mdx.server"
 import { automaticNextReads } from "../posts/nextReads"
 import { toIsoDate } from "../utils"
+import { SEARCH_FILE_PATH } from "../palette/types"
 import { FIXED_MARKDOWN_PATHS, markdownPaths } from "./markdown-paths"
 import { RECOMMENDATIONS_PATH } from "./recommendations-document"
 import { aggregateProjects, parsePostRelations, type Company, type PostRelations, type SiteProject } from "./relations"
@@ -28,7 +29,7 @@ const CRAWLER_PATHS = ["/robots.txt", "/sitemap.xml", feed.path] as const
 // Machine-readable resource routes (not pages): the resume, the markdown twins
 // that exist once, and the llms.txt files. Per-post and per-tag twins are added
 // by getPrerenderPaths.
-const RESOURCE_PATHS = ["/agent/resume.json", markdownPaths.resume, "/agent/posts.json", "/agent/projects.json", RECOMMENDATIONS_PATH, ...FIXED_MARKDOWN_PATHS, markdownPaths.llms, markdownPaths.llmsFull] as const
+const RESOURCE_PATHS = [SEARCH_FILE_PATH, "/agent/resume.json", markdownPaths.resume, "/agent/posts.json", "/agent/projects.json", RECOMMENDATIONS_PATH, ...FIXED_MARKDOWN_PATHS, markdownPaths.llms, markdownPaths.llmsFull] as const
 
 type SitePost = {
   slug: string

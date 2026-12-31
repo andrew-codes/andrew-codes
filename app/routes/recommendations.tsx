@@ -53,13 +53,14 @@ const RecommendationsRoute = () => {
         >
           Here’s what my peers, managers, and leaders have to say about me.
         </Typography>
-        <CallToAction secondaryTitle="Read my Posts" secondaryAction="/posts" />
+        <CallToAction />
       </PageHeader>
       <Section>
         <SectionHeader title="Recommendations" fitScreen />
         <Stack direction="column" spacing={2}>
           {displayed.map((recommendation) => (
-            <RecommendationCard key={recommendation.id} recommendation={recommendation} />
+            // An address that names a recommendation, such as a search result, opens its whole text.
+            <RecommendationCard key={recommendation.id} recommendation={recommendation} openKey={hydrated && location.hash === `#${recommendation.id}` ? location.key : undefined} />
           ))}
         </Stack>
       </Section>

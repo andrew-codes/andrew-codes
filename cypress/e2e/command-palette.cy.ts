@@ -1,0 +1,190 @@
+import { setBrowserTextSize } from "../support/text"
+
+// Intent: one palette holds the main pages and a search of the whole site, with
+// commands that search one kind, and works by keyboard or by mouse alone.
+describe("command palette", () => {
+  const palette = () => cy.get("#command-palette")
+  const box = () => palette().find('input[role="combobox"]')
+  const options = () => palette().find('[role="option"]')
+  const selected = () => palette().find('[role="option"][aria-selected="true"]')
+  const groups = () => palette().find('[role="group"] > p')
+  const menuButton = () => cy.get("[data-page-menu]")
+
+  const titles = ($rows: JQuery<HTMLElement>) => Array.from($rows, (row) => row.querySelector("span > span")!.textContent)
+
+  const open = (path = "/") => {
+    cy.visit(path)
+    menuButton().click()
+    palette().should("be.visible")
+  }
+
+  const mainPages = ["Home", "Posts", "Recommendations", "Resume", "Connect with me"]
+
+  it("opens from Menu, Command K and Ctrl K with the main pages first", () => {
+    open()
+    options().should(($rows) => expect(titles($rows).slice(0, 5)).to.deep.eq(mainPages))
+    box().should("be.focused")
+
+    for (const keys of ["{meta}k", "{ctrl}k"]) {
+      box().type(keys)
+      palette().should("not.be.visible")
+      cy.get("body").type(keys)
+      palette().should("be.visible")
+      options().should(($rows) => expect(titles($rows).slice(0, 5)).to.deep.eq(mainPages))
+    }
+  })
+
+  it("is driven by the keyboard, and gives the focus back", () => {
+    open()
+    selected().should("contain.text", "Home")
+    box().type("{uparrow}")
+    selected().should("contain.text", "Help…")
+    box().type("{downarrow}{downarrow}")
+    selected().should("contain.text", "Posts")
+
+    box().type("esti")
+    selected().invoke("text").as("first")
+    box().type("{downarrow}{uparrow}")
+    cy.get<string>("@first").then((first) => selected().should("have.text", first))
+
+    box().type("{selectall}{backspace}Search posts")
+    selected().should("contain.text", "Search posts…")
+    box().type("{enter}")
+    groups().should("have.length", 1).and("contain.text", "Posts")
+    box().type("{backspace}")
+    box().should("have.value", "Search posts")
+    box().type("{enter}")
+    box().type("{esc}")
+    box().should("have.value", "Search posts")
+    box().type("{esc}")
+    palette().should("not.be.visible")
+    menuButton().should("be.focused")
+  })
+
+  it("goes into a post's details with Tab and opens the post, whose heading takes the focus", () => {
+    open()
+    box().type("codekata")
+    selected().should("contain.text", "Software Craftsmanship")
+    box().trigger("keydown", { key: "Tab", force: true })
+    options().should(($rows) => expect(titles($rows).slice(0, 2)).to.deep.eq(["Open post", "Copy link"]))
+    box().type("{enter}")
+    cy.location("pathname", { timeout: 20000 }).should("eq", "/posts/software-craftsmanship")
+    palette().should("not.be.visible")
+    cy.focused().should("have.text", "Software Craftsmanship")
+  })
+
+  it("searches one kind from each command", () => {
+    open()
+    for (const [command, group] of [
+      ["Search posts…", "Posts"],
+      ["Search by topic…", "Topics"],
+      ["Search recommendations…", "Recommendations"],
+      ["Search resume…", "Resume"],
+    ]) {
+      options().contains(command).click()
+      box().type("a")
+      groups().should("have.length", 1).and("contain.text", group)
+      palette().find('button[aria-label^="Leave"]').click()
+      box().type("{selectall}{backspace}")
+    }
+    box().type("#")
+    groups().should("contain.text", "Topics")
+    box().type("{backspace}@")
+    groups().should("contain.text", "Recommendations")
+  })
+
+  it("is driven by the mouse, down to a recommendation's whole text", () => {
+    open()
+    options().contains("Search recommendations…").trigger("pointermove", { pointerType: "mouse" })
+    selected().should("contain.text", "Search recommendations…")
+    options().contains("Search recommendations…").click()
+    palette().find('button[aria-label="Details of Walker Smith"]').click()
+    options().contains("Open recommendation").click()
+    cy.location("hash", { timeout: 20000 }).should("eq", "#walker-smith")
+    palette().should("not.be.visible")
+    cy.get('[role="dialog"]').should("be.visible").and("contain.text", "Walker Smith")
+  })
+
+  it("closes by its button and by a click outside", () => {
+    open()
+    palette().find('button[aria-label="Close"]').click()
+    palette().should("not.be.visible")
+    menuButton().should("be.focused").click()
+    palette().trigger("pointerdown", { force: true }).trigger("click", { force: true })
+    palette().should("not.be.visible")
+  })
+
+  it("leaves a second dialog alone", () => {
+    cy.visit("/recommendations#walker-smith")
+    cy.get('[role="dialog"]').should("be.visible")
+    cy.get("body").type("{ctrl}k")
+    cy.wait(200)
+    palette().should("not.be.visible")
+  })
+
+  it("keeps what is typed out of analytics", () => {
+    open()
+    palette().should("have.class", "ph-no-capture")
+  })
+
+  it("copies an item's full address", () => {
+    open()
+    cy.window().then((page) => cy.stub(page.navigator.clipboard, "writeText").resolves().as("copy"))
+    box().type("codekata")
+    palette().find('button[aria-label="Details of Software Craftsmanship"]').click()
+    options().contains("Copy link").click()
+    cy.get("@copy").should("have.been.calledOnceWith", "https://andrew.codes/posts/software-craftsmanship")
+    palette().should("not.be.visible")
+    cy.get("[data-palette-message]").should("have.text", "Copied andrew.codes/posts/software-craftsmanship")
+  })
+
+  // Intent: nothing scrolls sideways on a narrow phone, with large text too.
+  describe("in Chromium", { browser: { family: "chromium" } }, () => {
+    afterEach(() => {
+      setBrowserTextSize(16)
+    })
+
+    for (const size of [16, 32]) {
+      it(`keeps the sticky header and itself inside a 280px screen with ${size}px text`, () => {
+        cy.viewport(280, 640)
+        cy.visit("/posts/devtools")
+        setBrowserTextSize(size)
+        cy.window().then((page) => page.scrollTo({ top: 1500, behavior: "instant" }))
+        cy.get("[data-sticky-header]").should("be.visible")
+        cy.get("[data-sticky-header]")
+          .find("a, button")
+          .should(($both) => {
+            const [name, menu] = Array.from($both, (element) => element.getBoundingClientRect())
+            expect(name.left).to.be.at.least(0)
+            expect(menu.left).to.be.greaterThan(name.right)
+            expect(menu.right).to.be.at.most(280)
+          })
+        cy.get("[data-sticky-header] button").click()
+        box().type("recommend")
+        palette().should(([dialog]) => {
+          expect(dialog.getBoundingClientRect().right).to.be.at.most(280)
+          for (const element of [dialog, ...Array.from(dialog.querySelectorAll('[role="listbox"]'), (list) => list.parentElement!)]) {
+            expect(element.scrollWidth).to.be.at.most(element.clientWidth)
+          }
+        })
+        cy.document().should(({ documentElement }) => {
+          expect(documentElement.scrollWidth).to.be.at.most(280)
+        })
+      })
+    }
+  })
+
+  // Intent: Menu works before, and without, the page's scripts.
+  it("opens its five links when scripts do not load", () => {
+    cy.intercept("**/*.js", { statusCode: 404 })
+    cy.visit("/posts")
+    palette().should("not.be.visible")
+    menuButton().click()
+    palette().should("be.visible")
+    palette()
+      .find("a")
+      .should(($links) => expect(Array.from($links, (link) => link.innerText)).to.deep.eq(mainPages))
+    palette().contains("a", "Recommendations").click()
+    cy.location("pathname").should("match", /^\/recommendations\/?$/)
+  })
+})

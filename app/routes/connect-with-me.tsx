@@ -37,7 +37,7 @@ const ConnectWithMeRoute = () => {
         >
           I like meeting people who care about building software well. Say hello, or follow along.
         </Typography>
-        <CallToAction variant="connect" secondaryTitle="View Recommendations" secondaryAction="/recommendations?priority=featured" tertiaryTitle="Read my Posts" tertiaryAction="/posts" />
+        <CallToAction variant="connect" />
       </PageHeader>
       <Section>
         <SectionHeader title="Connect with Me" />

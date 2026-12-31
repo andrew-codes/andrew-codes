@@ -13,7 +13,12 @@ const decode = (base64: string) =>
 // it.
 const takePicture = (): Cypress.Chainable<Picture> => {
   let file = ""
+  // The sticky header covers the top of the window once a page is scrolled, and
+  // is not what is read here.
+  const showHeader = (visibility: string) => cy.document().then((page) => page.querySelector<HTMLElement>("[data-sticky-header]")?.style.setProperty("visibility", visibility))
+  showHeader("hidden")
   cy.screenshot({ capture: "viewport", overwrite: true, onAfterScreenshot: (_, { path }) => (file = path) })
+  showHeader("")
   return cy.window().then(({ innerWidth }) =>
     cy
       .then(() => cy.readFile(file, "base64"))
