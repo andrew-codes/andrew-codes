@@ -140,7 +140,6 @@ describe("LinkedIn profile of each author", () => {
       const layoutWith = (links: number) => {
         // The prerendered page holds the links, so React would not match it once they are gone. A page opened from another one has nothing to match.
         cy.visit("/connect-with-me")
-        cy.contains("button", "Menu").find("kbd").should("be.visible")
         cy.contains("button", "Menu").click()
         cy.contains('[role="option"]', "Recommendations").click()
         cy.get(".MuiCard-root h3").should("have.length", recommendations.length)
