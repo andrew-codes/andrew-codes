@@ -38,6 +38,10 @@ describe("searching the whole site", () => {
     ["spotlight", "Recommendations", "Walker Smith"],
     ["Rovo", "Resume", "Principal Software Engineer, Atlassian"],
     ["Wallet", "Pages", "Privacy"],
+    ["contact card", "Pages", "Contact card"],
+    ["Atlanta", "Resume", "Principal Software Engineer, Atlassian"],
+    ["November", "Resume", "Principal Software Engineer, Atlassian"],
+    ["Columbus GA", "Resume", "Columbus State University"],
     ["ansible", "Topics", "Ansible"],
     ["linkedin", "Commands", "Contact and profiles…"],
   ])("finds %s among %s", (query, group, title) => {
@@ -46,6 +50,16 @@ describe("searching the whole site", () => {
 
   it("finds nothing for a word the site does not have", () => {
     expect(step("", "xylophone")).toEqual([])
+  })
+})
+
+// Intent: a result's address opens a recommendation's whole text, and the link
+// that is copied to share stays the plain one the site already publishes.
+describe("a recommendation's actions", () => {
+  it("opens the whole text, and copies the plain link", () => {
+    const [actions] = step("recommendation:walker-smith")
+
+    expect(actions.rows.map((row) => row.href ?? row.copy)).toEqual(["/recommendations?open=walker-smith#walker-smith", "https://andrew.codes/recommendations#walker-smith"])
   })
 })
 

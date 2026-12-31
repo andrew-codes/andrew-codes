@@ -5,6 +5,7 @@ import { unified } from "unified"
 import { privacySummary, privacyTopics } from "../../data/privacy"
 import type { Resume } from "../../data/resume"
 import type { SearchFile, SearchResumeEntry } from "../palette/types"
+import { formatPeriod } from "./resume"
 import type { SiteGraph } from "./site-graph.server"
 
 const parser = unified().use(remarkParse).use(remarkGfm)
@@ -41,19 +42,17 @@ const textOf = (node: Nodes): string => {
 
 const plainText = (markdown: string): string => textOf(parser.parse(markdown))
 
-const year = (date: string) => (date === "present" ? date : date.slice(0, 4))
-
 const resumeEntries = (resume: Resume): SearchResumeEntry[] => [
   { title: "Summary", detail: resume.summary, keywords: "", body: resume.summary },
-  ...resume.experience.map(({ company, title, start, end, summary, technologies, highlights }) => ({
-    title: `${title}, ${company.name}`,
-    detail: `${year(start)} to ${year(end)}. ${summary || technologies.join(", ")}`,
-    keywords: technologies.join(", "),
-    body: [summary, ...highlights].join("\n"),
+  ...resume.experience.map((job) => ({
+    title: `${job.title}, ${job.company.name}`,
+    detail: `${formatPeriod(job)}. ${job.summary || job.technologies.join(", ")}`,
+    keywords: job.technologies.join(", "),
+    body: [job.summary, ...job.highlights].join("\n"),
   })),
   ...resume.skills.map(({ group, items }) => ({ title: group, detail: items.join(", "), keywords: items.join(", "), body: items.join(", ") })),
   ...resume.additional.map(({ company, title }) => ({ title: `${title}, ${company}`, detail: "", keywords: "", body: "" })),
-  ...resume.education.map(({ school, degree, field }) => ({ title: school, detail: `${degree}, ${field}`, keywords: "", body: `${degree}, ${field}` })),
+  ...resume.education.map(({ school, degree, field, location }) => ({ title: school, detail: `${degree} in ${field}, ${location}`, keywords: "", body: `${degree} in ${field}, ${location}` })),
   ...resume.talksAndOss.map(({ label }) => ({ title: label, detail: "", keywords: "", body: label })),
 ]
 

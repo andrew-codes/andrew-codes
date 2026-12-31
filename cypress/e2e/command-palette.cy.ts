@@ -105,6 +105,72 @@ describe("command palette", () => {
     cy.get('[role="dialog"]').should("be.visible").and("contain.text", "Walker Smith")
   })
 
+  // Intent: a device with a touch screen may have a keyboard too. A tap opens
+  // the menu alone; a key opens it ready to type, or to move through it.
+  it("tells a tap from a key on a touch screen", () => {
+    cy.visit("/", {
+      onBeforeLoad: (page) => {
+        const matchMedia = page.matchMedia.bind(page)
+        page.matchMedia = (query) => (query === "(pointer: coarse)" ? ({ matches: true } as MediaQueryList) : matchMedia(query))
+      },
+    })
+    // The keys are named once the page's scripts run, and listen from then.
+    menuButton().find("kbd").should("be.visible")
+    cy.get("body").type("{ctrl}k")
+    box().should("be.focused")
+    box().type("{esc}")
+
+    menuButton().trigger("click", { eventConstructor: "PointerEvent", pointerType: "touch", detail: 1 })
+    box().should("not.be.focused")
+    cy.focused().trigger("keydown", { key: "ArrowDown" })
+    selected().should("contain.text", "Posts")
+    palette().find('button[aria-label="Close"]').click()
+
+    menuButton().trigger("click", { eventConstructor: "PointerEvent", pointerType: "", detail: 0 })
+    box().should("be.focused")
+  })
+
+  it("shows where the keyboard is in the search box", () => {
+    open()
+    box().should("be.focused").and("have.css", "outline-style", "solid")
+  })
+
+  // Intent: the number announced is the number found, not the number listed.
+  it("announces every match, those behind Show all too", () => {
+    open()
+    box().type("a")
+    groups().then(($names) => {
+      const found = Array.from($names, (name) => {
+        const count = name.querySelector("span")
+        return count ? parseInt(count.textContent!, 10) : name.parentElement!.querySelectorAll('[role="option"]').length
+      }).reduce((total, count) => total + count, 0)
+      options().should("have.length.lessThan", found)
+      palette().find('[role="status"]').should("have.text", `${found} results`)
+    })
+  })
+
+  // Intent: Menu opened while the scripts load stays open, and gains search.
+  it("stays open when the scripts arrive after it was opened", () => {
+    cy.intercept("**/*.js", (request) => {
+      request.on("response", (response) => {
+        response.setDelay(1500)
+      })
+    })
+    cy.visit("/posts", {
+      onBeforeLoad: (page) => {
+        const press = page.setInterval(() => {
+          const menu = page.document.querySelector<HTMLButtonElement>("[data-page-menu]")
+          if (!menu) return
+          page.clearInterval(press)
+          menu.click()
+        }, 20)
+      },
+    })
+    box().should("be.visible")
+    cy.wait(300)
+    palette().should("be.visible")
+  })
+
   it("closes by its button and by a click outside", () => {
     open()
     palette().find('button[aria-label="Close"]').click()
@@ -115,7 +181,7 @@ describe("command palette", () => {
   })
 
   it("leaves a second dialog alone", () => {
-    cy.visit("/recommendations#walker-smith")
+    cy.visit("/recommendations?open=walker-smith#walker-smith")
     cy.get('[role="dialog"]').should("be.visible")
     cy.get("body").type("{ctrl}k")
     cy.wait(200)
@@ -161,6 +227,11 @@ describe("command palette", () => {
           })
         cy.get("[data-sticky-header] button").click()
         box().type("recommend")
+        // With large text, the box inside a command keeps room to read what is typed.
+        if (size === 32) {
+          box().type("{selectall}{backspace}#recommend")
+          box().should(([input]) => expect(input.getBoundingClientRect().width).to.be.at.least(80))
+        }
         palette().should(([dialog]) => {
           expect(dialog.getBoundingClientRect().right).to.be.at.most(280)
           for (const element of [dialog, ...Array.from(dialog.querySelectorAll('[role="listbox"]'), (list) => list.parentElement!)]) {
@@ -184,6 +255,7 @@ describe("command palette", () => {
     palette()
       .find("a")
       .should(($links) => expect(Array.from($links, (link) => link.innerText)).to.deep.eq(mainPages))
+    palette().contains("a", "Posts").focus().should("have.css", "outline-style", "solid")
     palette().contains("a", "Recommendations").click()
     cy.location("pathname").should("match", /^\/recommendations\/?$/)
   })

@@ -82,8 +82,11 @@ const contacts: Row[] = [
   profileLink("linkedin", "linkedin"),
   profileLink("github", "github"),
   row({ key: "k-save", icon: "person", title: "Save my contact", href: contactCard.path, document: true, sub: "Adds Andrew to your phone's contacts" }),
-  row({ key: "k-card", icon: "qr", title: "Contact card", href: "/connect", sub: "A QR code to show or scan" }),
 ]
+
+// Also found by a search of the whole site, being a page of its own.
+const contactCardRow = row({ key: "k-card", icon: "qr", title: "Contact card", href: "/connect", sub: "A QR code to show or scan" })
+contacts.push(contactCardRow)
 
 const posts = (count: number) => (count === 1 ? "1 post" : `${count} posts`)
 
@@ -127,13 +130,15 @@ const topicRows = (file: SearchFile): Row[] =>
       }),
     )
 
+const openRecommendation = (id: string) => `/recommendations?open=${id}#${id}`
+
 const recommendationRow = ({ id, name, title, company, paragraphs }: SearchRecommendation): Row => {
   const body = paragraphs.join("\n")
   return row({
     key: `r-${id}`,
     icon: "quote",
     title: name,
-    href: `/recommendations#${id}`,
+    href: openRecommendation(id),
     scope: `recommendation:${id}`,
     details: true,
     sub: `${title}, ${company}`,
@@ -204,7 +209,7 @@ const SHOWN_PER_GROUP = 3
 const searchEverything = (query: string, file: SearchFile | undefined): Group[] => {
   const words = toWords(query)
   const lists = [
-    { scope: "", name: "Pages", rows: [...pages, ...morePages(file)] },
+    { scope: "", name: "Pages", rows: [...pages, ...morePages(file), contactCardRow] },
     { scope: "", name: "Commands", rows: commands },
     ...(file ? Object.entries(collections(file)).map(([scope, { name, rows }]) => ({ scope, name, rows: rows() })) : []),
   ]
@@ -267,7 +272,8 @@ const stepGroups = ({ scope }: Step, query: string, { file, touch, shortcutName,
   const item = kind === "post" ? file.posts.find((post) => post.slug === id) : file.recommendations.find((recommendation) => recommendation.id === id)
   if (!item) return []
   const path = kind === "post" ? `/posts/${id}` : `/recommendations#${id}`
-  const actions = [row({ key: "open", icon: "open", title: kind === "post" ? "Open post" : "Open recommendation", href: path }), row({ key: "copy", icon: "copy", title: "Copy link", copy: new URL(path, siteUrl).href })]
+  const opens = kind === "post" ? path : openRecommendation(id)
+  const actions = [row({ key: "open", icon: "open", title: kind === "post" ? "Open post" : "Open recommendation", href: opens }), row({ key: "copy", icon: "copy", title: "Copy link", copy: new URL(path, siteUrl).href })]
   const groups = [listStep(query, "title" in item && "slug" in item ? item.title : (item as SearchRecommendation).name, actions)]
   if ("slug" in item) {
     const about = topicRows(file).filter((topic) => item.topics.some((slug) => topic.scope === `topic:${slug}`))

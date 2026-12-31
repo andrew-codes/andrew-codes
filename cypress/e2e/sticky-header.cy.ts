@@ -94,6 +94,29 @@ describe("sticky header", () => {
     bar().should("be.visible")
   })
 
+  // Intent: a link to a spot on a page stops below the bar, never under it.
+  it("leaves the spot that a link names in view below it", () => {
+    cy.viewport(1100, 700)
+    // A card with enough page below it to be scrolled to the top.
+    cy.visit("/recommendations#jamel-jenkins")
+    bar().should("be.visible")
+    // A plain link goes to the card and opens nothing over it.
+    cy.get('[role="dialog"]').should("not.exist")
+    cy.get('[id="jamel-jenkins"]').should(([card]) => expect(card.getBoundingClientRect().top).to.be.within(55.5, 58))
+  })
+
+  // Intent: with reduced motion the bar appears without sliding.
+  it("slides in, unless motion is reduced", () => {
+    const motion = (value: string) => cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { features: [{ name: "prefers-reduced-motion", value }] } }))
+    motion("no-preference")
+    cy.visit("/")
+    scrollTo(600)
+    bar().should("be.visible").and("have.css", "transition-duration", "0.18s, 0s")
+    motion("reduce")
+    bar().should("have.css", "transition-duration", "0s")
+    motion("")
+  })
+
   it("is left out of print", () => {
     cy.visit("/")
     scrollTo(600)

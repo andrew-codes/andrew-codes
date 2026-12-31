@@ -8,7 +8,7 @@ import { contactCard, profile } from "../../data/profile"
 import { describeStep, groupsFor, needsFile, previewOf, type Row } from "../../libs/palette/model"
 import { mark, snippet, toWords } from "../../libs/palette/search"
 import { removeTrailingSlash } from "../../libs/utils"
-import { PALETTE_ID, loadSearchFile, openPalette, openedBy, useSearchFile } from "./controller"
+import { PALETTE_ID, byFinger, coarsePointer, loadSearchFile, openPalette, openedBy, useSearchFile } from "./controller"
 import icons from "./icons"
 import * as styles from "./styles"
 import useShortcutName from "./useShortcutName"
@@ -50,11 +50,13 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
   const search = useSearchFile()
   const file = search.status === "ready" ? search.file : undefined
   const shortcutName = useShortcutName()
-  const [touch] = useState(() => openedBy().touch)
+  const [touch] = useState(() => openedBy().touch ?? coarsePointer())
   const [steps, setSteps] = useState<StackedStep[]>([rootStep])
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState(0)
   const input = useRef<HTMLInputElement>(null)
+  // Holds the focus where the input must not, inside what listens for keys.
+  const body = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const followSelection = useRef(false)
 
@@ -75,7 +77,7 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
   // A finger that opened the palette did not ask for the keyboard, so the box is left for a tap.
   useEffect(() => {
     if (!touch || document.activeElement === input.current) input.current?.focus({ preventScroll: true })
-    else getPalette()?.focus({ preventScroll: true })
+    else body.current?.focus({ preventScroll: true })
   }, [steps.length, touch])
 
   // iPhone does not resize the page for its keyboard. The part of the window in view does shrink.
@@ -181,7 +183,7 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.nativeEvent.isComposing) return
     const target = event.target as HTMLElement
-    const inBox = target === input.current || target === getPalette()
+    const inBox = target === input.current || target === body.current
 
     switch (event.key) {
       case "Escape":
@@ -220,19 +222,24 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
     }
   }
 
+  // A group that shows its best few counts all it found.
+  const found = groups.reduce((total, group) => total + (group.found ?? group.rows.length), 0)
+
   let index = 0
 
   return (
-    <Box sx={styles.box} onKeyDown={onKeyDown}>
+    <Box ref={body} tabIndex={-1} sx={styles.box} onKeyDown={onKeyDown}>
       <Box sx={styles.top}>
-        <SearchIcon aria-hidden />
+        <Box component="span" sx={[styles.searchIcon, steps.length > 1 && styles.searchIconInStep]}>
+          <SearchIcon aria-hidden />
+        </Box>
         {steps.length > 1 && (
           <Box component="button" type="button" sx={styles.chip} aria-label={`Leave ${description.label}`} onClick={back}>
             <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>
               {description.label}
             </Box>
             {/* `sx` on a @mui/icons-material icon reads the Joy theme as a Material one, and throws. */}
-            <CloseIcon aria-hidden style={{ fontSize: "1rem" }} />
+            <CloseIcon aria-hidden style={{ fontSize: "min(1rem, 5vw)", flexShrink: 0 }} />
           </Box>
         )}
         <Box
@@ -342,7 +349,17 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
           {waiting && search.status === "failed" ? (
             <Box component="p" sx={styles.note}>
               Search could not load.{" "}
-              <Box component="button" type="button" sx={{ ...styles.plainButton, display: "inline-grid", color: "#c97a58", px: 1 }} onClick={loadSearchFile}>
+              <Box
+                component="button"
+                type="button"
+                sx={{ ...styles.plainButton, display: "inline-grid", color: "#c97a58", px: 1 }}
+                onClick={(event: MouseEvent) => {
+                  // The button goes away as the search loads, and would take the focus with it.
+                  const tapped = touch && byFinger(event.nativeEvent as globalThis.PointerEvent)
+                  ;(tapped ? body : input).current?.focus({ preventScroll: true })
+                  loadSearchFile()
+                }}
+              >
                 Try again
               </Box>
             </Box>
@@ -401,7 +418,7 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
       )}
 
       <Box role="status" sx={styles.hidden}>
-        {waiting ? "" : words.length === 0 ? `${rows.length} choices` : rows.length === 0 ? "No results" : `${rows.filter((row) => !row.keepQuery).length} results`}
+        {waiting ? "" : words.length === 0 ? `${rows.length} choices` : rows.length === 0 ? "No results" : `${found} results`}
       </Box>
     </Box>
   )
@@ -487,7 +504,12 @@ const CommandPalette = () => {
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
+  // The page that the scripts start on is not one that was chosen: a Menu opened while they loaded stays open.
+  const address = `${location.key}${location.hash}`
+  const shownAt = useRef(address)
   useEffect(() => {
+    if (shownAt.current === address) return
+    shownAt.current = address
     // After the click that chose the page has closed the palette.
     const timer = setTimeout(() => {
       getPalette()?.close()
@@ -496,7 +518,7 @@ const CommandPalette = () => {
       toHeading.current = false
     })
     return () => clearTimeout(timer)
-  }, [location.key, location.hash])
+  }, [address, location.hash])
 
   useEffect(() => {
     if (!message) return

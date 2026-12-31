@@ -36,7 +36,8 @@ const RecommendationsRoute = () => {
   // hydration ends would not match that HTML, and React would throw error #418
   // and rebuild the whole page.
   const hydrated = useHydrated()
-  const prioritizeFeatured = hydrated && new URLSearchParams(location.search).get("priority") === "featured"
+  const query = new URLSearchParams(location.search)
+  const prioritizeFeatured = hydrated && query.get("priority") === "featured"
 
   const displayed = prioritizeFeatured ? [...featuredRecommendations, ...otherRecommendations] : [...otherRecommendations, ...featuredRecommendations]
 
@@ -59,8 +60,8 @@ const RecommendationsRoute = () => {
         <SectionHeader title="Recommendations" fitScreen />
         <Stack direction="column" spacing={2}>
           {displayed.map((recommendation) => (
-            // An address that names a recommendation, such as a search result, opens its whole text.
-            <RecommendationCard key={recommendation.id} recommendation={recommendation} openKey={hydrated && location.hash === `#${recommendation.id}` ? location.key : undefined} />
+            // A search result's address asks for the whole text. A plain #id link only goes to the card.
+            <RecommendationCard key={recommendation.id} recommendation={recommendation} openKey={hydrated && query.get("open") === recommendation.id ? location.key : undefined} />
           ))}
         </Stack>
       </Section>

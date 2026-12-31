@@ -64,6 +64,7 @@ const dialog = {
 } as const
 
 const box = {
+  outline: "none",
   display: "flex",
   flexDirection: "column",
   minHeight: 0,
@@ -74,7 +75,13 @@ const box = {
   boxShadow: "0 24px 60px rgba(0, 0, 0, 0.55)",
 } as const
 
-const top = { display: "flex", alignItems: "center", gap: 1, pl: 2, pr: 0.75, minHeight: 60, borderBottom: line, flexShrink: 0, color: soft }
+// Room for the box on a narrow screen with large text: this is under 12 times the text size.
+const cramped = "@container (max-width: 12rem)"
+
+const searchIcon = { display: "flex" } as const
+const searchIconInStep = { [cramped]: { display: "none" } } as const
+
+const top = { containerType: "inline-size", display: "flex", alignItems: "center", gap: 1, pl: 2, pr: 0.75, minHeight: 60, borderBottom: line, flexShrink: 0, color: soft }
 
 const input = {
   flex: 1,
@@ -87,8 +94,10 @@ const input = {
   color: "#f0ede4",
   // At least 16px, or iPhone zooms in on the box.
   font: "400 max(16px, 1.125rem)/1.4 Lato, sans-serif",
-  p: 0,
+  px: 0.75,
+  py: 0,
   caretColor: hot,
+  "&:focus-visible": { outline: "2px solid #b85c38", outlineOffset: "-6px", borderRadius: "10px" },
   textOverflow: "ellipsis",
   "&::placeholder": { color: soft, opacity: 1 },
 } as const
@@ -107,6 +116,7 @@ const chip = {
   background: "rgba(184, 92, 56, 0.3)",
   whiteSpace: "nowrap",
   [touchScreen]: { minHeight: 44 },
+  [cramped]: { maxWidth: "34%" },
 } as const
 
 const middle = { display: "flex", minHeight: 0, flex: "1 1 auto" }
@@ -152,7 +162,7 @@ const option = {
   color: "inherit",
   textDecoration: "none",
   cursor: "pointer",
-  outline: "none",
+  ...focusRing,
   "& > svg": { color: soft, fontSize: "1.25rem", flexShrink: 0 },
   "&[aria-disabled]": { cursor: "default" },
   "&[data-more] > span": { color: hot },
@@ -229,4 +239,4 @@ const toast = {
 
 const hidden = { position: "absolute", top: 0, left: 0, width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" } as const
 
-export { box, chip, dialog, foot, groupName, hidden, input, into, kbd, list, middle, note, option, optionText, pane, plainButton, row, toast, top }
+export { box, chip, dialog, foot, groupName, hidden, input, into, kbd, list, middle, note, option, optionText, pane, plainButton, row, searchIcon, searchIconInStep, toast, top }

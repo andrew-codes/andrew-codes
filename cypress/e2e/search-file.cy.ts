@@ -5,17 +5,12 @@ import type { SearchFile } from "../../app/libs/palette/types"
 describe("search file", () => {
   // Letters and digits only, so that markup, spacing and punctuation do not count.
   const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "")
-  const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
 
-  // The text a visitor or a search engine reads on a page: its document for a
-  // .md file, else what the page shows and says about itself.
-  const textOf = (path: string) =>
+  const pageAt = (path: string) =>
     cy.request(path).then(({ body }: { body: string }) => {
-      if (path.endsWith(".md")) return body
       const page = new DOMParser().parseFromString(body, "text/html")
       page.querySelectorAll("script, style").forEach((element) => element.remove())
-      const described = Array.from(page.querySelectorAll("meta[content]"), (meta) => meta.getAttribute("content"))
-      return [page.body.textContent, ...described].join("\n")
+      return page
     })
 
   const expectLines = (lines: readonly string[], shown: string, where: string) => {
@@ -26,58 +21,99 @@ describe("search file", () => {
     ).to.deep.eq([])
   }
 
-  // For text the file puts together from several parts of a page.
-  const expectWords = (text: string, shown: string, where: string) => {
-    const words = new Set(wordsOf(shown))
-    expect(
-      wordsOf(text).filter((word) => !words.has(word)),
-      `words that ${where} does not show`,
-    ).to.deep.eq([])
+  const keys = (value: object) => Object.keys(value).sort()
+
+  const metaOf = (page: Document, name: string) => page.querySelector(`meta[name="${name}"], meta[property="${name}"]`)?.getAttribute("content")
+
+  const expectPost = (post: SearchFile["posts"][number]) => {
+    expect(keys(post)).to.deep.eq(["body", "category", "date", "description", "readingMinutes", "slug", "tags", "title", "topics"])
+    const path = `/posts/${post.slug}`
+    pageAt(path).then((page) => {
+      const article = page.querySelector("article")!
+      expect(post.title, path).to.eq(article.querySelector("h2")!.textContent)
+      expect(post.description, path).to.eq(metaOf(page, "description"))
+      expect(post.category, path).to.eq(metaOf(page, "article:section"))
+      expect(article.querySelector("time")!.getAttribute("datetime"), path).to.contain(post.date)
+      expect(article.querySelector("header")!.textContent, path).to.contain(`${post.readingMinutes} min read`)
+      expect(post.tags, path).to.deep.eq(Array.from(page.querySelectorAll('meta[property="article:tag"]'), (tag) => tag.getAttribute("content")))
+      expectLines([post.body], article.textContent!, path)
+    })
+    for (const topic of post.topics) {
+      pageAt(`/tags/${topic}`).then((page) => expect(page.querySelector(`a[href="${path}"]`), `${path} on /tags/${topic}`).to.not.eq(null))
+    }
   }
 
-  const keys = (value: object) => Object.keys(value).sort()
+  // The file's resume entries, as the published resume words them.
+  const resumeEntries = (document: string) => {
+    const section = (name: string) => document.split(`\n## ${name}\n`)[1].split("\n## ")[0].trim()
+    const items = (name: string) =>
+      section(name)
+        .split("\n")
+        .map((line) => line.replace(/^- /, ""))
+    const summary = section("Summary")
+    return [
+      { title: "Summary", detail: summary, keywords: "", body: summary },
+      ...section("Professional experience")
+        .split(/^### /m)
+        .filter(Boolean)
+        .map((job) => {
+          const [title, , period, , about, , technologies, , ...highlights] = job.trim().split("\n")
+          const keywords = technologies.replace("Technologies: ", "")
+          return { title, detail: `${period}. ${about || keywords}`, keywords, body: [about, ...highlights.map((line) => line.slice(2))].join("\n") }
+        }),
+      ...items("Technical skills").map((line) => {
+        const [, title, list] = line.match(/^\*\*(.+?):\*\* (.+)$/)!
+        return { title, detail: list, keywords: list, body: list }
+      }),
+      ...items("Additional relevant experience").map((line) => {
+        const [, company, title] = line.match(/^(.+?), (.+)$/)!
+        return { title: `${title}, ${company}`, detail: "", keywords: "", body: "" }
+      }),
+      ...items("Education").map((line) => {
+        const [, degree, school, location] = line.match(/^(.+?), (.+?), (.+)$/)!
+        return { title: school, detail: `${degree}, ${location}`, keywords: "", body: `${degree}, ${location}` }
+      }),
+      ...items("Community and open source").map((line) => {
+        const label = line.replace(/^\[(.+)\]\(.+\)$/, "$1")
+        return { title: label, detail: "", keywords: "", body: label }
+      }),
+    ]
+  }
+
+  const recommendationEntries = (document: string) =>
+    document
+      .split(/^## /m)
+      .slice(1)
+      .map((block) => {
+        const lines = block.split("\n").filter(Boolean)
+        const quoted = lines.filter((line) => line.startsWith("> ")).map((line) => line.slice(2))
+        const byline = lines.find((line) => !/^(!|>)/.test(line) && line !== lines[0])
+        return { name: lines[0], byline, paragraphs: quoted }
+      })
 
   it("has no text that the site's pages do not show", () => {
     cy.request<SearchFile>("/search-index.json").then(({ body: file }) => {
       expect(keys(file)).to.deep.eq(["posts", "privacy", "recommendations", "resume", "topics"])
 
-      textOf("/posts").then((list) => {
-        for (const post of file.posts) {
-          expect(keys(post)).to.deep.eq(["body", "category", "date", "description", "readingMinutes", "slug", "tags", "title", "topics"])
-          // A topic's address, which has a page of its own below.
-          expect(
-            file.topics.map(({ slug }) => slug),
-            post.slug,
-          ).to.include.members(post.topics)
-          textOf(`/posts/${post.slug}`).then((page) => {
-            expectLines([post.title, post.body], page, `/posts/${post.slug}`)
-            expectLines([post.description], `${page}\n${list}`, `/posts/${post.slug} or /posts`)
-            expectWords([...post.tags, post.category].join(" ").replace(/-/g, " "), `${page}\n${list}`.replace(/-/g, " "), `/posts/${post.slug} or /posts`)
-          })
-        }
-      })
+      file.posts.forEach(expectPost)
 
       for (const topic of file.topics) {
-        textOf(`/tags/${topic.slug}`).then((page) => expectLines([topic.label], page, `/tags/${topic.slug}`))
+        expect(keys(topic)).to.deep.eq(["label", "slug"])
+        pageAt(`/tags/${topic.slug}`).then((page) => expect(page.body.textContent).to.contain(`Posts tagged ${topic.label}`))
       }
 
-      textOf("/recommendations.md").then((shown) => {
-        for (const { id, name, title, company, paragraphs, ...rest } of file.recommendations) {
+      cy.request("/recommendations.md").then(({ body }) => {
+        const published = recommendationEntries(body)
+        const listed = file.recommendations.map(({ id, name, title, company, paragraphs, ...rest }) => {
           expect(rest, id).to.deep.eq({})
-          expectLines([name, title, company], shown, "/recommendations.md")
-          expectWords(paragraphs.join(" "), shown, "/recommendations.md")
-        }
+          return { name, byline: `${title}, ${company}`, paragraphs }
+        })
+        expect(listed).to.have.deep.members(published)
       })
 
-      textOf("/resume.md").then((shown) => {
-        for (const { title, detail, keywords, body, ...rest } of file.resume) {
-          expect(rest, title).to.deep.eq({})
-          // "2020 to 2025" says in other words what the resume writes with a dash.
-          expectWords([title, detail.replace(/^(\d{4}) to (\d{4}|present)/, "$1 $2"), keywords, body].join(" "), shown, "/resume.md")
-        }
-      })
+      cy.request("/resume.md").then(({ body }) => expect(file.resume).to.deep.eq(resumeEntries(body)))
 
-      textOf("/privacy").then((shown) => expectLines([file.privacy], shown, "/privacy"))
+      pageAt("/privacy").then((page) => expectLines([file.privacy], page.body.textContent!, "/privacy"))
     })
   })
 
@@ -99,7 +135,10 @@ describe("search file", () => {
     cy.get("#command-palette input").type("codekata")
     cy.get("#command-palette").should("contain.text", "Search could not load")
     cy.then(() => (fail = false))
-    cy.get("#command-palette").contains("button", "Try again").click()
+    // A real key press: a key leaves the focus on the button, which a mouse press does not.
+    cy.get("#command-palette").contains("button", "Try again").focus()
+    cy.press(Cypress.Keyboard.Keys.SPACE)
+    cy.get("#command-palette input").should("be.focused")
     cy.get('#command-palette [role="option"]').should("contain.text", "Software Craftsmanship")
     cy.then(() => expect(requests).to.eq(2))
   })

@@ -4,14 +4,19 @@ import { SEARCH_FILE_PATH, type SearchFile } from "../../libs/palette/types"
 
 const PALETTE_ID = "command-palette"
 
-let opener: { element: HTMLElement | null; touch: boolean } = { element: null, touch: false }
+// `touch` is unknown for a palette that `commandfor` opened before the scripts ran.
+let opener: { element: HTMLElement | null; touch?: boolean } = { element: null }
 
 const palette = () => document.getElementById(PALETTE_ID) as HTMLDialogElement | null
 
-const openPalette = (from: HTMLElement | null, pointerType?: string) => {
+const coarsePointer = () => window.matchMedia("(pointer: coarse)").matches
+
+// A button pressed by a key clicks with no count. Some browsers name no pointer on a click.
+const byFinger = (event: PointerEvent) => event.detail !== 0 && (event.pointerType ? event.pointerType !== "mouse" : coarsePointer())
+
+const openPalette = (from: HTMLElement | null, touch = false) => {
   const dialog = palette()
   if (!dialog || dialog.open) return
-  const touch = pointerType ? pointerType !== "mouse" : window.matchMedia("(pointer: coarse)").matches
   opener = { element: from, touch }
   loadSearchFile()
   dialog.showModal()
@@ -65,10 +70,10 @@ const menuButtonProps = {
   "aria-haspopup": "dialog" as const,
   onClick: (event: MouseEvent<HTMLElement>) => {
     event.preventDefault()
-    openPalette(event.currentTarget, (event.nativeEvent as PointerEvent).pointerType || undefined)
+    openPalette(event.currentTarget, byFinger(event.nativeEvent as PointerEvent))
   },
   onPointerEnter: loadSearchFile,
   onFocus: loadSearchFile,
 }
 
-export { PALETTE_ID, loadSearchFile, menuButtonProps, openPalette, openedBy, useSearchFile }
+export { PALETTE_ID, byFinger, coarsePointer, loadSearchFile, menuButtonProps, openPalette, openedBy, useSearchFile }
