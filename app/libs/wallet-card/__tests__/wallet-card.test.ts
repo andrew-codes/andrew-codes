@@ -169,16 +169,18 @@ describe("the signed card the site serves", () => {
   const link = (url: string, shown: string) => ({ value: shown, attributedValue: `<a href='${url}'>${shown}</a>` })
   const [linkedin, github] = [getSocialLink("linkedin"), getSocialLink("github")]
 
-  // The iOS 27 layout shows the company as the title's caption.
+  // Intent: "The company name is not on the apple wallet card". On iOS 27
+  // Wallet shows no caption over the bottom row, so the company has to be the
+  // caption of the name.
   it.each([
-    ["posterGeneric", { name: words.name, title: words.title }, words.company],
-    ["generic", words, "Title"],
-  ])("says in its %s layout what the profile says", (layout, expected, titleCaption) => {
+    ["posterGeneric", { name: words.name, title: words.title }, { key: "name", label: words.company }],
+    ["generic", words, { key: "title", label: "Title" }],
+  ])("says in its %s layout what the profile says", (layout, expected, captioned) => {
     const { backFields, additionalInfoFields: _underCard, ...front } = passOf(served)[layout]
     const shown = Object.fromEntries(Object.values<any>(front).flatMap((group) => group.map((field: any) => [field.key, field.value])))
 
     expect(shown).toEqual(expected)
-    expect(Object.values<any>(front).flat().find((field: any) => field.key === "title").label).toBe(titleCaption)
+    expect(Object.values<any>(front).flat().find((field: any) => field.key === captioned.key).label).toBe(captioned.label)
     expect(backFields).toEqual([
       expect.objectContaining({ label: "Start here", ...link(pageUrl, "Contact and all my links") }),
       expect.objectContaining({ label: linkedin.label, ...link(linkedin.url, linkedin.action) }),

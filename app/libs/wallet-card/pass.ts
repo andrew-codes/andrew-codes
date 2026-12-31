@@ -53,11 +53,11 @@ const buildPass = ({ passTypeIdentifier, teamIdentifier }: PassIdentity) => {
     barcodes: [{ format: "PKBarcodeFormatQR", message: CARD_PAGE_URL, messageEncoding: "iso-8859-1" }],
     // iOS 27 draws posterGeneric; earlier versions skip it and draw generic.
     // Fields in one place share a row, and Wallet wraps or cuts what does not
-    // fit. So the name is alone, and the company is the title's caption, which
-    // puts them together at the bottom on two lines.
+    // fit, so the name and the title each have a row to themselves. Wallet shows
+    // no caption over the bottom row, so the company is the name's caption.
     posterGeneric: {
-      primaryFields: [name],
-      footerFields: [{ ...role, label: company }],
+      primaryFields: [{ ...name, label: company }],
+      footerFields: [role],
       // Under the card, so that someone new to Wallet need not open its details.
       additionalInfoFields: [link("connect", "Connect with me", CARD_PAGE_URL, CARD_PAGE_WORDS)],
       backFields,
