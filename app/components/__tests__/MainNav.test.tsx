@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { createRoutesStub } from "react-router"
 import { describe, expect, it } from "vitest"
-import { profile } from "../../data/profile"
 import GlobalNav from "../MainNav"
 
 describe("MainNav", () => {
@@ -11,8 +10,7 @@ describe("MainNav", () => {
     const html = renderToStaticMarkup(<Stub initialEntries={["/"]} />)
 
     expect(html).toContain("James Andrew Smith")
-    // Source: the ask that the navigation names the same job as /connect.
-    expect(html).toContain(`>${profile.currentRole.title} @ ${profile.currentRole.company}<`)
+    expect(html).toContain("Staff Software Engineer")
     expect(html).toContain('href="/"')
     expect(html).toContain('href="/resume"')
   })

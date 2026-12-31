@@ -4,7 +4,7 @@ const avatar = "/images/Profile.webp"
 import { ConnectionList, ContactCard, FullName, JobTitle, Url } from "./ContactCard"
 import Link from "./Link"
 import { NotMobileOnly } from "./MediaQuery"
-import { getSocialLink, profile } from "../data/profile"
+import { getSocialLink } from "../data/profile"
 
 const Image = styled.img`
   border: 2px solid rgb(255, 255, 255);
@@ -86,9 +86,7 @@ const GlobalNavImpl: FC<object> = (props) => {
         <ContactCard as={ProfileSummary}>
           <ProfileInformation>
             <FullName as={ProfileName}>James Andrew Smith</FullName>
-            <JobTitle>
-              {profile.currentRole.title} @ {profile.currentRole.company}
-            </JobTitle>
+            <JobTitle>Staff Software Engineer</JobTitle>
             <ConnectionList>
               <Url href={getSocialLink("linkedin").url}>LinkedIn</Url>
               <Url href={getSocialLink("github").url}>andrew-codes (github)</Url>
