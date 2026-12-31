@@ -25,9 +25,6 @@ const ANSWER_TIMEOUT_MS = 30_000
 // Cloudflare stops a scheduled run after 15 minutes, so a turn outlasts any run.
 // https://developers.cloudflare.com/workers/platform/limits/#duration
 const BUSY_SECONDS = 20 * 60
-// A phone registers one push token once or twice. A token stored many times over
-// is made up, and what it can cost is bounded by not clearing its marks.
-const ALIASES_OF_A_PHONE = 5
 const GIVE_UP_AFTER_SECONDS = 24 * 60 * 60
 // How long Apple holds a signal for a phone that is off. It allows no more.
 const KEEP_FOR_SECONDS = 30 * 24 * 60 * 60
@@ -39,8 +36,10 @@ const KEEP_FOR_SECONDS = 30 * 24 * 60 * 60
 // https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns
 const GONE = ["410 Unregistered", "410 ExpiredToken", "400 BadDeviceToken", "400 DeviceTokenNotForTopic"]
 
-type Signal = { seen: string | null; told: string | null; target: string | null; since: number | null; failed: number; last_tried: string }
-type Phone = { push_token: string; turn: string; generations: string; aliases: number; asking: string | null }
+type Signal = { seen: string | null; told: string | null; target: string | null; since: number | null; failed: number; last_tried: string; in_flight: string | null }
+// The rows Apple is being asked about, and the card they are asked to fetch.
+type InFlight = { card: string; tokens: string[]; generations: string[] }
+type Phone = { push_token: string; turn: string; generations: string }
 
 // Nothing when the published card cannot be read.
 const readLiveDetails = async (env: Pick<WalletEnv, "ASSETS">) => {
@@ -91,7 +90,7 @@ const signalPhone = async (env: SignalEnv, token: string) => {
 // Only the rows read before asking: a phone that registers meanwhile is new.
 const OF_THIS_ATTEMPT = "push_token = ?1 AND generation IN (SELECT value FROM json_each(?2))"
 
-const tell = async (env: SignalEnv, live: string, { push_token, generations, aliases, asking }: Phone) => {
+const tell = async (env: SignalEnv, live: string, { push_token, generations }: Phone) => {
   const answer = await signalPhone(env, push_token)
   const save = (sql: string, ...values: unknown[]) =>
     env.WALLET_DB.prepare(sql)
@@ -100,9 +99,20 @@ const tell = async (env: SignalEnv, live: string, { push_token, generations, ali
   // Saved phone by phone, so a run that stops repeats at most what was in flight.
   if (answer === "gone") return save(`DELETE FROM registrations WHERE ${OF_THIS_ATTEMPT}`)
   if (answer === "accepted") return save(`UPDATE registrations SET told = ?3, asking = NULL WHERE ${OF_THIS_ATTEMPT}`, live)
-  // A refusal says Apple did not take this signal, and nothing about an earlier
-  // one that went unanswered.
-  if (answer === "refused" && asking === null && aliases <= ALIASES_OF_A_PHONE) return save(`UPDATE registrations SET asking = NULL WHERE ${OF_THIS_ATTEMPT}`)
+  // A refusal writes nothing, so that refusals all day cost no writes per phone,
+  // and leaves alone what an earlier signal with no answer said.
+  if (answer === "unanswered") return save(`UPDATE registrations SET asking = ?3 WHERE ${OF_THIS_ATTEMPT} AND asking IS NOT ?3`, live)
+}
+
+// A run that stopped while asking saved no answer, so the phones it was asking
+// about, and had not marked, may have the card. A phone added again since then
+// has new rows, which register() marks by itself.
+const recover = async (database: WalletDatabase, { card, tokens, generations }: InFlight) => {
+  await database
+    .prepare("UPDATE registrations SET asking = ?1 WHERE push_token IN (SELECT value FROM json_each(?2)) AND generation IN (SELECT value FROM json_each(?3)) AND told IS NOT ?1 AND asking IS NOT ?1")
+    .bind(card, JSON.stringify(tokens), JSON.stringify(generations))
+    .run()
+  await database.prepare("UPDATE card_signal SET in_flight = NULL").run()
 }
 
 // A phone waits while what it was last told differs from the live card, or while
@@ -111,6 +121,7 @@ const WAITING = "(coalesce(registrations.told, card_signal.told) IS NOT ?1 OR re
 
 const send = async (env: SignalEnv, signal: Signal) => {
   const database = env.WALLET_DB
+  if (signal.in_flight) await recover(database, JSON.parse(signal.in_flight))
   const live = (await readLiveDetails(env)) ?? null
 
   // A card seen once may not be everywhere yet, and a phone sent to fetch the
@@ -119,7 +130,7 @@ const send = async (env: SignalEnv, signal: Signal) => {
   // stop can leave it half known.
   if (!live || live !== signal.seen) {
     await database
-      .prepare("UPDATE card_signal SET seen = ?1, told = coalesce(told, ?1), target = coalesce(target, ?1), since = CASE WHEN told IS NOT NULL AND seen IS NOT ?1 THEN unixepoch() ELSE since END")
+      .prepare("UPDATE card_signal SET seen = ?1, told = coalesce(told, ?1), target = coalesce(target, ?1), since = CASE WHEN told IS NOT NULL AND seen IS NOT ?1 THEN coalesce(since, unixepoch()) ELSE since END")
       .bind(live)
       .run()
     return
@@ -137,7 +148,7 @@ const send = async (env: SignalEnv, signal: Signal) => {
          SELECT push_token, min(generation) AS turn FROM registrations, card_signal WHERE ${WAITING}
          GROUP BY push_token ORDER BY turn <= ?3, turn LIMIT ?2
        )
-       SELECT push_token, turn, json_group_array(generation) AS generations, count(*) AS aliases, max(asking) AS asking
+       SELECT push_token, turn, json_group_array(generation) AS generations
        FROM queue JOIN registrations USING (push_token) GROUP BY push_token ORDER BY turn <= ?3, turn`,
     )
     .bind(live, PHONES_PER_RUN, signal.last_tried)
@@ -151,16 +162,15 @@ const send = async (env: SignalEnv, signal: Signal) => {
     }
     for (let next = 0; next < phones.length; next += AT_ONCE) {
       const group = phones.slice(next, next + AT_ONCE)
-      // Written before asking, so a run that stops leaves them waiting.
-      await database
-        .prepare("UPDATE registrations SET asking = ?1 WHERE push_token IN (SELECT value FROM json_each(?2)) AND generation IN (SELECT value FROM json_each(?3)) AND asking IS NOT ?1")
-        .bind(live, JSON.stringify(group.map((phone) => phone.push_token)), JSON.stringify(group.flatMap((phone) => JSON.parse(phone.generations))))
-        .run()
+      // Written before asking, so a run that stops leaves them waiting. One row,
+      // however many registrations a push token has.
+      const inFlight: InFlight = { card: live, tokens: group.map((phone) => phone.push_token), generations: group.flatMap((phone) => JSON.parse(phone.generations)) }
+      await database.prepare("UPDATE card_signal SET in_flight = ?1").bind(JSON.stringify(inFlight)).run()
       // Every send ends before this check can, so that none runs beside the next.
       const failed = (await Promise.allSettled(group.map((phone) => tell(env, live, phone)))).find((outcome) => outcome.status === "rejected")
       if (failed) throw failed.reason
     }
-    await database.prepare("UPDATE card_signal SET last_tried = ?1").bind(phones.at(-1)!.turn).run()
+    await database.prepare("UPDATE card_signal SET last_tried = ?1, in_flight = NULL").bind(phones.at(-1)!.turn).run()
   }
 
   // One statement, so no phone can register between the look and the mark.
@@ -169,7 +179,7 @@ const send = async (env: SignalEnv, signal: Signal) => {
 
 const signalWalletCards = async (env: SignalEnv) => {
   const database = env.WALLET_DB
-  const signal = await database.prepare("UPDATE card_signal SET busy_until = unixepoch() + ?1 WHERE busy_until <= unixepoch() RETURNING seen, told, target, since, failed, last_tried, busy_until").bind(BUSY_SECONDS).first<Signal & { busy_until: number }>()
+  const signal = await database.prepare("UPDATE card_signal SET busy_until = unixepoch() + ?1 WHERE busy_until <= unixepoch() RETURNING seen, told, target, since, failed, last_tried, in_flight, busy_until").bind(BUSY_SECONDS).first<Signal & { busy_until: number }>()
   if (!signal) return
   try {
     await send(env, signal)

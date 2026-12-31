@@ -203,7 +203,7 @@ const install = async (...pushTokens: string[]) => {
 
 beforeEach(async () => {
   await deploy(cards.today)
-  await worker.run("UPDATE card_signal SET seen = NULL, told = NULL, target = NULL, since = NULL, failed = 0, busy_until = 0")
+  await worker.run("UPDATE card_signal SET seen = NULL, told = NULL, target = NULL, since = NULL, failed = 0, busy_until = 0, in_flight = NULL")
   await worker.setState([], { day: "", written: 0 })
   contacts = []
   answers = new Map()
@@ -477,33 +477,91 @@ describe("after a deploy that changes what the card shows", () => {
   // Intent: the free daily allowance of the database is shared by the whole
   // account (LIMITS in wallet.ts), and a check runs 288 times a day.
   it("stays within a day's database allowance with every registration allowed, refused all day", async () => {
-    // One made-up push token stored a thousand times, and a thousand phones.
-    const registrations = Array.from({ length: 2_000 }, (_, index) => ({ device_id: `phone-${index}`, push_token: tokenOf(index < 1_000 ? 1 : index) }))
+    // Each push token five times over: many rows behind each of the 40 asked.
+    const registrations = Array.from({ length: 2_000 }, (_, index) => ({ device_id: `phone-${index}`, push_token: tokenOf(Math.floor(index / 5)) }))
     await worker.setState(registrations, { day: "", written: 0 })
     await check()
     await deploy(cards.next)
     await check()
-    const spent = async () => {
-      const total = { rows_read: 0, rows_written: 0 }
+    const spend = async (answer: () => Response) => {
+      const spent = { rows_read: 0, rows_written: 0 }
       await checkFromHere({
         cost: ({ rows_read, rows_written }) => {
-          total.rows_read += rows_read
-          total.rows_written += rows_written
+          spent.rows_read += rows_read
+          spent.rows_written += rows_written
         },
-        send: async () => Response.json({ reason: "TooManyRequests" }, { status: 429 }),
+        send: async () => answer(),
       })
-      return total
+      return spent
     }
+    const spent = await spend(() => Response.json({ reason: "TooManyRequests" }, { status: 429 }))
+    // A card change is told to each phone once, however the rows share tokens.
+    const accepted = await spend(() => new Response(null))
 
-    // The first runs mark the made-up token; the later ones are the day's usual.
-    const first = await spent()
-    await spent()
-    const usual = await spent()
-
-    expect(first.rows_read).toBeGreaterThan(0)
-    expect(usual.rows_read * 288).toBeLessThan(5_000_000)
-    expect(usual.rows_written * 288 + first.rows_written).toBeLessThan(100_000)
+    expect(accepted.rows_read).toBeLessThan(20_000)
+    expect(spent.rows_read).toBeGreaterThan(0)
+    expect(spent.rows_read * 288).toBeLessThan(5_000_000)
+    // A fifth of the 100,000 a day, however many rows the refused phones have.
+    expect(spent.rows_written * 288).toBeLessThan(20_000)
   }, 120_000)
+
+  // Intent: a definite refusal is not a signal that may have arrived, however
+  // many registrations share the push token.
+  it("signals nobody refused when the change is taken back", async () => {
+    await install(...Array<string>(6).fill(tokenOf(1)))
+    answers.set(tokenOf(1), { status: 429, reason: "TooManyRequests" })
+    await deploy(cards.next)
+    await checkTwice()
+    contacts = []
+
+    await deploy(cards.today)
+    await checkTwice()
+
+    expect(contacts).toEqual([])
+    expect((await status()).state).toBe("done")
+  })
+
+  // Intent: a check that stops repeats at most the signals that were in flight.
+  it("signals again only the phones whose answer a stopped check had not saved", async () => {
+    await install(...tokens(8))
+    await deploy(cards.next)
+    await check()
+    let asks = 0
+    const send = async (url: string) => {
+      contacts.push({ url, method: "", headers: {}, body: "" })
+      return new Response(null)
+    }
+    // Stopped before the second group of phones is written down.
+    await expect(
+      checkFromHere({
+        before: (sql) => {
+          if (sql.includes("SET in_flight = ?1") && asks++ === 1) throw new Error("stopped")
+        },
+        send,
+      }),
+    ).rejects.toThrow("stopped")
+
+    await check()
+
+    expect(signalled()).toEqual(tokens(8))
+  })
+
+  // Intent: sending stops after 24 hours.
+  it("counts the 24 hours from the change, also past a check that could not read the card", async () => {
+    await install(tokenOf(1))
+    answers.set(tokenOf(1), { status: 429, reason: "TooManyRequests" })
+    await deploy(cards.next)
+    await checkTwice()
+    await worker.run("UPDATE card_signal SET since = unixepoch() - 86400")
+
+    await deploy(undefined)
+    await check()
+    await deploy(cards.next)
+    await checkTwice()
+
+    expect(contacts).toHaveLength(1)
+    expect((await status()).state).toBe("failed")
+  })
 
   it("keeps a phone whose card was removed and added again while Apple said it was gone", async () => {
     await install(tokenOf(1))

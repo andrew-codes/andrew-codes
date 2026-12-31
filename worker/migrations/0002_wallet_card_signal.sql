@@ -18,6 +18,9 @@ CREATE TABLE card_signal (
   -- take turns and cannot keep others waiting. It is a random code of this
   -- site's own, which says nothing about a phone once the phone is gone.
   last_tried TEXT NOT NULL DEFAULT '',
+  -- The registrations Apple is being asked about, so that a check after one that
+  -- stopped knows their phones may have the card. Empty between checks.
+  in_flight TEXT,
   -- A check holds the table until then, so that only one sends at a time.
   busy_until INTEGER NOT NULL DEFAULT 0
 );
@@ -27,8 +30,8 @@ INSERT INTO card_signal (id) VALUES (1);
 -- The details this phone was last told. Without any, it counts as told what
 -- every phone was: the Worker from before this migration stores none.
 ALTER TABLE registrations ADD COLUMN told TEXT;
--- The details Apple is being asked to tell this phone, kept until the answer
--- says whether it was. A phone whose answer never came may have them.
+-- The details of a signal to this phone that was never confirmed, kept until
+-- Apple accepts one. The phone may have them.
 ALTER TABLE registrations ADD COLUMN asking TEXT;
 
 -- A check looks phones up by push token, and reads of the whole table for each
