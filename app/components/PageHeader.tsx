@@ -4,6 +4,7 @@ import Divider from "@mui/joy/Divider"
 import Stack from "@mui/joy/Stack"
 import Typography from "@mui/joy/Typography"
 import { FC, PropsWithChildren } from "react"
+import { profile } from "../data/profile"
 
 type Portrait = { src: string; alt: string }
 
@@ -66,9 +67,19 @@ const PageHeader: FC<PropsWithChildren<{ portrait?: Portrait }>> = ({ children, 
                 },
               })}
             >
-              Staff Software Engineer
+              {profile.currentRole.title}
             </Typography>
           </Divider>
+          <Typography
+            level="body-lg"
+            sx={(theme) => ({
+              [theme.breakpoints.up("sm")]: {
+                fontSize: "1.5rem",
+              },
+            })}
+          >
+            @ {profile.currentRole.company}
+          </Typography>
         </Box>
         {children}
       </Stack>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { profile } from "../../../data/profile"
 import { resume } from "../../../data/resume"
 import type { MdxListItem } from "../../../types"
 import type { MdxPostSource } from "../../mdx.server"
@@ -17,7 +18,7 @@ describe("buildResumeDocument", () => {
   it("carries the whole resume plus the public person fields", () => {
     const document = buildResumeDocument(graph)
 
-    expect(document.person).toEqual({ name: "James Andrew Smith", headline: "Staff Software Engineer", url: "https://andrew.codes", location: "Atlanta, GA" })
+    expect(document.person).toEqual({ name: "James Andrew Smith", headline: profile.headline, url: "https://andrew.codes", location: "Atlanta, GA" })
     expect(document.experience).toEqual(resume.experience)
     expect(document.education).toEqual(resume.education)
     expect(document.skills).toEqual(resume.skills)
@@ -49,6 +50,11 @@ describe("renderResumeMarkdown", () => {
     }
   })
 
+  // Source: the ask that the machine copies name the current title and employer.
+  it("opens with the current title and employer", () => {
+    expect(markdown).toContain(`# James Andrew Smith - Resume\n\n${profile.headline}, Atlanta, GA\n`)
+  })
+
   it("renders each job with its company, title and formatted dates", () => {
     expect(markdown).toContain("### Principal Software Engineer, Atlassian\n\nNovember 2025 - Present, Atlanta, GA")
     expect(markdown).toContain("### Staff-level Software Engineer, Microsoft\n\nDecember 2020 - March 2025, Atlanta, GA")
@@ -75,11 +81,18 @@ describe("buildPersonJsonLd", () => {
   const person = buildPersonJsonLd(graph)
 
   it("is a schema.org Person with a stable id", () => {
-    expect(person).toMatchObject({ "@context": "https://schema.org", "@type": "Person", "@id": "https://andrew.codes/#me", name: "James Andrew Smith", jobTitle: "Staff Software Engineer" })
+    expect(person).toMatchObject({ "@context": "https://schema.org", "@type": "Person", "@id": "https://andrew.codes/#me", name: "James Andrew Smith", jobTitle: profile.currentRole.title })
   })
 
-  it("sets worksFor from the current role", () => {
-    expect(person.worksFor).toEqual({ "@type": "Organization", name: "Atlassian" })
+  // Source: the ask that the structured data names the same job as /connect.
+  // An earlier job from the resume stands in as the profile's, so reading the
+  // resume's present job instead would fail.
+  it("takes the job title and employer from the profile", () => {
+    const earlier = { title: "Staff-level Software Engineer", company: "Microsoft" }
+    const described = buildPersonJsonLd({ ...graph, profile: { ...graph.profile, currentRole: earlier } })
+
+    expect(described.jobTitle).toBe(earlier.title)
+    expect(described.worksFor).toEqual({ "@type": "Organization", name: earlier.company })
   })
 
   it("lists resume skills and profile expertise topics in knowsAbout without duplicates", () => {

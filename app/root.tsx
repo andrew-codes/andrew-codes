@@ -5,7 +5,7 @@ import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router"
 import { type FC } from "react"
 import { useAnalytics } from "./analytics/useAnalytics"
 import Baseline from "./components/Baseline"
-import { feed } from "./data/profile"
+import { feed, profile } from "./data/profile"
 import theme from "./theme"
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -28,7 +28,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="emotion-insertion-point" content="" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="keywords" content="Software Engineer, Staff Engineer, Tech Lead, Full Stack Developer, JavaScript, React, Node.js" />
+        <meta name="keywords" content={`Software Engineer, ${profile.currentRole.title}, Tech Lead, Full Stack Developer, JavaScript, React, Node.js`} />
         <meta name="author" content="Andrew Smith" />
         {/* Description, canonical and og:* / article:* tags come from each route via buildMeta (app/libs/meta.ts). */}
         <Meta />

@@ -55,7 +55,7 @@ const buildProfilePageJsonLd = (person: JsonLd): JsonLd => {
     "@type": "ProfilePage",
     "@id": `${toCanonicalUrl("/")}#profile`,
     url: toCanonicalUrl("/"),
-    name: `${profile.displayName} | ${profile.headline}`,
+    name: `${profile.displayName} | ${profile.currentRole.title}`,
     mainEntity,
   }
 }

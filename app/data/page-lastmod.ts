@@ -16,19 +16,19 @@ type PageLastmod = {
 
 const pageLastmod: Readonly<Record<string, PageLastmod>> = {
   "/": {
-    lastmod: "2026-11-19",
-    sources: ["app/routes/_index.tsx", "app/data/profile.ts", "app/data/recommendations.ts", "app/public/images/andrew-smith.webp"],
-    hash: "7463967d0003367b868624f0d51a76a87aaebd38468c5014bce22eb92497d9a7",
+    lastmod: "2026-12-30",
+    sources: ["app/routes/_index.tsx", "app/data/profile.ts", "app/data/recommendations.ts", "app/public/images/andrew-smith.webp", "app/components/PageHeader.tsx"],
+    hash: "5cd783162b6853492f0b909a4c742ef0532da3d9608f2c85afce3361ee4c2e22",
   },
   "/recommendations": {
-    lastmod: "2026-09-30",
-    sources: ["app/routes/recommendations.tsx", "app/data/recommendations.ts"],
-    hash: "0c55618d181d5783fd680c0b2ebab5e4712a0a8a1eea36d20d4cffd419c7d73e",
+    lastmod: "2026-12-30",
+    sources: ["app/routes/recommendations.tsx", "app/data/recommendations.ts", "app/data/profile.ts", "app/components/PageHeader.tsx"],
+    hash: "44ee73e760a768ee018e004dcdc588afb2ae8d8d22f0330ed8066c414be91e45",
   },
   "/connect-with-me": {
-    lastmod: "2026-09-30",
-    sources: ["app/routes/connect-with-me.tsx", "app/data/profile.ts"],
-    hash: "fda472972e1a5c287a64aa2ab7239c12815bb412106f69faf5896220494b98cc",
+    lastmod: "2026-12-30",
+    sources: ["app/routes/connect-with-me.tsx", "app/data/profile.ts", "app/components/PageHeader.tsx"],
+    hash: "7df7305a34b3c3bd855cace25b6d2f97ad0a6bb034ed5264f55b6b188450b9ce",
   },
 }
 

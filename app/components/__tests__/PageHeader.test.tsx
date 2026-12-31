@@ -1,9 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { profile } from "../../data/profile"
 import PageHeader from "../PageHeader"
 
 describe("PageHeader", () => {
-  it("renders the site owner's name, title, and any children", () => {
+  it("renders the site owner's name, current title and employer, and any children", () => {
     const html = renderToStaticMarkup(
       <PageHeader>
         <div>child content</div>
@@ -11,7 +12,9 @@ describe("PageHeader", () => {
     )
 
     expect(html).toContain("Andrew Smith")
-    expect(html).toContain("Staff Software Engineer")
+    // Source: the ask that the header names the same job as /connect.
+    expect(html).toContain(`>${profile.currentRole.title}<`)
+    expect(html).toContain(`>@ ${profile.currentRole.company}<`)
     expect(html).toContain("child content")
   })
 })

@@ -4,6 +4,7 @@ import type { MdxPostSource } from "../../mdx.server"
 import { renderHomeMarkdown, renderPostMarkdown, renderPostsIndexMarkdown, renderRecommendationsMarkdown, renderTagMarkdown } from "../markdown-twins"
 import { getCompany } from "../../../data/companies"
 import type { Recommendation } from "../../../data/recommendations"
+import { profile } from "../../../data/profile"
 import { buildSiteGraph } from "../site-graph.server"
 
 const page = (slug: string, frontmatter: Partial<MdxListItem["frontmatter"]> = {}, minutes = 2.4): MdxPostSource => ({
@@ -125,7 +126,8 @@ describe("renderHomeMarkdown", () => {
 
   it("introduces the person with headline, city, bio and profiles", () => {
     expect(markdown).toContain("# Andrew Smith")
-    expect(markdown).toContain("Staff Software Engineer, Atlanta, GA")
+    // Source: the ask that the machine copies name the current title and employer.
+    expect(markdown).toContain(`${profile.headline}, Atlanta, GA`)
     expect(markdown).toContain("[GitHub](https://github.com/andrew-codes)")
   })
 
