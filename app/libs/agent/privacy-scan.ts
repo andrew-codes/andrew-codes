@@ -23,7 +23,7 @@ export const FORBIDDEN: Record<string, RegExp> = {
   "zip code": /\b[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/,
 }
 
-// The resume PDF keeps its contact header and stays published, so no
+// The resume PDF carries contact details and stays published, so no
 // machine-facing output may link to it or read from it.
 export const PDF_REFERENCE = /\.pdf\b|\.pdf(?=[%"'\s)])|Resume\.pdf/i
 

@@ -18,17 +18,17 @@ const pageLastmod: Readonly<Record<string, PageLastmod>> = {
   "/": {
     lastmod: "2026-12-31",
     sources: ["app/routes/_index.tsx", "app/data/profile.ts", "app/data/recommendations.ts", "app/public/images/andrew-smith.webp", "app/components/PageHeader.tsx"],
-    hash: "0ac05624b4cb15850c47cb0b7e82c4aee443a07b1405d129767b95a8c2d42346",
+    hash: "00dfc7aa805185190ad365eb372cfe086a8c6ff6ae6e96b1d7edbedfdd70f5ad",
   },
   "/recommendations": {
     lastmod: "2026-12-31",
     sources: ["app/routes/recommendations.tsx", "app/data/recommendations.ts", "app/data/profile.ts", "app/components/PageHeader.tsx"],
-    hash: "5fa445e622585e814fdfde3c46bebcd79b79c0d5fb7407296b66d4215aac509d",
+    hash: "5ffc601e09b81d189aa49321425abb3bb6c7f1a9a94f88b5103a90d317f5b53b",
   },
   "/connect-with-me": {
     lastmod: "2026-12-31",
     sources: ["app/routes/connect-with-me.tsx", "app/data/profile.ts", "app/components/PageHeader.tsx", "app/components/AddToWalletBadge.tsx", "app/components/add-to-apple-wallet.svg", "app/data/wallet-card.ts"],
-    hash: "27d8624b1281a0e420f0b43a3075452944bc49ed6076ae65bae0e6742778480b",
+    hash: "2ceec3b884611a7354fabbcc93376b800bf3114ff603cdd5c37830e467d0a19d",
   },
   "/privacy": {
     lastmod: "2026-12-30",

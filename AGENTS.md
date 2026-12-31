@@ -21,10 +21,19 @@ yarn build/client    # react-router build only
 yarn build/server   # Express server build only
 yarn lint           # eslint
 yarn test           # vitest (unit tests; see app/**/__tests__/*.test.{ts,tsx})
+yarn check:resume   # checks the resume PDF, or a PDF at a given path, for ATS readability
 yarn e2e            # builds, serves build/client, and runs the Cypress suite against it (see scripts/e2e.sh)
 ```
 
-CI (`.github/workflows/ci.yml`) runs lint, unit tests, and the Cypress e2e suite on every PR - once against the local build, and again against the PR's Cloudflare Workers Build preview once that check run completes. The preview run tests the PR's head commit, not the merge, and stops before Cypress unless `scripts/check-analytics-answer.ts` finds the hook in `cypress/support/e2e.ts` that keeps test traffic off live PostHog; update the branch to run it, and change the script together with the hook. The preview job starts Cypress itself, so a flag added to `cy:run` goes in the workflow too.
+CI (`.github/workflows/ci.yml`) runs lint, unit tests, the Resume PDF check and the Cypress e2e suite on every PR - Cypress once against the local build, and again against the PR's Cloudflare Workers Build preview once that check run completes. The preview run tests the PR's head commit, not the merge, and stops before Cypress unless `scripts/check-analytics-answer.ts` finds the hook in `cypress/support/e2e.ts` that keeps test traffic off live PostHog; update the branch to run it, and change the script together with the hook. The preview job starts Cypress itself, so a flag added to `cy:run` goes in the workflow too.
+
+# Changing the Resume
+
+The PDF in `app/public` is exported from a master Word document kept outside the
+repository. Change the Word document, export it as tagged PDF (LibreOffice does)
+to the same file name, make `app/data/resume.ts` say the same, run
+`yarn check:resume`, then open the pull request. The check prints nothing it
+reads from the PDF, which carries a phone number; keep it that way.
 
 # Rendering Model
 

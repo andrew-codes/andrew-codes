@@ -43,6 +43,18 @@ jobs:
       - run: yarn install --immutable
       - run: yarn test
 
+  resume-pdf:
+    name: Resume PDF check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: corepack enable
+      - run: yarn install --immutable
+      - run: yarn check:resume
+
   e2e-tests:
     name: E2E tests (Cypress)
     runs-on: ubuntu-latest
