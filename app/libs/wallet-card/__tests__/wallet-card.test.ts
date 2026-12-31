@@ -174,7 +174,7 @@ describe("the signed card the site serves", () => {
     ["posterGeneric", { name: words.name, title: words.title }, words.company],
     ["generic", words, "Title"],
   ])("says in its %s layout what the profile says", (layout, expected, titleCaption) => {
-    const { backFields, additionalInfoFields, ...front } = passOf(served)[layout]
+    const { backFields, additionalInfoFields: _underCard, ...front } = passOf(served)[layout]
     const shown = Object.fromEntries(Object.values<any>(front).flatMap((group) => group.map((field: any) => [field.key, field.value])))
 
     expect(shown).toEqual(expected)
@@ -202,7 +202,7 @@ describe("the signed card the site serves", () => {
   // card carries what the update service answers to.
   it("has the update address, serial number, token and pass type the update service expects", () => {
     const { webServiceURL, serialNumber, authenticationToken, passTypeIdentifier } = passOf(served)
-    const { path, ...expected } = walletCard
+    const { path: _path, ...expected } = walletCard
 
     expect({ webServiceURL, serialNumber, authenticationToken, passTypeIdentifier }).toEqual(expected)
   })
