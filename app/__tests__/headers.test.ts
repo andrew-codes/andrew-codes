@@ -27,6 +27,12 @@ describe("_headers", () => {
     expect(rulesFor("/*.vcf")).toContain("X-Robots-Tag: noindex")
   })
 
+  // Intent: an iPhone offers to add the card to Wallet only when the file comes
+  // with Wallet's content type.
+  it("serves the Wallet card as a pass", () => {
+    expect(rulesFor("/*.pkpass")).toContain("Content-Type: application/vnd.apple.pkpass")
+  })
+
   it.each(["/llms.txt", "/llms-full.txt"])("serves %s as text/plain so browsers display it", (path) => {
     expect(rulesFor(path)).toContain("Content-Type: text/plain; charset=utf-8")
   })

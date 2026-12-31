@@ -1,5 +1,6 @@
 import { showScrollbar } from "../support/scrollbar"
 import { setBrowserTextSize } from "../support/text"
+import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
 
 describe("connect page", () => {
   const labels = ["Save my contact", "LinkedIn", "GitHub", "Resume", "My posts"]
@@ -7,10 +8,11 @@ describe("connect page", () => {
   const boxes = ($buttons: JQuery<HTMLElement>) => Array.from($buttons, (button) => button.getBoundingClientRect())
 
   // Intent: the whole card, QR code included, is on one phone screen: the
-  // contact button across it, then two rows of two equal buttons.
-  it("fits the card on an iPhone screen without scrolling", () => {
+  // contact button across it, then two rows of two equal buttons, then Apple's
+  // Wallet badge, which only iPhones are shown.
+  it("fits the card on an iPhone screen without scrolling, with the Wallet badge", () => {
     cy.viewport(393, 690)
-    cy.visit("/connect")
+    visitAs("/connect", IPHONE)
 
     cy.contains("h1", "Andrew Smith").should("be.visible")
     cy.contains("Principal Software Engineer").should("be.visible")
@@ -30,6 +32,7 @@ describe("connect page", () => {
       expect(resume.top - linkedin.bottom, "gap between rows").to.be.closeTo(12, 1)
     })
     buttons().each(($button) => cy.wrap($button).should("have.css", "font-size", "16px"))
+    cy.get('img[alt="Add to Apple Wallet"]').should("be.visible").and(([badge]) => expect((badge as HTMLImageElement).naturalWidth).to.be.greaterThan(0))
     cy.document().should(({ documentElement }) => {
       expect(documentElement.scrollHeight).to.be.at.most(690)
       expect(documentElement.scrollWidth).to.be.at.most(393)
@@ -139,6 +142,38 @@ describe("connect page", () => {
     cy.get("h1").should("have.text", "Privacy")
     cy.contains("h2", "My card in Apple Wallet").should("be.visible")
     cy.contains("h2", "Visits to this site").should("be.visible")
+  })
+
+  it("offers no Wallet card on Android", () => {
+    visitAs("/connect", ANDROID)
+
+    // The badge is added once the page has started, so its absence means
+    // nothing before that.
+    waitForStartup()
+    cy.get('a[href$=".pkpass"]').should("not.exist")
+  })
+
+  it("offers no Wallet card on a desktop", () => {
+    cy.visit("/connect")
+
+    waitForStartup()
+    cy.get('a[href$=".pkpass"]').should("not.exist")
+  })
+
+  // The unit tests check the committed card's words and signature, so the badge
+  // has to serve those exact bytes.
+  it("serves the signed card file the badge links to", () => {
+    visitAs("/connect", IPHONE)
+
+    cy.get('img[alt="Add to Apple Wallet"]')
+      .parent("a")
+      .invoke("attr", "href")
+      .then((href) => {
+        cy.readFile(`app/public${href}`, "binary").then((committed) => {
+          // Compared to a boolean: a mismatch of two archives this size would print both.
+          cy.request({ url: href!, encoding: "binary" }).then(({ body }) => expect(body === committed, "the served bytes are the committed card's").to.eq(true))
+        })
+      })
   })
 
   it("serves the contact file its button links to", () => {

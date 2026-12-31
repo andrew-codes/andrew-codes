@@ -1,5 +1,6 @@
 import type { MetaDescriptor } from "react-router"
-import { profile } from "../data/profile"
+// The extension lets the Wallet card's signing script load this under plain Node.
+import { profile } from "../data/profile.ts"
 
 // The one place page <head> metadata is built. React Router's <Meta /> renders
 // only the last matched route's `meta` array (see CLAUDE.md), so nothing here
@@ -76,5 +77,5 @@ const buildMeta = ({ title, description, path, type = "website", article, jsonLd
   return meta
 }
 
-export { buildMeta, toCanonicalUrl }
+export { buildMeta, toCanonicalUrl, toAbsoluteUrl }
 export type { BuildMetaOptions }

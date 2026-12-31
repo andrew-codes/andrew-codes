@@ -1,3 +1,6 @@
+import { setBrowserTextSize } from "../support/text"
+import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
+
 describe("connect with me page", () => {
   it("is reachable from the Connect / Resume button on the home page", () => {
     cy.visit("/")
@@ -32,5 +35,88 @@ describe("connect with me page", () => {
 
     cy.get('[role="img"][aria-label*="QR code"]').should("be.visible")
     cy.contains("Connect / Resume").should("not.exist")
+  })
+
+  // Intent: "Andrew codes connect page should include adding my card to users'
+  // wallets", on both connect pages, on iPhones only.
+  it("offers the same Wallet card as /connect to an iPhone, at phone width", () => {
+    cy.viewport(393, 690)
+    visitAs("/connect-with-me", IPHONE)
+
+    cy.get('img[alt="Add to Apple Wallet"]')
+      .scrollIntoView()
+      .should("be.visible")
+      .and(([badge]) => expect((badge as HTMLImageElement).naturalWidth).to.be.greaterThan(0))
+      .parent("a")
+      .should(([link]) => {
+        expect(link.getAttribute("href")).to.eq("/andrew-smith.pkpass")
+        expect(link.getBoundingClientRect().width, "only the badge is pressable").to.be.closeTo(link.querySelector("img")!.getBoundingClientRect().width, 1)
+      })
+    cy.get('img[alt="Add to Apple Wallet"]').should(([badge]) => {
+      const image = badge.getBoundingClientRect()
+      const list = badge.closest("section")!.querySelector("ul")!.getBoundingClientRect()
+      expect(image.top - list.bottom, "clear of the last card").to.be.at.least(12)
+      expect((image.left + image.right) / 2, "centered under the cards").to.be.closeTo((list.left + list.right) / 2, 1)
+    })
+    cy.document().should(({ documentElement }) => {
+      expect(documentElement.scrollWidth).to.be.at.most(393)
+    })
+  })
+
+  // Intent: someone who adds the card from here can read what the site keeps
+  // for it, as they can on /connect.
+  it("links an iPhone from under the Wallet badge to what the site keeps", () => {
+    cy.viewport(393, 690)
+    visitAs("/connect-with-me", IPHONE)
+
+    cy.get('a[href$=".pkpass"]')
+      .next("a")
+      .should("have.text", "Privacy")
+      .and("have.attr", "href", "/privacy/")
+      .and("have.attr", "target", "_blank")
+      .and(([link]) => {
+        const privacy = link.getBoundingClientRect()
+        const badge = link.previousElementSibling!.getBoundingClientRect()
+        expect(privacy.top, "under the badge").to.be.at.least(badge.bottom)
+        expect((privacy.left + privacy.right) / 2, "centered with the badge").to.be.closeTo((badge.left + badge.right) / 2, 1)
+      })
+  })
+
+  for (const [device, userAgent] of [["Android", ANDROID], ["a desktop", undefined]] as const) {
+    it(`offers no Wallet card on ${device}`, () => {
+      if (userAgent) visitAs("/connect-with-me", userAgent)
+      else cy.visit("/connect-with-me")
+
+      // The badge is added once the page has started, so its absence means
+      // nothing before that.
+      waitForStartup()
+      cy.get('a[href$=".pkpass"]').should("not.exist")
+      cy.contains("a", "Privacy").should("not.exist")
+    })
+  }
+
+  // Intent: the badge is readable and reachable whole on a narrow phone with
+  // enlarged text, on both pages that show it.
+  describe("in Chromium", { browser: { family: "chromium" } }, () => {
+    afterEach(() => {
+      setBrowserTextSize(16)
+    })
+
+    for (const path of ["/connect", "/connect-with-me"]) {
+      it(`keeps the Wallet badge on a 320px screen at 48px text on ${path}`, () => {
+        setBrowserTextSize(48)
+        cy.viewport(320, 690)
+        visitAs(path, IPHONE)
+
+        cy.get("html").should("have.css", "font-size", "48px")
+        cy.get('img[alt="Add to Apple Wallet"]').should(([badge]) => {
+          const { left, right, width, height } = badge.getBoundingClientRect()
+          expect(left).to.be.at.least(0)
+          expect(right).to.be.at.most(320)
+          const artwork = badge as HTMLImageElement
+          expect(width / height, "Apple's proportions").to.be.closeTo(artwork.naturalWidth / artwork.naturalHeight, 0.05)
+        })
+      })
+    }
   })
 })

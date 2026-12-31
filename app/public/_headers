@@ -29,6 +29,9 @@
   Content-Type: text/vcard; charset=utf-8
   X-Robots-Tag: noindex
 
+/*.pkpass
+  Content-Type: application/vnd.apple.pkpass
+
 /llms.txt
   Content-Type: text/plain; charset=utf-8
 

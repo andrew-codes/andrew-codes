@@ -9,6 +9,7 @@ import type { FC } from "react"
 import { FaBookOpen, FaFileAlt, FaGithub, FaLinkedin } from "react-icons/fa"
 import type { LoaderFunctionArgs, MetaFunction } from "react-router"
 import { useLoaderData } from "react-router"
+import AddToWalletBadge from "../components/AddToWalletBadge"
 import { contactCard, getSocialLink, profile } from "../data/profile"
 import { buildMeta, toCanonicalUrl } from "../libs/meta"
 import { resumeHref } from "../libs/resume"
@@ -99,6 +100,7 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
         ))}
       </Box>
     </Stack>
+    <AddToWalletBadge />
     <Box
       role="img"
       aria-label={`QR code that opens ${profile.displayName}'s card page`}
@@ -106,6 +108,8 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
         width: "10.5rem",
         maxWidth: "100%",
         mt: 2,
+        // Smaller below the Wallet badge, so that the card still fits an iPhone screen.
+        'a[href$=".pkpass"] + &': { width: "9rem", mt: 1.5 },
         borderRadius: "md",
         overflow: "hidden",
         "& svg": {
