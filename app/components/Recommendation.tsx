@@ -112,7 +112,7 @@ const Recommendation: FC<
             </Chip>
           </Stack>
           <Stack direction="row" flexWrap="wrap" alignItems="center" columnGap={2} rowGap={0.5}>
-            <Typography level="body-sm">{title}</Typography>
+            <Typography level="body-sm" sx={{ minWidth: 0 }}>{title}</Typography>
             {linkedIn && (
               <Link
                 href={linkedIn}
