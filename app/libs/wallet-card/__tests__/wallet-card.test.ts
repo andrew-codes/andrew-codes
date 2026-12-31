@@ -169,11 +169,11 @@ describe("the signed card the site serves", () => {
   const link = (url: string, shown: string) => ({ value: shown, attributedValue: `<a href='${url}'>${shown}</a>` })
   const [linkedin, github] = [getSocialLink("linkedin"), getSocialLink("github")]
 
-  // Intent: "The company name is not on the apple wallet card". On iOS 27
-  // Wallet shows no caption over the bottom row, so the company has to be the
-  // caption of the name.
+  // Intent: "Atlassian should go above my title, not above my name", with room
+  // between the name and the two. On iOS 27 Wallet shows no caption over the
+  // bottom row, so the company is a line of its value.
   it.each([
-    ["posterGeneric", { name: words.name, title: words.title }, { key: "name", label: words.company }],
+    ["posterGeneric", { name: words.name, title: `${words.company}\n${words.title}` }, { key: "name", label: undefined }],
     ["generic", words, { key: "title", label: "Title" }],
   ])("says in its %s layout what the profile says", (layout, expected, captioned) => {
     const { backFields, additionalInfoFields: _underCard, ...front } = passOf(served)[layout]
