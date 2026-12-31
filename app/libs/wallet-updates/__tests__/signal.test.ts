@@ -1,12 +1,12 @@
 import { execFile, execFileSync } from "node:child_process"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { createServer, type Server } from "node:http"
 import { createSecureServer, type Http2SecureServer, type ServerHttp2Session, type ServerHttp2Stream } from "node:http2"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { promisify } from "node:util"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
+import { walletCard } from "../../../data/wallet-card"
 import { startWalletWorker, type WalletWorker } from "../../../../worker/src/__tests__/wallet-harness"
 import type { PushServer } from "../push.server"
 import { signalInstalledCards } from "../signal.server"
@@ -23,8 +23,22 @@ import { signalInstalledCards } from "../signal.server"
 const CARD = "the card with the next role"
 const TOPIC = "pass.codes.andrew.card"
 
+// Every error Apple's page above lists.
+const APPLE_ERRORS = {
+  400: ["BadCollapseId", "BadDeviceToken", "BadExpirationDate", "BadMessageId", "BadPriority", "BadTopic", "DeviceTokenNotForTopic", "DuplicateHeaders", "IdleTimeout", "InvalidPushType", "MissingDeviceToken", "MissingTopic", "PayloadEmpty", "TopicDisallowed"],
+  403: ["BadCertificate", "BadCertificateEnvironment", "ExpiredProviderToken", "Forbidden", "InvalidProviderToken", "MissingProviderToken", "UnrelatedKeyIdInToken", "BadEnvironmentKeyIdInToken"],
+  404: ["BadPath"],
+  405: ["MethodNotAllowed"],
+  410: ["ExpiredToken", "Unregistered"],
+  413: ["PayloadTooLarge"],
+  429: ["TooManyProviderTokenUpdates", "TooManyRequests"],
+  500: ["InternalServerError"],
+  503: ["ServiceUnavailable", "Shutdown"],
+}
+
 type Contact = { path: string; topic: string; type: string; priority: string; body: string }
-type AppleAnswer = { status: number; reason?: string } | "hang up"
+// "hang up" drops the connection once. "cut off" ends every answer half way.
+type AppleAnswer = { status: number; reason?: string; body?: string } | "hang up" | "cut off by a reset" | "cut off by a hang-up"
 
 const listen = async (server: Server | Http2SecureServer) => {
   await new Promise<void>((ready) => server.listen(0, "localhost", ready))
@@ -39,11 +53,13 @@ let pushServer: PushServer
 let queryUrl: string
 let contacts: Contact[]
 let answers: Map<string, AppleAnswer>
+let whileAppleAnswers: () => Promise<unknown>
 const sessions = new Set<ServerHttp2Session>()
 
-const makeCertificate = (name: string) => {
+// Apple's certificate for a card names the card's type as its user ID.
+const makeCertificate = (name: string, passType = TOPIC) => {
   const [key, certificate] = [join(folder, `${name}.key`), join(folder, `${name}.pem`)]
-  execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2", "-keyout", key, "-out", certificate, "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost"], { stdio: "ignore" })
+  execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2", "-keyout", key, "-out", certificate, "-subj", `/UID=${passType}/CN=localhost`, "-addext", "subjectAltName=DNS:localhost"], { stdio: "ignore" })
   return Promise.all([readFile(key, "utf8"), readFile(certificate, "utf8")])
 }
 
@@ -72,7 +88,7 @@ beforeAll(async () => {
     let body = ""
     stream.on("error", () => undefined)
     stream.on("data", (chunk) => (body += chunk))
-    stream.on("end", () => {
+    stream.on("end", async () => {
       if (stream.closed) return
       const path = String(headers[":path"])
       contacts.push({ path, topic: String(headers["apns-topic"]), type: String(headers["apns-push-type"]), priority: String(headers["apns-priority"]), body })
@@ -83,8 +99,14 @@ beforeAll(async () => {
         stream.session?.destroy()
         return
       }
+      if (typeof answer === "string") {
+        stream.respond({ ":status": 410 })
+        stream.write('{"reason":"Unregis', () => (answer === "cut off by a reset" ? stream.destroy(new Error("reset")) : stream.session?.destroy()))
+        return
+      }
+      await whileAppleAnswers()
       stream.respond({ ":status": answer.status })
-      stream.end(answer.reason && JSON.stringify({ reason: answer.reason }))
+      stream.end(answer.body ?? (answer.reason && JSON.stringify({ reason: answer.reason })))
     })
   })
   pushServer = { origin: `https://localhost:${await listen(apple)}`, certificate, privateKey, topic: TOPIC, authority: serverCertificate }
@@ -101,11 +123,12 @@ afterAll(async () => {
 beforeEach(async () => {
   contacts = []
   answers = new Map()
+  whileAppleAnswers = async () => undefined
   await worker.publish(CARD)
 })
 
 const tokenOf = (index: number) => index.toString(16).padStart(64, "a")
-const install = (...pushTokens: string[]) => worker.setState(pushTokens.map((push_token, index) => ({ device_id: `phone-${index}`, push_token })), { day: "", used: 0 })
+const install = (...pushTokens: string[]) => worker.setState(pushTokens.map((push_token, index) => ({ device_id: `phone-${index}`, push_token })), { day: "", written: 0 })
 const storedTokens = async () => (await worker.registrations()).map((row) => row.push_token)
 
 // Serves what the Worker publishes, at an address the step can reach.
@@ -139,15 +162,67 @@ describe("signalling installed cards", () => {
     for (const contact of contacts) expect(contact).toMatchObject({ topic: TOPIC, type: "background", priority: "5", body: "{}" })
   })
 
-  // Removing a phone cannot be undone: it registers again only when the card is
-  // added again.
-  it("removes nobody when Apple knows none of the phones", async () => {
-    const tokens = [1, 2].map(tokenOf)
-    await install(...tokens)
-    for (const token of tokens) answers.set(token, { status: 400, reason: "DeviceTokenNotForTopic" })
+  // Intent: made-up registrations that fill every place must not keep new
+  // phones out, so they go even when Apple reaches nobody. Every other phone
+  // stays, because it registers again only when the card is added again.
+  it("removes exactly the phones Apple says are gone, whatever else it answers", async () => {
+    const errors = Object.entries(APPLE_ERRORS).flatMap(([status, reasons]) => reasons.map((reason) => ({ status: Number(status), reason })))
+    await install(...errors.map((_, index) => tokenOf(index)))
+    errors.forEach((error, index) => answers.set(tokenOf(index), error))
 
-    expect((await signal()).result).toEqual({ reached: 0, removed: 0, failed: 2 })
-    expect(await storedTokens()).toEqual(tokens)
+    expect((await signal()).result).toEqual({ reached: 0, removed: 4, failed: 28 })
+    const kept = await storedTokens()
+    const removed = errors.filter((_, index) => !kept.includes(tokenOf(index)))
+    expect(removed.map(({ reason }) => reason).sort()).toEqual(["BadDeviceToken", "DeviceTokenNotForTopic", "ExpiredToken", "Unregistered"])
+  })
+
+  // Apple could call every phone unknown.
+  it("sends nothing with a certificate for another card", async () => {
+    await install(tokenOf(1))
+    const [privateKey, certificate] = await makeCertificate("another-card", "pass.com.example.card")
+
+    await expect(signal({ pushServer: { ...pushServer, privateKey, certificate } })).rejects.toThrow("The certificate is not for pass.codes.andrew.card.")
+    expect(contacts).toEqual([])
+  })
+
+  // The card goes back on a phone while Apple still answers for the time before.
+  it.each([
+    ["was removed and added again", ["DELETE", "POST"]],
+    ["was added again after a removal the site never heard of", ["POST"]],
+  ])("keeps a phone whose card %s during the send", async (_name, methods) => {
+    const [reached, returning] = [1, 2].map(tokenOf)
+    await install(reached, returning)
+    answers.set(returning, { status: 410, reason: "Unregistered" })
+    whileAppleAnswers = async () => {
+      whileAppleAnswers = async () => undefined
+      for (const method of methods) {
+        const init = { method, headers: { Authorization: `ApplePass ${walletCard.authenticationToken}` }, ...(method === "POST" && { body: JSON.stringify({ pushToken: returning }) }) }
+        const response = await worker.fetch("/wallet/v1/devices/phone-1/registrations/pass.codes.andrew.card/andrew-smith", init)
+        expect(response.ok).toBe(true)
+      }
+    }
+
+    await signal()
+
+    expect(await storedTokens()).toEqual([reached, returning])
+  })
+
+  it.each<[string, AppleAnswer, string]>([
+    ["is not JSON", { status: 410, body: "<html>" }, "410 with an unreadable reason"],
+    ["has no reason", { status: 410, body: "{}" }, "410 with an unreadable reason"],
+    ["repeats the push token", { status: 400, body: JSON.stringify({ reason: `BadDeviceToken ${"a".repeat(63)}2` }) }, "400 with an unreadable reason"],
+    ["is reset half way", "cut off by a reset", "no answer"],
+    ["ends half way with the connection", "cut off by a hang-up", "no answer"],
+  ])("counts a phone as failed, and keeps it, when Apple's answer %s", async (_name, answer, reason) => {
+    const [reached, unclear] = [1, 2].map(tokenOf)
+    await install(reached, unclear)
+    answers.set(unclear, answer)
+
+    const { result, output } = await signal()
+
+    expect(result).toEqual({ reached: 1, removed: 0, failed: 1 })
+    expect(output).toBe(`Signalled 2 phones: 1 reached, 0 removed because the card is gone, 1 failed.\n  1 failed: ${reason}`)
+    expect(await storedTokens()).toEqual([reached, unclear])
   })
 
   it("carries on over a new connection when Apple hangs up", async () => {
@@ -186,30 +261,62 @@ describe("signalling installed cards", () => {
   })
 })
 
-// Runs the script itself. Its two web addresses are sent to the stand-ins from
-// inside the process, and it has no way to reach Apple's.
+// Runs the script itself, as its own process, against the stand-ins.
 describe("scripts/signal-wallet-cards.ts", () => {
-  const run = async (args: string[], variables: Record<string, string>) => {
-    const reroute = `const real = fetch
-      globalThis.fetch = (url, init) => real(new URL(url).hostname === "api.cloudflare.com" ? process.env.CLOUDFLARE_STAND_IN : new URL(new URL(url).pathname, process.env.SITE_STAND_IN), init)`
+  const run = async (args: string[], variables: Record<string, string>, cloudflare = new URL(queryUrl).origin) => {
     const checkout = join(folder, "checkout")
     await mkdir(join(checkout, "app/public"), { recursive: true })
     await writeFile(join(checkout, "app/public/andrew-smith.pkpass"), CARD)
-    await writeFile(join(checkout, "wrangler.toml"), await readFile("wrangler.toml"))
+    await cp("wrangler.toml", join(checkout, "wrangler.toml"))
+    await mkdir(join(checkout, "app/libs/wallet-card/certificates"), { recursive: true })
+    await writeFile(join(checkout, "app/libs/wallet-card/certificates/pass-type-id.pem"), pushServer.certificate)
 
-    return promisify(execFile)(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(reroute)}`, resolve("scripts/signal-wallet-cards.ts"), ...args], {
-      cwd: checkout,
-      env: { PATH: process.env.PATH, CLOUDFLARE_STAND_IN: queryUrl, SITE_STAND_IN: worker.url(), ...variables },
+    const standIns = ["--site", worker.url(), "--cloudflare", cloudflare, "--apple", pushServer.origin]
+    return new Promise<{ code: number | null; output: string }>((done) => {
+      const child = execFile(process.execPath, [resolve("scripts/signal-wallet-cards.ts"), ...standIns, ...args], { cwd: checkout, env: { PATH: process.env.PATH, NODE_EXTRA_CA_CERTS: join(folder, "apple.pem"), ...variables } }, (_error, stdout, stderr) =>
+        done({ code: child.exitCode, output: stdout + stderr }),
+      )
     })
   }
+  const databaseToken = { CLOUDFLARE_API_TOKEN: "database-token" }
 
   it("only counts the phones unless it is told to send", async () => {
     await install(tokenOf(1), tokenOf(2))
 
-    expect((await run([], { CLOUDFLARE_API_TOKEN: "database-token" })).stdout).toBe("2 phones registered for updates. Nothing was sent.\n")
+    expect(await run([], databaseToken)).toEqual({ code: 0, output: "2 phones registered for updates. Nothing was sent.\n" })
+    expect(contacts).toEqual([])
   })
 
   it("does not send without the card's key", async () => {
-    await expect(run(["--send"], { CLOUDFLARE_API_TOKEN: "database-token" })).rejects.toThrow("WALLET_PASS_KEY is not set")
+    await install(tokenOf(1))
+
+    const { code, output } = await run(["--send"], databaseToken)
+
+    expect(code).toBe(1)
+    expect(output).toContain("WALLET_PASS_KEY is not set")
+    expect(contacts).toEqual([])
+  })
+
+  // Apple's test service, for one, knows none of the real phones.
+  it("asks nobody but Apple's live service about the site's own phones", async () => {
+    const { code, output } = await run(["--send"], { ...databaseToken, WALLET_PASS_KEY: pushServer.privateKey }, "https://api.cloudflare.com/")
+
+    expect(code).toBe(1)
+    expect(output).toContain("--apple needs --cloudflare")
+    expect(contacts).toEqual([])
+  })
+
+  it("sends with the card's key, and succeeds when every phone is reached", async () => {
+    await install(tokenOf(1), tokenOf(2))
+
+    expect(await run(["--send"], { ...databaseToken, WALLET_PASS_KEY: pushServer.privateKey })).toEqual({ code: 0, output: "Signalled 2 phones: 2 reached, 0 removed because the card is gone, 0 failed.\n" })
+    expect(contacts.map((contact) => contact.path).sort()).toEqual([1, 2].map((index) => `/3/device/${tokenOf(index)}`))
+  })
+
+  it("ends with an error when a phone could not be told", async () => {
+    await install(tokenOf(1), tokenOf(2))
+    answers.set(tokenOf(2), { status: 503, reason: "ServiceUnavailable" })
+
+    expect(await run(["--send"], { ...databaseToken, WALLET_PASS_KEY: pushServer.privateKey })).toEqual({ code: 1, output: "Signalled 2 phones: 1 reached, 0 removed because the card is gone, 1 failed.\n  1 failed: 503 ServiceUnavailable\n" })
   })
 })

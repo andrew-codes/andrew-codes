@@ -124,11 +124,19 @@ describe("connect page", () => {
   // Intent: someone who adds the card to Apple Wallet can read, from here, what
   // the site keeps for it, and what it keeps about visits.
   it("links to a page that says what the site keeps", () => {
+    cy.viewport(393, 690)
     cy.visit("/connect")
 
+    cy.contains("a", "Privacy").should(($link) => {
+      const [link] = $link.toArray().map((element) => element.getBoundingClientRect())
+      const [label] = $link.prev().toArray().map((element) => element.getBoundingClientRect())
+      expect(link.top, "the link shares a row with the words before it").to.eq(label.top)
+      expect(link.left - label.right, "gap before the link").to.be.at.least(16)
+    })
     cy.contains("a", "Privacy")
       .invoke("attr", "href")
       .then((href) => cy.visit(href!))
+    cy.get("h1").should("have.text", "Privacy")
     cy.contains("h2", "My card in Apple Wallet").should("be.visible")
     cy.contains("h2", "Visits to this site").should("be.visible")
   })

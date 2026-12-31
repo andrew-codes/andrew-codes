@@ -1,3 +1,4 @@
+import { X509Certificate } from "node:crypto"
 import { connect, constants, type ClientHttp2Session } from "node:http2"
 
 // Tells phones that their Apple Wallet card changed. The signal is empty: Apple
@@ -22,6 +23,26 @@ const KEEP_FOR_SECONDS = 30 * 24 * 60 * 60
 const ANSWER_TIMEOUT_MS = 30_000
 const MAX_SILENT_CONNECTIONS = 3
 
+// With a certificate for another card, Apple could call every phone unknown.
+// https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns
+const checkSender = ({ certificate, topic }: PushServer) => {
+  const isForCard = new X509Certificate(certificate).subject.split("\n").includes(`UID=${topic}`)
+  if (!isForCard) throw new Error(`The certificate is not for ${topic}.`)
+}
+
+// A word such as "Unregistered". Anything else is not from Apple as documented,
+// and is not repeated, because it could hold a push token.
+const readReason = (body: string) => {
+  if (!body) return ""
+  try {
+    const { reason } = JSON.parse(body)
+    if (typeof reason === "string" && /^[a-z]+$/i.test(reason)) return reason
+  } catch {
+    // Reported below.
+  }
+  return "with an unreadable reason"
+}
+
 const signal = (session: ClientHttp2Session, topic: string, token: string) =>
   new Promise<PushAnswer | undefined>((resolve) => {
     if (session.destroyed || session.closed) return resolve(undefined)
@@ -37,13 +58,18 @@ const signal = (session: ClientHttp2Session, topic: string, token: string) =>
     })
     let status: number | undefined
     let body = ""
+    let hasEnded = false
     stream.setEncoding("utf8")
     stream.setTimeout(ANSWER_TIMEOUT_MS, () => stream.close(constants.NGHTTP2_CANCEL))
     stream.on("response", (headers) => (status = Number(headers[constants.HTTP2_HEADER_STATUS])))
     stream.on("data", (chunk: string) => (body += chunk))
-    // A dropped connection also ends here, with no status.
+    stream.on("end", () => (hasEnded = true))
     stream.on("error", () => undefined)
-    stream.on("close", () => resolve(status === undefined ? undefined : { status, reason: body ? JSON.parse(body).reason : "" }))
+    // A dropped connection also ends here. An answer cut short is no answer.
+    stream.on("close", () => {
+      const isWhole = status !== undefined && hasEnded && !stream.aborted && stream.rstCode === constants.NGHTTP2_NO_ERROR
+      resolve(isWhole ? { status: status!, reason: readReason(body) } : undefined)
+    })
     stream.end("{}")
   })
 
@@ -74,5 +100,5 @@ const signalPhones = async (tokens: readonly string[], server: PushServer) => {
   return answers
 }
 
-export { APPLE_PUSH_ORIGIN, signalPhones }
+export { APPLE_PUSH_ORIGIN, checkSender, signalPhones }
 export type { PushAnswer, PushServer }

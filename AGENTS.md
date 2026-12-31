@@ -30,16 +30,23 @@ CI (`.github/workflows/ci.yml`) runs lint, unit tests, and the Cypress e2e suite
 
 This is a fully static-generated site: `react-router.config.ts` sets `ssr: false`
 and prerenders every route (`/`, `/posts`, `/recommendations`, `/connect`, `/connect-with-me`, `/privacy`, every
-post slug, every tag, plus `/robots.txt`, `/sitemap.xml`, `/feed.xml`, `/agent/resume.json`, `/agent/posts.json`, `/agent/projects.json`, `/llms.txt`, `/llms-full.txt` and a `.md` markdown twin of every page: `/index.md`, `/posts.md`, `/posts/:id.md`, `/tags/:id.md`, `/recommendations.md`, `/resume.md`) at *build time*. There is no per-request server render in production
+post slug, every tag, plus `/robots.txt`, `/sitemap.xml`, `/feed.xml`, `/agent/resume.json`, `/agent/posts.json`, `/agent/projects.json`, `/llms.txt`, `/llms-full.txt` and the `.md` markdown twins `/index.md`, `/posts.md`, `/posts/:id.md`, `/tags/:id.md`, `/recommendations.md` and `/resume.md`; `/connect`, `/connect-with-me` and `/privacy` have none) at *build time*. There is no per-request server render in production
 - The contact file behind `/connect`'s Save my contact button is written after
   the prerender, by `buildEnd` in `react-router.config.ts`, so only a built site
   serves it, not `yarn start`.
 - The one thing the site does per request, besides `/mcp` and the analytics
   proxy, is keep Apple Wallet cards current: `worker/src/wallet.ts`, with its
-  rows in D1. `yarn start` does not serve it; `yarn start:cf` does. After a
-  new card file is live, run `scripts/signal-wallet-cards.ts` by hand, as its
-  header says, or phones keep the old card. `app/routes/privacy.tsx` says what
-  is stored, so change them together.
+  rows in D1. `app/routes/privacy.tsx` says what is stored, so change them
+  together. On a hosted preview, which has the live database, all of its
+  addresses answer 404.
+  - Locally, `yarn start` does not serve it; `yarn start:cf` does, once
+    `yarn wrangler d1 migrations apply WALLET_DB --local` has made its tables.
+  - A deploy does not migrate the live database. Before a change that needs a
+    new file in `worker/migrations` merges, ask the owner, then run the same
+    command with `--remote` and a token that can edit D1. The live Worker must
+    keep working on the new tables until the deploy.
+  - After a new card file is live, run `scripts/signal-wallet-cards.ts` by hand,
+    as its header says, or phones keep the old card.
 - `yarn start` (the Vite dev server) does per-request SSR and is **not**
 representative of production rendering behavior for anything time-, locale-,
 or environment-sensitive. To reproduce a production-only rendering bug

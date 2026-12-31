@@ -15,7 +15,7 @@ const articlePaths = () =>
 const sectionButtons = "article [aria-expanded]"
 
 const whereSectionsExist = (check: () => void) => {
-  cy.contains("h1", "Andrew Smith")
+  cy.get("h1")
   cy.document().then((page) => {
     if (page.querySelector(sectionButtons) !== null) check()
   })

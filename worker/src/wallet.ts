@@ -24,7 +24,7 @@ const ROUTE_PREFIX = "/wallet/"
 
 // The token is public, so anyone can register made-up phones. These bound what
 // that can cost: an exhausted free D1 allowance stops every database in the
-// Cloudflare account until the next day (UTC), and each write counts every row.
+// Cloudflare account until the next day (UTC).
 const LIMITS = { devices: 2_000, writesPerDay: 500 }
 
 const DEVICE_ID = /^[\w.-]{1,100}$/
@@ -37,14 +37,22 @@ const isAuthorized = (request: Request) => request.headers.get("Authorization") 
 
 const fetchCard = (request: Request, env: WalletEnv, init?: RequestInit) => env.ASSETS.fetch(new Request(new URL(walletCard.path, request.url), init))
 
-// The card's version is its file's ETag, a hash of the content, so a deploy
-// that leaves the card alone is not an update.
-const readCardVersion = async (request: Request, env: WalletEnv) => {
-  const card = await fetchCard(request, env, { method: "HEAD" })
-  if (!card.ok) return undefined
-  const etag = card.headers.get("ETag")
+// When the published card last changed, in Unix seconds. A deployed file carries
+// no date, so the first request to meet a new ETag dates it. An ETag is a hash of
+// the content, so a deploy that leaves the card alone is not an update.
+const readChangeDate = async (card: Response, env: WalletEnv) => {
+  const etag = card.headers.get("ETag")?.replace(/^W\/|"/g, "")
   if (!etag) throw new Error("The card file has no ETag, so its version is unknown.")
-  return etag.replace(/^W\/|"/g, "")
+
+  const known = await env.WALLET_DB.prepare("SELECT etag, changed_at FROM published_card").first<{ etag: string; changed_at: number }>()
+  if (known?.etag === etag) return known.changed_at
+
+  // Apple needs a later date for a later card, also when two come within a
+  // second. Requests that meet a new card together must agree on its date, so
+  // the statement compares again.
+  const dated = await env.WALLET_DB.prepare("UPDATE published_card SET changed_at = CASE WHEN etag = ?1 THEN changed_at ELSE max(unixepoch(), changed_at + 1) END, etag = ?1 RETURNING changed_at").bind(etag).first<{ changed_at: number }>()
+  if (!dated) throw new Error("The database has no row for the published card.")
+  return dated.changed_at
 }
 
 const readShortBody = async (request: Request) => {
@@ -68,36 +76,44 @@ const readPushToken = async (request: Request) => {
   }
 }
 
-// One IPv6 customer holds a whole /64 and can use a new address every time.
-const toNetwork = (address: string) => (address.includes(":") ? address.split("::")[0].split(":").slice(0, 4).join(":") : address)
+// One IPv6 customer holds a whole /64 and can use a new address every time, so
+// these are the four groups that name it. "::" stands for any number of zeros.
+const toNetwork = (address: string) => {
+  if (!address.includes(":")) return address
+  const [before, after = []] = address.split("::").map((part) => part.split(":").filter(Boolean))
+  const groups = [...before, ...Array<string>(8 - before.length - after.length).fill("0"), ...after]
+  return groups
+    .slice(0, 4)
+    .map((group) => parseInt(group, 16))
+    .join(":")
+}
 
 const register = async (request: Request, env: WalletEnv, limits: typeof LIMITS, deviceId: string) => {
   const pushToken = await readPushToken(request)
   if (!pushToken) return answer(400)
-  if (!(await readCardVersion(request, env))) return answer(404)
+  if (!(await fetchCard(request, env, { method: "HEAD" })).ok) return answer(404)
 
   const known = await env.WALLET_DB.prepare("SELECT push_token FROM registrations WHERE device_id = ?1").bind(deviceId).first<{ push_token: string }>()
-  if (known?.push_token === pushToken) return answer(200)
+  // A phone stored with this token has what it asked for, whatever the limits.
+  const refuse = (status: number) => answer(known?.push_token === pushToken ? 200 : status)
 
   const { success: isWithinRate } = await env.REGISTRATION_LIMIT.limit({ key: toNetwork(request.headers.get("CF-Connecting-IP") ?? "") })
-  if (!isWithinRate) return answer(429)
+  if (!isWithinRate) return refuse(429)
 
-  // Each limit is checked inside the statement that writes, because requests
+  // The limits are checked inside the statement that writes, because requests
   // that arrive together would all pass a check made before it.
-  const today = new Date().toISOString().slice(0, 10)
-  const budget = await env.WALLET_DB.prepare("UPDATE registration_budget SET used = CASE WHEN day = ?1 THEN used + 1 ELSE 1 END, day = ?1 WHERE day <> ?1 OR used < ?2").bind(today, limits.writesPerDay).run()
-  if (budget.meta.changes === 0) return answer(429)
-
   const stored = await env.WALLET_DB.prepare(
-    `INSERT INTO registrations (device_id, push_token)
-     SELECT ?1, ?2 WHERE (SELECT count(*) FROM registrations) < ?3 OR EXISTS (SELECT 1 FROM registrations WHERE device_id = ?1)
-     ON CONFLICT (device_id) DO UPDATE SET push_token = excluded.push_token`,
+    `INSERT INTO registrations (device_id, push_token, generation)
+     SELECT ?1, ?2, hex(randomblob(16)) FROM registration_totals
+     WHERE (phones < ?3 OR EXISTS (SELECT 1 FROM registrations WHERE device_id = ?1)) AND (day < date('now') OR written < ?4)
+     ON CONFLICT (device_id) DO UPDATE SET push_token = excluded.push_token, generation = excluded.generation`,
   )
-    .bind(deviceId, pushToken, limits.devices)
+    .bind(deviceId, pushToken, limits.devices, limits.writesPerDay)
     .run()
-  if (stored.meta.changes === 0) return answer(503)
+  if (stored.meta.changes > 0) return answer(known ? 200 : 201)
 
-  return answer(known ? 200 : 201)
+  const totals = await env.WALLET_DB.prepare("SELECT phones FROM registration_totals").first<{ phones: number }>()
+  return refuse(!known && totals && totals.phones >= limits.devices ? 503 : 429)
 }
 
 const unregister = async (env: WalletEnv, deviceId: string) => {
@@ -107,23 +123,41 @@ const unregister = async (env: WalletEnv, deviceId: string) => {
 
 const listChanged = async (request: Request, env: WalletEnv, deviceId: string) => {
   const known = await env.WALLET_DB.prepare("SELECT 1 FROM registrations WHERE device_id = ?1").bind(deviceId).first()
-  const version = known ? await readCardVersion(request, env) : undefined
-  if (!version || version === new URL(request.url).searchParams.get("passesUpdatedSince")) return answer(204)
-  return Response.json({ serialNumbers: [walletCard.serialNumber], lastUpdated: version })
+  if (!known) return answer(204)
+  const card = await fetchCard(request, env, { method: "HEAD" })
+  if (!card.ok) return answer(204)
+  const lastUpdated = String(await readChangeDate(card, env))
+  if (lastUpdated === new URL(request.url).searchParams.get("passesUpdatedSince")) return answer(204)
+  return Response.json({ serialNumbers: [walletCard.serialNumber], lastUpdated })
 }
 
 const serveCard = async (request: Request, env: WalletEnv) => {
-  const seen = request.headers.get("If-None-Match")
-  const card = await fetchCard(request, env, seen ? { headers: { "If-None-Match": seen } } : undefined)
-  if (card.status !== 200) return answer(card.status)
+  const card = await fetchCard(request, env)
+  if (!card.ok) return answer(card.status)
+
+  const changedAt = (await readChangeDate(card, env)) * 1000
+  // Only this card's own date says that the phone has it. A later date can come
+  // from a copy of an older card that someone passed on after the change.
+  if (Date.parse(request.headers.get("If-Modified-Since") ?? "") === changedAt) {
+    await card.body?.cancel()
+    return answer(304)
+  }
+
   const headers = new Headers(card.headers)
   headers.set("Content-Type", "application/vnd.apple.pkpass")
+  headers.set("Last-Modified", new Date(changedAt).toUTCString())
   return new Response(card.body, { headers })
 }
 
+// A hosted preview runs unmerged code on the live database, where it could
+// remove the phones of real people. Its address is always under workers.dev.
+// https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/
+const isPreview = ({ hostname }: URL) => hostname.endsWith(".workers.dev")
+
 const handleWallet = async (request: Request, env: WalletEnv, limits = LIMITS): Promise<Response> => {
-  const [version, collection, ...rest] = new URL(request.url).pathname.slice(ROUTE_PREFIX.length).split("/")
-  if (version !== "v1") return answer(404)
+  const url = new URL(request.url)
+  const [version, collection, ...rest] = url.pathname.slice(ROUTE_PREFIX.length).split("/")
+  if (version !== "v1" || isPreview(url)) return answer(404)
 
   if (collection === "devices") {
     const [deviceId, registrations, passType, serialNumber, ...extra] = rest

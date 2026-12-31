@@ -2,7 +2,6 @@ import Stack from "@mui/joy/Stack"
 import Typography from "@mui/joy/Typography"
 import type { MetaFunction } from "react-router"
 import CallToAction from "../components/CallToAction"
-import PageHeader from "../components/PageHeader"
 import { Section, SectionHeader } from "../components/Section"
 import { buildMeta } from "../libs/meta"
 
@@ -35,7 +34,18 @@ const topics = [
 
 const PrivacyRoute = () => (
   <Stack direction="column" spacing={4}>
-    <PageHeader>
+    <Stack component="header" spacing={1} sx={{ textAlign: "center" }}>
+      <Typography
+        level="h1"
+        fontWeight={900}
+        sx={(theme) => ({
+          [theme.breakpoints.up("sm")]: {
+            fontSize: "4rem",
+          },
+        })}
+      >
+        Privacy
+      </Typography>
       <Typography
         level="body-md"
         sx={(theme) => ({
@@ -46,8 +56,7 @@ const PrivacyRoute = () => (
       >
         What this site keeps, and why.
       </Typography>
-      <CallToAction secondaryTitle="Read my Posts" secondaryAction="/posts" />
-    </PageHeader>
+    </Stack>
     {topics.map(({ title, paragraphs }) => (
       <Section key={title}>
         <SectionHeader title={title} />
@@ -58,6 +67,7 @@ const PrivacyRoute = () => (
         </Stack>
       </Section>
     ))}
+    <CallToAction secondaryTitle="Read my Posts" secondaryAction="/posts" />
   </Stack>
 )
 

@@ -7,14 +7,16 @@ import { readFile } from "node:fs/promises"
 
 type Database = { queryUrl: string; apiToken: string }
 
-const readDatabase = async (wranglerConfig: string, apiToken: string): Promise<Database> => {
+type Registration = { push_token: string; generation: string }
+
+const readDatabase = async (wranglerConfig: string, api: string, apiToken: string): Promise<Database> => {
   const config = await readFile(wranglerConfig, "utf8")
   const read = (name: string) => {
     const value = config.match(new RegExp(`^${name} = "([\\da-f-]+)"$`, "m"))?.[1]
     if (!value) throw new Error(`${wranglerConfig} has no ${name}.`)
     return value
   }
-  return { queryUrl: `https://api.cloudflare.com/client/v4/accounts/${read("account_id")}/d1/database/${read("database_id")}/query`, apiToken }
+  return { queryUrl: `${api}/client/v4/accounts/${read("account_id")}/d1/database/${read("database_id")}/query`, apiToken }
 }
 
 const query = async <Row>({ queryUrl, apiToken }: Database, sql: string, params: string[] = []): Promise<Row[]> => {
@@ -28,16 +30,13 @@ const query = async <Row>({ queryUrl, apiToken }: Database, sql: string, params:
   return result[0].results
 }
 
-// Distinct, because one phone can hold two device codes with one push token.
-const readPushTokens = async (database: Database) => {
-  const rows = await query<{ push_token: string }>(database, "SELECT DISTINCT push_token FROM registrations")
-  return rows.map((row) => row.push_token)
+const readRegistrations = (database: Database) => query<Registration>(database, "SELECT push_token, generation FROM registrations")
+
+// By generation, so that a phone which registered again since they were read
+// stays. One list as one value, because D1 binds at most 100 values to a query.
+const removeRegistrations = async (database: Database, registrations: readonly Registration[]) => {
+  await query(database, "DELETE FROM registrations WHERE generation IN (SELECT value FROM json_each(?1))", [JSON.stringify(registrations.map((row) => row.generation))])
 }
 
-// One list as one value, because D1 binds at most 100 values to a query.
-const removePushTokens = async (database: Database, tokens: readonly string[]) => {
-  await query(database, "DELETE FROM registrations WHERE push_token IN (SELECT value FROM json_each(?1))", [JSON.stringify(tokens)])
-}
-
-export { readDatabase, readPushTokens, removePushTokens }
+export { readDatabase, readRegistrations, removeRegistrations }
 export type { Database }

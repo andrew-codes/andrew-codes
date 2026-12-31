@@ -116,12 +116,14 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
       }}
       dangerouslySetInnerHTML={{ __html: qrCodeSvg }}
     />
-    <Typography level="body-sm" textColor="text.tertiary" sx={{ mt: 1 }}>
-      Scan to open this card ·{" "}
-      <Link href="/privacy/" {...newTab} aria-label="Privacy (opens in a new tab)" underline="always">
+    <Stack direction="row" flexWrap="wrap" justifyContent="center" sx={{ mt: 1, columnGap: 3 }}>
+      <Typography level="body-sm" textColor="text.tertiary">
+        Scan to open this card
+      </Typography>
+      <Link level="body-sm" href="/privacy/" {...newTab} aria-label="Privacy (opens in a new tab)" underline="always">
         Privacy
       </Link>
-    </Typography>
+    </Stack>
   </Stack>
 )
 

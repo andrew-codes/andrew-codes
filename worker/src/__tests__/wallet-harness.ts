@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { createTestHarness, unstable_readConfig } from "wrangler"
+import { createTestHarness, unstable_readConfig, unstable_splitSqlQuery } from "wrangler"
 import { walletCard } from "../../../app/data/wallet-card"
 import type { WalletEnv } from "../wallet"
 
@@ -13,7 +13,7 @@ import type { WalletEnv } from "../wallet"
 const root = resolve(__dirname, "../../..")
 
 type Registration = { device_id: string; push_token: string }
-type Budget = { day: string; used: number }
+type Totals = { phones: number; day: string; written: number }
 type Statement = {
   bind(...values: unknown[]): Statement
   first<Row>(): Promise<Row | null>
@@ -23,14 +23,7 @@ type Statement = {
 type HarnessEnv = Omit<WalletEnv, "WALLET_DB"> & { WALLET_DB: { prepare(sql: string): Statement; batch(statements: Statement[]): Promise<unknown> } }
 
 // The statements of the migration, for a database of a test's own.
-const readMigration = async () => {
-  const sql = await readFile(join(root, "worker/migrations/0001_wallet_registrations.sql"), "utf8")
-  return sql
-    .replace(/--.*$/gm, "")
-    .split(";")
-    .map((statement) => statement.trim())
-    .filter(Boolean)
-}
+const readMigration = async () => unstable_splitSqlQuery(await readFile(join(root, "worker/migrations/0001_wallet_registrations.sql"), "utf8"))
 
 const startWalletWorker = async () => {
   const assets = await mkdtemp(join(tmpdir(), "wallet-assets-"))
@@ -59,12 +52,13 @@ const startWalletWorker = async () => {
     env: () => env,
     run,
     registrations: () => run<Registration>("SELECT device_id, push_token FROM registrations ORDER BY device_id"),
-    budget: async () => (await run<Budget>("SELECT day, used FROM registration_budget"))[0],
-    setState: async (registrations: readonly Registration[], { day, used }: Budget) => {
+    totals: async () => (await run<Totals>("SELECT phones, day, written FROM registration_totals"))[0],
+    // The number of phones follows from the rows themselves.
+    setState: async (registrations: readonly Registration[], { day, written }: Omit<Totals, "phones">) => {
       await env.WALLET_DB.batch([
         env.WALLET_DB.prepare("DELETE FROM registrations").bind(),
-        ...registrations.map((row) => env.WALLET_DB.prepare("INSERT INTO registrations VALUES (?1, ?2)").bind(row.device_id, row.push_token)),
-        env.WALLET_DB.prepare("UPDATE registration_budget SET day = ?1, used = ?2").bind(day, used),
+        ...registrations.map((row) => env.WALLET_DB.prepare("INSERT INTO registrations VALUES (?1, ?2, hex(randomblob(16)))").bind(row.device_id, row.push_token)),
+        env.WALLET_DB.prepare("UPDATE registration_totals SET day = ?1, written = ?2").bind(day, written),
       ])
     },
     // Deploys a card file, or takes it down.
@@ -84,4 +78,4 @@ const startWalletWorker = async () => {
 type WalletWorker = Awaited<ReturnType<typeof startWalletWorker>>
 
 export { readMigration, startWalletWorker }
-export type { Budget, Registration, WalletWorker }
+export type { Registration, Totals, WalletWorker }

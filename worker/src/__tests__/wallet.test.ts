@@ -25,7 +25,7 @@ beforeAll(async () => {
   worker = await startWalletWorker()
 })
 afterAll(() => worker.close())
-beforeEach(() => worker.setState([], { day: "", used: 0 }))
+beforeEach(() => worker.setState([], { day: "", written: 0 }))
 
 const listChanges = async (since?: string) => {
   const response = await worker.fetch(`/wallet/v1/devices/${PHONE}/registrations/pass.codes.andrew.card${since === undefined ? "" : `?passesUpdatedSince=${since}`}`)
@@ -42,7 +42,7 @@ describe("a published card", () => {
     expect(await worker.registrations()).toEqual([{ device_id: PHONE, push_token: PUSH_TOKEN }])
 
     const first = await listChanges()
-    expect(first).toEqual({ status: 200, body: { serialNumbers: ["andrew-smith"], lastUpdated: expect.stringMatching(/^\w+$/) } })
+    expect(first).toEqual({ status: 200, body: { serialNumbers: ["andrew-smith"], lastUpdated: expect.stringMatching(/^\d+$/) } })
     expect((await listChanges(first.body.lastUpdated)).status).toBe(204)
 
     await worker.publish("the card with the next role")
@@ -57,10 +57,26 @@ describe("a published card", () => {
     expect(await worker.registrations()).toEqual([])
   })
 
-  it("does not send a card again to a phone that holds the same one", async () => {
-    const etag = (await fetchCard()).headers.get("ETag")!
+  // Apple's guide asks for the If-Modified-Since mechanism on this address:
+  // https://developer.apple.com/library/archive/documentation/UserExperience/Conceptual/PassKit_PG/Updating.html
+  it("sends the card only to a phone that does not hold this one", async () => {
+    await worker.publish("the card with the first role")
+    const dated = (await fetchCard()).headers.get("Last-Modified")!
+    expect(Math.abs(Date.now() - Date.parse(dated))).toBeLessThan(60_000)
+    expect((await fetchCard({ ...authorized, "If-Modified-Since": dated })).status).toBe(304)
 
-    expect((await fetchCard({ ...authorized, "If-None-Match": etag })).status).toBe(304)
+    await worker.publish("the card with the next role")
+    const next = await fetchCard({ ...authorized, "If-Modified-Since": dated })
+    expect([next.status, await next.text()]).toEqual([200, "the card with the next role"])
+    expect(Date.parse(next.headers.get("Last-Modified")!)).toBeGreaterThan(Date.parse(dated))
+  })
+
+  // An older card can be passed on after the change, so the phone's date for it
+  // is later than the change.
+  it("sends the card to a phone that names a date after the change", async () => {
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toUTCString()
+
+    expect((await fetchCard({ ...authorized, "If-Modified-Since": tomorrow })).status).toBe(200)
   })
 
   it("keeps only the newest push token of a phone", async () => {
@@ -105,21 +121,54 @@ describe("a published card", () => {
     expect(await (await fetchCard()).text()).not.toContain("forged")
   })
 
-  // Intent: limit bulk registrations. wrangler.toml allows an address 20 a
-  // minute. 41 at once are over that even when a minute ends between them.
+  // Intent: a hosted preview has the live database, so unmerged code there must
+  // not reach the phones of real people.
+  it.each([
+    ["POST", registrationPath()],
+    ["DELETE", registrationPath()],
+    ["GET", `/wallet/v1/devices/${PHONE}/registrations/pass.codes.andrew.card`],
+    ["GET", `/wallet/v1/passes/${PASS}`],
+  ])("does nothing on a hosted preview for %s %s", async (method, path) => {
+    await worker.setState([{ device_id: PHONE, push_token: PUSH_TOKEN }], { day: "", written: 0 })
+    const init = method === "POST" ? registration(NEW_PUSH_TOKEN) : { method, headers: authorized }
+
+    for (const preview of ["0c155fca-andrew-codes", "my-branch-andrew-codes"]) {
+      expect((await handleWallet(new Request(`https://${preview}.example.workers.dev${path}`, init), worker.env())).status).toBe(404)
+    }
+    expect(await worker.registrations()).toEqual([{ device_id: PHONE, push_token: PUSH_TOKEN }])
+  })
+
+  // Intent: limit bulk registrations to 20 a minute from one network.
   const registerFrom = async (address: string, name: string) => {
     const headers = { ...authorized, "CF-Connecting-IP": address }
     return (await handleWallet(new Request(`https://andrew.codes${registrationPath(name)}`, registration(PUSH_TOKEN, headers)), worker.env())).status
   }
+  const minute = () => Math.floor(Date.now() / 60_000)
+  // One /64 can be written with "::" in different places, and two that differ
+  // can look alike up to it.
   it.each([
-    ["one address", () => "203.0.113.7", "198.51.100.4"],
-    ["one home's IPv6 addresses", (index: number) => `2001:db8:4:9::${index.toString(16)}`, "2001:db8:4:a::1"],
-  ])("refuses a flood from %s and still serves another", async (_name, addressOf, other) => {
-    const statuses = await Promise.all(Array.from({ length: 41 }, (_, index) => registerFrom(addressOf(index), `flood-${index}`)))
+    ["one address", ["203.0.113.7"], "198.51.100.4"],
+    ["one home's IPv6 addresses", ["2001:db8:4:9::1", "2001:db8:4:9::2:1", "2001:DB8:4:9:0:0:0:3"], "2001:db8:4:a::1"],
+    ["one IPv6 network written in two ways", ["2001:db8:0:1::1", "2001:db8::1:0:0:0:1"], "2001:db8::1"],
+    ["one IPv6 network that ends in zeros", ["2001:db9::1", "2001:db9::2:1", "2001:db9:0:0:5::"], "2001:db9:0:2::1"],
+  ])("takes 20 a minute from %s and still serves another", async (_name, addresses, other) => {
+    const began = minute()
+    const statuses = await Promise.all(Array.from({ length: 41 }, (_, index) => registerFrom(addresses[index % addresses.length], `flood-${index}`)))
+    const accepted = statuses.filter((status) => status === 201).length
 
-    expect(statuses).toContain(429)
-    expect(statuses.filter((status) => status === 201).length).toBe((await worker.registrations()).length)
+    expect(accepted).toBeGreaterThanOrEqual(20)
+    // A new minute can begin in between, and only then can more be let in.
+    expect(accepted).toBeLessThanOrEqual(20 * (1 + minute() - began))
+    expect(statuses.filter((status) => status === 429)).toHaveLength(41 - accepted)
+    expect(await worker.registrations()).toHaveLength(accepted)
     expect(await registerFrom(other, "someone-else")).toBe(201)
+  })
+
+  it("still answers a stored phone from a network over its limit", async () => {
+    await Promise.all(Array.from({ length: 41 }, (_, index) => registerFrom("203.0.113.90", `flood-${index}`)))
+    const [{ device_id: stored }] = await worker.registrations()
+
+    expect(await registerFrom("203.0.113.90", stored)).toBe(200)
   })
 })
 
@@ -132,13 +181,13 @@ describe("no published card", () => {
     expect((await listChanges()).status).toBe(204)
     expect((await fetchCard()).status).toBe(404)
     expect(await worker.registrations()).toEqual([])
-    expect(await worker.budget()).toEqual({ day: "", used: 0 })
+    expect(await worker.totals()).toEqual({ phones: 0, day: "", written: 0 })
   })
 
   it("offers a phone that registered earlier no change, and still lets it leave", async () => {
-    await worker.setState([{ device_id: PHONE, push_token: PUSH_TOKEN }], { day: "", used: 0 })
+    await worker.setState([{ device_id: PHONE, push_token: PUSH_TOKEN }], { day: "", written: 0 })
 
-    expect((await listChanges("an-earlier-card")).status).toBe(204)
+    expect((await listChanges("1767139200")).status).toBe(204)
     expect((await worker.fetch(registrationPath(), { method: "DELETE", headers: authorized })).status).toBe(200)
     expect(await worker.registrations()).toEqual([])
   })
