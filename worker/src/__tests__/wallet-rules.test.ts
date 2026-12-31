@@ -149,8 +149,7 @@ describe("rules 1 to 3, in every order", () => {
   })
 })
 
-// Hundreds of round trips to a local server, which a busy machine answers slowly.
-describe("rules on a local D1 database", { timeout: 30_000 }, () => {
+describe("rules on a local D1 database", () => {
   let worker: WalletWorker
 
   beforeAll(async () => {

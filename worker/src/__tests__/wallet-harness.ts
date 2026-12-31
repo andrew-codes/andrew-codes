@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { vi } from "vitest"
 import { createTestHarness, unstable_readConfig, unstable_splitSqlQuery } from "wrangler"
 import { walletCard } from "../../../app/data/wallet-card"
 import type { WalletEnv } from "../wallet"
@@ -11,6 +12,10 @@ import type { WalletEnv } from "../wallet"
 // tests need no build of the site.
 
 const root = resolve(__dirname, "../../..")
+
+// Publishing a card starts the local server again, which takes seconds on a busy
+// machine. A test cut off while it starts also fails every test after it.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 
 type Registration = { device_id: string; push_token: string }
 type Totals = { phones: number; day: string; written: number }
