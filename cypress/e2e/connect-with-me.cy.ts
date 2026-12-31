@@ -1,3 +1,4 @@
+import { setBrowserTextSize } from "../support/text"
 import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
 
 describe("connect with me page", () => {
@@ -73,4 +74,29 @@ describe("connect with me page", () => {
       cy.get('a[href$=".pkpass"]').should("not.exist")
     })
   }
+
+  // Intent: the badge is readable and reachable whole on a narrow phone with
+  // enlarged text, on both pages that show it.
+  describe("in Chromium", { browser: { family: "chromium" } }, () => {
+    afterEach(() => {
+      setBrowserTextSize(16)
+    })
+
+    for (const path of ["/connect", "/connect-with-me"]) {
+      it(`keeps the Wallet badge on a 320px screen at 48px text on ${path}`, () => {
+        setBrowserTextSize(48)
+        cy.viewport(320, 690)
+        visitAs(path, IPHONE)
+
+        cy.get("html").should("have.css", "font-size", "48px")
+        cy.get('img[alt="Add to Apple Wallet"]').should(([badge]) => {
+          const { left, right, width, height } = badge.getBoundingClientRect()
+          expect(left).to.be.at.least(0)
+          expect(right).to.be.at.most(320)
+          const artwork = badge as HTMLImageElement
+          expect(width / height, "Apple's proportions").to.be.closeTo(artwork.naturalWidth / artwork.naturalHeight, 0.05)
+        })
+      })
+    }
+  })
 })

@@ -12,12 +12,16 @@ const useIsIPhone = () =>
     () => false,
   )
 
+// 2.5rem tall in the proportions of Apple's artwork, and narrower only where
+// enlarged text would make that wider than the page.
+const ARTWORK_WIDTH = "calc(2.5rem * 110.739 / 35.016)"
+
 const AddToWalletBadge: FC = () =>
   useIsIPhone() ? (
     // Padding, not margin: a Stack with spacing overrides its children's margins.
-    <Box component="a" href={walletCard.path} sx={{ display: "block", alignSelf: "center", pt: 1.5 }}>
+    <Box component="a" href={walletCard.path} sx={{ display: "block", alignSelf: "center", pt: 1.5, width: ARTWORK_WIDTH, maxWidth: "100%" }}>
       {/* Apple's own artwork, which its guidelines do not allow to be redrawn or restyled. */}
-      <Box component="img" src="/images/add-to-apple-wallet.svg" alt="Add to Apple Wallet" sx={{ display: "block", height: "2.5rem", width: "auto" }} />
+      <Box component="img" src="/images/add-to-apple-wallet.svg" alt="Add to Apple Wallet" sx={{ display: "block", width: "100%", height: "auto" }} />
     </Box>
   ) : null
 
