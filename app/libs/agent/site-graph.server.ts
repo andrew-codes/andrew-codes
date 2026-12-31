@@ -68,7 +68,7 @@ type SiteGraph = {
   resume: Resume
   // Every topic at least one post is tagged with, in first-seen order.
   topics: Topic[]
-  // Companies a post may name: the resume company slugs plus recommender-only organisations.
+  // Companies a post may name: the resume company slugs, plus those listed only in app/data/companies.
   companies: Company[]
   recommendations: readonly Recommendation[]
   // Newest first; ties broken by slug so the order is deterministic.
@@ -87,9 +87,9 @@ type SiteGraph = {
   problems: string[]
 }
 
-// The company registry: the resume's company slugs, plus organisations that
-// only appear in app/data/companies (they recommended Andrew but are not
-// employers). The resume entry wins where both name a slug.
+// The company registry: the resume's company slugs, plus the organisations in
+// app/data/companies that have no full resume entry. The resume entry wins
+// where both name a slug.
 const getCompanies = (resume: Resume): Company[] => {
   const bySlug = new Map<string, Company>()
   for (const { company } of resume.experience) {

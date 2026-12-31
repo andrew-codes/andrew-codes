@@ -76,7 +76,7 @@ const renderResumeMarkdown = (document: ResumeDocument): string => {
   for (const role of document.additional) lines.push(`- ${role.company}, ${role.title}`)
 
   lines.push("", "## Education", "")
-  for (const item of document.education) lines.push(`- ${item.degree} in ${item.field}, ${item.school}`)
+  for (const item of document.education) lines.push(`- ${item.degree} in ${item.field}, ${item.school}, ${item.location}`)
 
   lines.push("", "## Community and open source", "")
   for (const item of document.talksAndOss) lines.push(item.url ? `- [${item.label}](${item.url})` : `- ${item.label}`)

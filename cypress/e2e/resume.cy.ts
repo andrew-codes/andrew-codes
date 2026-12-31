@@ -11,7 +11,7 @@ describe("resume for machines", () => {
       expect(response.status).to.eq(200)
       const body = typeof response.body === "string" ? JSON.parse(response.body) : response.body
       expect(body.person.location).to.eq("Atlanta, GA")
-      expect(body.experience[0].company.slug).to.eq("microsoft")
+      expect(body.experience[0].company.slug).to.eq("atlassian")
       expect(body.skills).to.have.length.greaterThan(0)
       expectNoContactDetails(JSON.stringify(body))
     })
