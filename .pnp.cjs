@@ -97,6 +97,7 @@ const RAW_RUNTIME_STATE =
           ["typescript-eslint", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:8.70.1"],\
           ["ua-parser-js", "npm:2.0.10"],\
           ["unified", "npm:11.0.5"],\
+          ["unpdf", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:3.1.1"],\
           ["usehooks-ts", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:3.1.1"],\
           ["vite", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:7.3.8"],\
           ["vite-plugin-babel", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:1.3.1"],\
@@ -191,6 +192,7 @@ const RAW_RUNTIME_STATE =
           ["typescript-eslint", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:8.70.1"],\
           ["ua-parser-js", "npm:2.0.10"],\
           ["unified", "npm:11.0.5"],\
+          ["unpdf", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:3.1.1"],\
           ["usehooks-ts", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:3.1.1"],\
           ["vite", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:7.3.8"],\
           ["vite-plugin-babel", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:1.3.1"],\
@@ -13232,6 +13234,32 @@ const RAW_RUNTIME_STATE =
         "packageLocation": "./.yarn/cache/universalify-npm-2.0.0-03b8b418a8-2406a4edf4.zip/node_modules/universalify/",\
         "packageDependencies": [\
           ["universalify", "npm:2.0.0"]\
+        ],\
+        "linkType": "HARD"\
+      }]\
+    ]],\
+    ["unpdf", [\
+      ["npm:3.1.1", {\
+        "packageLocation": "./.yarn/cache/unpdf-npm-3.1.1-7a7b2313c8-abf1117cdf.zip/node_modules/unpdf/",\
+        "packageDependencies": [\
+          ["unpdf", "npm:3.1.1"]\
+        ],\
+        "linkType": "SOFT"\
+      }],\
+      ["virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:3.1.1", {\
+        "packageLocation": "./.yarn/__virtual__/unpdf-virtual-91e9d2df6b/0/cache/unpdf-npm-3.1.1-7a7b2313c8-abf1117cdf.zip/node_modules/unpdf/",\
+        "packageDependencies": [\
+          ["@napi-rs/canvas", null],\
+          ["@types/napi-rs__canvas", null],\
+          ["@types/pdfjs-dist", null],\
+          ["pdfjs-dist", null],\
+          ["unpdf", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:3.1.1"]\
+        ],\
+        "packagePeers": [\
+          "@napi-rs/canvas",\
+          "@types/napi-rs__canvas",\
+          "@types/pdfjs-dist",\
+          "pdfjs-dist"\
         ],\
         "linkType": "HARD"\
       }]\

@@ -15,8 +15,9 @@ type SocialLink = {
   action: string
 }
 
-// The job held now. Everything on the site that names it reads it from here;
-// app/data/resume.ts mirrors the resume PDF, and a test keeps the two agreeing.
+// The job held now. Everything on the site that names it reads it from here. A
+// test keeps app/data/resume.ts agreeing with it, and the CI job Resume PDF
+// check keeps the resume PDF agreeing with both.
 const currentRole = { title: "Principal Software Engineer", company: "Atlassian" }
 
 const profile = {

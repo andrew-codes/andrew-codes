@@ -1,0 +1,250 @@
+{
+  "name": "James Andrew Smith",
+  "location": "Atlanta, GA",
+  "title": "Principal Software Engineer",
+  "linkedin": "linkedin.com/in/JamesAndrewSmith",
+  "github": "github.com/andrew-codes",
+  "website": "andrew.codes",
+  "resume": {
+    "summary": "Principal software engineer with expansive experience designing scalable, high-impact front-end systems at enterprise scale. Technical lead building a native, AI-native desktop application from zero to production. Proven leader in front-end architecture, developer experience, and testing strategy using React.js, TypeScript, and GraphQL. Trusted mentor across teams for building sustainable engineering practices. Enjoy mentoring and contributing to open source, including contributions to Gatsby and Cypress. Co-founder of ReactATL Meetup of over 4K members. Delivered 7 workshops and presentations at major conferences, focused on React.js, Redux, and GraphQL. Use system languages C# and Node.js to build scalable, distributed systems deployed with Kubernetes, Docker, and cloud native solutions.",
+    "skills": [
+      {
+        "group": "Web Languages & Frameworks",
+        "items": [
+          "TypeScript",
+          "React.js",
+          "Node.js",
+          "Next.js",
+          "C#",
+          "JavaScript",
+          "GraphQL",
+          "Redux",
+          "Webpack",
+          "esbuild",
+          "Vite",
+          "Remix"
+        ]
+      },
+      {
+        "group": "Native Languages & Frameworks",
+        "items": [
+          "SwiftUI (Swift)",
+          "WinUI (C#)",
+          "Electron"
+        ]
+      },
+      {
+        "group": "Architecture & Design",
+        "items": [
+          "Distributed Systems",
+          "Front-end Architecture",
+          "Microservices",
+          "Monorepo (Nx, Yarn PnP)",
+          "Component Libraries",
+          "Cloud Architecture",
+          "Kubernetes",
+          "Docker",
+          "SQL",
+          "NoSQL Databases"
+        ]
+      },
+      {
+        "group": "Testing & Quality",
+        "items": [
+          "Jest",
+          "Mocha",
+          "Cypress",
+          "Playwright",
+          "End-to-End",
+          "Component",
+          "Visual Regression",
+          "NUnit",
+          "xUnit",
+          "MSTest",
+          "Ephemeral Environments"
+        ]
+      },
+      {
+        "group": "Practices & Agility",
+        "items": [
+          "TDD (Test-Driven Development)",
+          "XP (Pair Programming)",
+          "Kanban",
+          "Monte-Carlo"
+        ]
+      }
+    ],
+    "experience": [
+      {
+        "company": {
+          "slug": "atlassian",
+          "name": "Atlassian"
+        },
+        "title": "Principal Software Engineer",
+        "start": "2025-11",
+        "end": "present",
+        "location": "Atlanta, GA",
+        "summary": "Technical lead of the team building Rovo Desktop, a native, AI-native desktop app for macOS and Windows, from zero to production.",
+        "technologies": [
+          "TypeScript",
+          "React.js",
+          "Node.js",
+          "SwiftUI",
+          "C#",
+          "WinUI",
+          "Playwright",
+          "xa11y",
+          "monorepo"
+        ],
+        "highlights": [
+          "Led the high-profile launch of Rovo Desktop, receiving product feedback directly from executive leadership.",
+          "Delivered native apps for macOS (SwiftUI) and Windows (C#, WinUI), with end-to-end tests in Playwright and xa11y.",
+          "Aligned and managed work streams across 6 teams and 3 organizations to deliver Rovo Desktop’s public release.",
+          "Led AI initiatives across 2 organizations to improve code review ergonomics and efficiency, increasing pull request throughput.",
+          "Delivered 3 AI workshops on the inner development loop to over 150 employees across the company."
+        ]
+      },
+      {
+        "company": {
+          "slug": "microsoft",
+          "name": "Microsoft"
+        },
+        "title": "Staff-level Software Engineer",
+        "start": "2020-12",
+        "end": "2025-03",
+        "location": "Atlanta, GA",
+        "summary": "Developed distributed CMS, focusing on authoring tooling and content delivery, for support.microsoft.com, Office applications, and Windows. Influential technical leadership and mentorship across 5 teams.",
+        "technologies": [
+          "TypeScript",
+          "React.js",
+          "Node.js",
+          "Next.js",
+          "Redux",
+          "GraphQL",
+          "C#",
+          "microservices",
+          "Nx",
+          "Azure",
+          "TDD",
+          "XP",
+          "git",
+          "Kanban",
+          "ADR"
+        ],
+        "highlights": [
+          "Architected and implemented front-end platform, across 3 teams, powering CMS systems for support.microsoft.com, Office, and Windows, serving 2B+ users and handling 1B+ requests monthly.",
+          "Designed and led CQRS systems implementation across 3 teams, increasing key performance metrics by over 95% and customer satisfaction by 50%.",
+          "Designed and implemented scalable authoring tool to enable content onboarding for Copilot Labs and partner teams, accelerating Microsoft's generative AI initiative.",
+          "Led strategic adoption of Jest and Cypress across 8 teams, increasing test coverage from 0% to 60% and reducing support costs by 50%.",
+          "Consolidated microservices into a monorepo with Nx and Yarn PnP, improving CI cycle time by 95% and enhancing developer workflows.",
+          "Created an open-source AI-driven project forecasting tool, improving timeline communication to leadership by 80%.",
+          "Ensured alignment of 5 teams of 30+ engineers on engineering north star with the use of ADRs (Architecture Decision Records) and an architectural review committee."
+        ]
+      },
+      {
+        "company": {
+          "slug": "experience",
+          "name": "Experience"
+        },
+        "title": "Lead Front-End Engineer (Staff-level)",
+        "start": "2019-06",
+        "end": "2020-12",
+        "location": "Atlanta, GA",
+        "summary": "Owned front-end architecture across 2 cross-functional teams. Partnered with leadership to deliver scalable user-facing platforms in the live event and ticketing space.",
+        "technologies": [
+          "TypeScript",
+          "React.js",
+          "Node.js",
+          "Redux",
+          "Java",
+          "Groovy",
+          "Jest",
+          "Cypress",
+          "Docker",
+          "microservices",
+          "AWS",
+          "git",
+          "TDD",
+          "Scrum"
+        ],
+        "highlights": [
+          "Championed Cypress-based testing pipelines integrated with Docker-based ephemeral CI environments.",
+          "Collaborated with product, design and engineering teams to implement a design language and accompanying React.js component library.",
+          "Introduced processes and testing practices, such as \"Three Amigos,\" improving engineering teams' delivery speed."
+        ]
+      },
+      {
+        "company": {
+          "slug": "versionone-collabnet",
+          "name": "VersionOne CollabNet"
+        },
+        "title": "Senior Software Engineer",
+        "start": "2014-09",
+        "end": "2019-06",
+        "location": "Atlanta, GA",
+        "summary": "Technical lead for high-profile features on flagship Agile Lifecycle Management product in an XP and TDD environment.",
+        "technologies": [
+          "JavaScript",
+          "React.js",
+          "Redux",
+          "AngularJs",
+          "Backbone.JS",
+          "jQuery",
+          "C#",
+          "MVC.NET",
+          "NUnit",
+          "Node.js",
+          "TDD",
+          "XP",
+          "gulp",
+          "git",
+          "Kanban"
+        ],
+        "highlights": [
+          "Led modernization of proprietary JavaScript front-end to ES6 and React.js across 5 teams, reducing tech debt by 30%.",
+          "Built and maintained an OSS React component library and JavaScript SDK used internally and by Fortune 500 customers.",
+          "Served as technical leader and subject matter expert for front-end architecture and tooling strategy across 2 products and 5 teams.",
+          "Delivered 3 high-profile projects critical to product's market strategy: product road mapping, time sheets, and a complex filtering experience."
+        ]
+      }
+    ],
+    "additional": [
+      {
+        "company": "Matrix Professional Services",
+        "title": "Senior Software Engineer"
+      },
+      {
+        "company": "MModal",
+        "title": "Software Engineer"
+      },
+      {
+        "company": "Response Mine Interactive",
+        "title": "Senior Software Engineer"
+      },
+      {
+        "company": "Daxko",
+        "title": "Senior Software Engineer"
+      },
+      {
+        "company": "MedSeek",
+        "title": "Software Engineer 3"
+      },
+      {
+        "company": "Intermark Interactive",
+        "title": "Software Engineer 3"
+      },
+      {
+        "company": "Columbus Technical College",
+        "title": "Adjunct Faculty"
+      }
+    ],
+    "education": [
+      {
+        "school": "Columbus State University",
+        "degree": "Bachelor of Science (BS)",
+        "field": "Computer Science",
+        "location": "Columbus, GA"
+      }
+    ]
+  }
+}
