@@ -9,6 +9,8 @@ import { join, resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { walletCard } from "../../../app/data/wallet-card"
+import { handleWallet, type WalletDatabase } from "../wallet"
+import { signalWalletCards, type SignalEnv } from "../wallet-signal"
 import { startWalletWorker, type WalletWorker } from "./wallet-harness"
 
 // Intent: "Deploying a new card with updates should auto trigger updating
@@ -149,6 +151,45 @@ const status = async () => (await worker.fetch("/wallet/status")).json()
 const phone = (method: "POST" | "DELETE", device: string, pushToken: string) => {
   const init = { method, headers: { Authorization: `ApplePass ${walletCard.authenticationToken}` }, ...(method === "POST" && { body: JSON.stringify({ pushToken }) }) }
   return worker.fetch(`/wallet/v1/devices/${device}/registrations/pass.codes.andrew.card/andrew-smith`, init)
+}
+
+type Meta = { rows_read: number; rows_written: number }
+type Statement = ReturnType<WalletDatabase["prepare"]>
+
+// The real check on the running Worker's database and card, run from here so
+// that a test can stop it at a statement or count what each one costs.
+const checkFromHere = async ({ before = () => {}, cost = () => {}, send }: { before?: (sql: string) => void; cost?: (meta: Meta) => void; send: SignalEnv["WALLET_SIGNAL"]["fetch"] }) => {
+  const { ASSETS, WALLET_DB } = worker.env()
+  const watch = (sql: string, statement: Statement): Statement => {
+    const run = async <Row>() => {
+      before(sql)
+      const result = (await statement.run<Row>()) as { results: Row[]; meta: Meta }
+      cost(result.meta)
+      return result
+    }
+    return { bind: (...values) => watch(sql, statement.bind(...values)), run, first: async <Row>() => (await run<Row>()).results[0] ?? null }
+  }
+  await signalWalletCards({ ASSETS, WALLET_DB: { prepare: (sql) => watch(sql, WALLET_DB.prepare(sql)), batch: (statements) => WALLET_DB.batch(statements) }, WALLET_SIGNAL: { fetch: send } })
+}
+
+// Two ways a card can be a zip and yet unreadable.
+const END_OF_DIRECTORY = Buffer.from("PK\x05\x06")
+const FAULTS = {
+  "its list of entries points past its end": (card: Buffer) => {
+    card.writeUInt32LE(card.length + 1, card.lastIndexOf(END_OF_DIRECTORY) + 16)
+  },
+  // The entry of manifest.json in that list is 46 bytes before its name, and
+  // says at byte 42 where the file's own 30-byte header is.
+  "its list of files does not unpack": (card: Buffer) => {
+    const header = card.readUInt32LE(card.lastIndexOf("manifest.json", card.lastIndexOf(END_OF_DIRECTORY)) - 4)
+    const start = header + 30 + card.readUInt16LE(header + 26) + card.readUInt16LE(header + 28)
+    card.fill(0xff, start, start + 16)
+  },
+}
+const broken = (fault: keyof typeof FAULTS) => {
+  const card = Buffer.from(cards.today)
+  FAULTS[fault](card)
+  return card
 }
 
 // Phones that have today's card, on a site whose schedule has seen it.
@@ -300,6 +341,170 @@ describe("after a deploy that changes what the card shows", () => {
     expect((await status()).state).toBe("done")
   })
 
+  // Intent: a phone is marked only for what Apple accepted for the registration
+  // it was asked about.
+  it("signals a phone again that added its card anew while Apple was accepting", async () => {
+    await install(tokenOf(1))
+    await deploy(cards.next)
+    await check()
+    meanwhile = () => phone("POST", "phone-0", tokenOf(1))
+    await check()
+
+    await check()
+
+    expect(signalled()).toEqual([tokenOf(1), tokenOf(1)])
+    expect((await status()).state).toBe("done")
+  })
+
+  it("leaves a phone that was told alone when it adds its card again while others wait", async () => {
+    const [told, refused] = tokens(2)
+    await install(told, refused)
+    answers.set(refused, { status: 503, reason: "ServiceUnavailable" })
+    await deploy(cards.next)
+    await checkTwice()
+    await phone("POST", "phone-0", told)
+    contacts = []
+
+    await check()
+
+    expect(signalled()).toEqual([refused])
+  })
+
+  it("tells a waiting phone that added its card again, when the change is taken back", async () => {
+    await install(tokenOf(1))
+    answers.set(tokenOf(1), { status: 429, reason: "TooManyRequests" })
+    await deploy(cards.next)
+    await checkTwice()
+    await phone("POST", "phone-0", tokenOf(1))
+    contacts = []
+    answers = new Map()
+
+    await deploy(cards.today)
+    await checkTwice()
+
+    expect(signalled()).toEqual([tokenOf(1)])
+  })
+
+  // A signal with no clear answer may have arrived, so only sending again settles it.
+  it.each<[string, AppleAnswer]>([
+    ["no answer", "no answer"],
+    ["a server error", { status: 503, reason: "ServiceUnavailable" }],
+  ])("signals a phone again after %s, also when the change is taken back", async (_name, answer) => {
+    await install(tokenOf(1))
+    answers.set(tokenOf(1), answer)
+    await deploy(cards.next)
+    await checkTwice()
+    contacts = []
+    answers = new Map()
+
+    await deploy(cards.today)
+    await checkTwice()
+
+    expect(signalled()).toEqual([tokenOf(1)])
+    expect((await status()).state).toBe("done")
+  })
+
+  it("removes every registration of a phone Apple says is gone", async () => {
+    await install(tokenOf(1), tokenOf(1))
+    answers.set(tokenOf(1), { status: 410, reason: "Unregistered" })
+    await deploy(cards.next)
+
+    await checkTwice()
+
+    expect(contacts).toHaveLength(1)
+    expect(await storedTokens()).toEqual([])
+  })
+
+  it("does not say done while a phone that signed up during a change read once still waits", async () => {
+    const [first, late] = tokens(2)
+    await install(first)
+    await deploy(cards.next)
+    await check()
+    await phone("POST", "late-phone", late)
+    await deploy(cards.today)
+
+    expect((await status()).state).toBe("waiting")
+
+    await checkTwice()
+    expect(signalled()).toEqual([late])
+    expect((await status()).state).toBe("done")
+  })
+
+  // Intent: one check sends at a time. Cloudflare stops a scheduled run after
+  // 15 minutes, so no run lives longer than that.
+  it("holds its turn past the longest a run can live, and lets go of no one else's", async () => {
+    await install(tokenOf(1))
+    await deploy(cards.next)
+    await check()
+    let held = 0
+    meanwhile = async () => {
+      const [turn] = await worker.run<{ seconds: number }>("SELECT busy_until - unixepoch() AS seconds FROM card_signal")
+      held = turn.seconds
+      // As if the turn had run out and the next check had taken its own.
+      await worker.run("UPDATE card_signal SET busy_until = 4000000000")
+    }
+
+    await check()
+
+    expect(held).toBeGreaterThan(15 * 60)
+    expect(await worker.run("SELECT busy_until FROM card_signal")).toEqual([{ busy_until: 4000000000 }])
+  })
+
+  it("keeps its turn until every signal in flight has ended, when saving one answer fails", async () => {
+    await install(...tokens(2))
+    await deploy(cards.next)
+    await check()
+    let isSlowAnswered = false
+    let saves = 0
+    const failing = checkFromHere({
+      before: (sql) => {
+        if (sql.includes("SET told = ?3") && saves++ === 0) throw new Error("the database is away")
+      },
+      send: async () => {
+        if (contacts.push({ url: "", method: "", headers: {}, body: "" }) === 2) {
+          await sleep(300)
+          isSlowAnswered = true
+        }
+        return new Response(null)
+      },
+    })
+
+    await expect(failing).rejects.toThrow("the database is away")
+
+    expect(isSlowAnswered).toBe(true)
+  })
+
+  // Intent: the free daily allowance of the database is shared by the whole
+  // account (LIMITS in wallet.ts), and a check runs 288 times a day.
+  it("stays within a day's database allowance with every registration allowed, refused all day", async () => {
+    // One made-up push token stored a thousand times, and a thousand phones.
+    const registrations = Array.from({ length: 2_000 }, (_, index) => ({ device_id: `phone-${index}`, push_token: tokenOf(index < 1_000 ? 1 : index) }))
+    await worker.setState(registrations, { day: "", written: 0 })
+    await check()
+    await deploy(cards.next)
+    await check()
+    const spent = async () => {
+      const total = { rows_read: 0, rows_written: 0 }
+      await checkFromHere({
+        cost: ({ rows_read, rows_written }) => {
+          total.rows_read += rows_read
+          total.rows_written += rows_written
+        },
+        send: async () => Response.json({ reason: "TooManyRequests" }, { status: 429 }),
+      })
+      return total
+    }
+
+    // The first runs mark the made-up token; the later ones are the day's usual.
+    const first = await spent()
+    await spent()
+    const usual = await spent()
+
+    expect(first.rows_read).toBeGreaterThan(0)
+    expect(usual.rows_read * 288).toBeLessThan(5_000_000)
+    expect(usual.rows_written * 288 + first.rows_written).toBeLessThan(100_000)
+  }, 120_000)
+
   it("keeps a phone whose card was removed and added again while Apple said it was gone", async () => {
     await install(tokenOf(1))
     answers.set(tokenOf(1), { status: 410, reason: "Unregistered" })
@@ -324,6 +529,42 @@ describe("after anything else", () => {
 
     expect(contacts).toEqual([])
     expect(await status()).toEqual({ live: detailsOf(cards.today), told: detailsOf(cards.today), state: "done" })
+  })
+
+  it("signals nobody when the first check ever is stopped at any of its steps", async () => {
+    for (let steps = 0; steps < 6; steps++) {
+      await worker.run("UPDATE card_signal SET seen = NULL, told = NULL, target = NULL, since = NULL, busy_until = 0")
+      await worker.setState([{ device_id: "phone-0", push_token: tokenOf(1) }], { day: "", written: 0 })
+      let run = 0
+      await checkFromHere({
+        before: () => {
+          if (run++ >= steps) throw new Error("stopped")
+        },
+        send: async () => new Response(null),
+      }).catch((error: Error) => expect(error.message).toBe("stopped"))
+      await worker.run("UPDATE card_signal SET busy_until = 0")
+
+      await checkTwice()
+      await check()
+
+      expect(contacts, `stopped after ${steps} statements`).toEqual([])
+    }
+  })
+
+  it.each(Object.keys(FAULTS) as (keyof typeof FAULTS)[])("starts its two readings over after a card where %s", async (fault) => {
+    await install(tokenOf(1))
+    await deploy(cards.next)
+    await check()
+    await deploy(broken(fault))
+    expect(await status()).toEqual({ live: null, told: detailsOf(cards.today), state: "waiting" })
+    await check()
+    await deploy(cards.next)
+    await check()
+    expect(contacts).toEqual([])
+
+    await check()
+
+    expect(signalled()).toEqual([tokenOf(1)])
   })
 
   it.each<[string, () => Uint8Array | undefined]>([
@@ -362,6 +603,7 @@ describe("after anything else", () => {
     expect([response.status, response.headers.get("Cache-Control")]).toEqual([200, "no-store"])
     expect(Object.keys((await response.json()) as object).sort()).toEqual(["live", "state", "told"])
     expect((await worker.fetch("/wallet/status", { method: "POST" })).status).toBe(405)
+    expect((await handleWallet(new Request("https://preview.andrew-codes.workers.dev/wallet/status"), worker.env())).status).toBe(404)
 
     expect(contacts).toEqual([])
     expect(await worker.run("SELECT * FROM card_signal")).toEqual(before)

@@ -10,7 +10,8 @@ CREATE TABLE card_signal (
   told TEXT,
   -- The details being sent: the last ones seen on two checks in a row.
   target TEXT,
-  -- When phones began waiting for them (Unix seconds).
+  -- When phones began waiting, or may have (Unix seconds). Empty says that
+  -- none does, so a check with nothing to do reads no phones.
   since INTEGER,
   failed INTEGER NOT NULL DEFAULT 0,
   -- Where the queue of waiting phones was left, so that phones Apple refuses
@@ -29,6 +30,10 @@ ALTER TABLE registrations ADD COLUMN told TEXT;
 -- The details Apple is being asked to tell this phone, kept until the answer
 -- says whether it was. A phone whose answer never came may have them.
 ALTER TABLE registrations ADD COLUMN asking TEXT;
+
+-- A check looks phones up by push token, and reads of the whole table for each
+-- would use up the database's daily allowance.
+CREATE INDEX registrations_push_token ON registrations (push_token);
 
 -- Marking a phone is not a registration, so it must not count against the
 -- day's limit on those.
