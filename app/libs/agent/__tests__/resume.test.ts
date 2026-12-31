@@ -84,8 +84,15 @@ describe("buildPersonJsonLd", () => {
     expect(person).toMatchObject({ "@context": "https://schema.org", "@type": "Person", "@id": "https://andrew.codes/#me", name: "James Andrew Smith", jobTitle: profile.currentRole.title })
   })
 
-  it("sets worksFor from the current role", () => {
-    expect(person.worksFor).toEqual({ "@type": "Organization", name: profile.currentRole.company })
+  // Source: the ask that the structured data names the same job as /connect.
+  // An earlier job from the resume stands in as the profile's, so reading the
+  // resume's present job instead would fail.
+  it("takes the job title and employer from the profile", () => {
+    const earlier = { title: "Staff-level Software Engineer", company: "Microsoft" }
+    const described = buildPersonJsonLd({ ...graph, profile: { ...graph.profile, currentRole: earlier } })
+
+    expect(described.jobTitle).toBe(earlier.title)
+    expect(described.worksFor).toEqual({ "@type": "Organization", name: earlier.company })
   })
 
   it("lists resume skills and profile expertise topics in knowsAbout without duplicates", () => {

@@ -98,7 +98,8 @@ type PersonJsonLd = Record<string, unknown>
 // are the public social profiles.
 const buildPersonJsonLd = (graph: SiteGraph): PersonJsonLd => {
   const { profile, resume } = graph
-  const current = resume.experience.find((job) => job.end === "present")
+  // The resume knows the employer's web address; the profile says who it is.
+  const employer = resume.experience.find((job) => job.company.name === profile.currentRole.company)?.company
   const skills = resume.skills.flatMap((group) => group.items)
   const expertiseTopics = profile.expertise.map((slug) => topicLabels.get(slug)).filter((label): label is string => Boolean(label))
 
@@ -113,15 +114,11 @@ const buildPersonJsonLd = (graph: SiteGraph): PersonJsonLd => {
     jobTitle: profile.currentRole.title,
     description: profile.bio,
     sameAs: socialLinks.map((link) => link.url),
-    ...(current
-      ? {
-          worksFor: {
-            "@type": "Organization",
-            name: current.company.name,
-            ...(current.company.url ? { url: current.company.url } : {}),
-          },
-        }
-      : {}),
+    worksFor: {
+      "@type": "Organization",
+      name: profile.currentRole.company,
+      ...(employer?.url ? { url: employer.url } : {}),
+    },
     knowsAbout: [...new Set([...skills, ...expertiseTopics])],
     alumniOf: resume.education.map((item) => ({ "@type": "EducationalOrganization", name: item.school })),
   }

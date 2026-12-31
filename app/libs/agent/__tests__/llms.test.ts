@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import type { MdxListItem } from "../../../types"
 import type { MdxPostSource } from "../../mdx.server"
 import { profile } from "../../../data/profile"
@@ -48,8 +48,21 @@ describe("buildLlmsTxt", () => {
     expect(llms).toContain("(https://github.com/andrew-codes)")
   })
 
-  it("is deterministic", () => {
-    expect(buildLlmsTxt(graph)).toBe(llms)
+  // The file is written at build time, so two builds of the same content must
+  // not differ.
+  it("does not depend on the build clock", () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date("2031-03-04T05:06:07Z"))
+      const first = buildLlmsTxt(graph)
+      vi.setSystemTime(new Date("2042-11-18T19:20:21Z"))
+      const second = buildLlmsTxt(graph)
+
+      expect(first).toBe(second)
+      expect(first).not.toMatch(/2031|2042/)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
