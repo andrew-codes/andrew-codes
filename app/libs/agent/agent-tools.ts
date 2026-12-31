@@ -85,7 +85,7 @@ const toolDefinitions: readonly ToolDefinition[] = [
   {
     name: "list_recommendations",
     title: "List recommendations",
-    description: "Recommendations colleagues wrote about Andrew, with each author's name, title and employer.",
+    description: "Recommendations colleagues wrote about Andrew, with each author's name, title and employer, and their LinkedIn profile when known.",
     inputSchema: object({ company: { type: "string", description: "Only recommendations from authors at this company slug." } }),
   },
   {

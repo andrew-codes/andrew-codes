@@ -39,4 +39,17 @@ describe("Recommendation", () => {
     expect(html).toContain("First paragraph.")
     expect(html).not.toContain("Read more")
   })
+
+  // Asked for: an author with no known LinkedIn profile is shown without a link. recommendations.cy.ts owns the link itself.
+  it("shows no link for an author without a LinkedIn profile", () => {
+    const html = renderToStaticMarkup(
+      <Recommendation profileImage="/avatar.jpg" name="Jane Doe" title="Engineering Manager" company="Acme" summarized>
+        <p>First paragraph.</p>
+      </Recommendation>,
+    )
+
+    expect(html).toContain("Jane Doe")
+    expect(html).not.toContain("<a ")
+    expect(html).not.toContain("LinkedIn")
+  })
 })

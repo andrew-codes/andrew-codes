@@ -133,7 +133,7 @@ describe("list_recommendations", () => {
     expect(result.total).toBeGreaterThan(0)
     expect(result.total).toBe(result.recommendations.length)
     expect(result.companies.length).toBeGreaterThan(0)
-    expect(result.recommendations[0].author).toEqual({ name: expect.any(String), title: expect.any(String), company: { slug: expect.any(String), name: expect.any(String) }, image: expect.stringMatching(/^https:\/\//) })
+    expect(result.recommendations[0].author).toEqual({ name: expect.any(String), title: expect.any(String), company: { slug: expect.any(String), name: expect.any(String) }, image: expect.stringMatching(/^https:\/\//), linkedIn: expect.stringMatching(/^https:\/\/www\.linkedin\.com\/in\//) })
   })
 
   it("filters by company slug", async () => {

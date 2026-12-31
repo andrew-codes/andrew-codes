@@ -27,7 +27,8 @@ const NON_TOPIC_TAGS: readonly string[] = ["featured"]
 const toAbsoluteUrl = (path: string) => new URL(path, profile.url).href
 
 // One Review per recommendation, reviewing the site owner. Names, titles,
-// employers and photos are the public fields the captain approved.
+// employers, photos and LinkedIn profiles are the approved public fields.
+// `sameAs` is schema.org's property for a page that identifies a person.
 const buildReviewJsonLd = (recommendations: readonly Recommendation[]) => ({
   "@context": SCHEMA_CONTEXT,
   "@graph": recommendations.map(({ id, author, paragraphs }) => ({
@@ -40,6 +41,7 @@ const buildReviewJsonLd = (recommendations: readonly Recommendation[]) => ({
       jobTitle: author.title,
       image: absoluteUrl(author.image),
       worksFor: { "@type": "Organization", name: author.company.name },
+      ...(author.linkedIn ? { sameAs: [author.linkedIn] } : {}),
     },
     itemReviewed: { "@type": "Person", "@id": PERSON_ID, name: profile.name },
   })),

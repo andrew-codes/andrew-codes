@@ -90,6 +90,7 @@ const renderRecommendationsMarkdown = (graph: SiteGraph, recommendations: readon
       "",
       `${author.title}, ${author.company.name}`,
       "",
+      ...(author.linkedIn ? [`[${author.name} on LinkedIn](${author.linkedIn})`, ""] : []),
       paragraphs.map((paragraph) => `> ${paragraph}`).join("\n>\n"),
     ]),
   ])

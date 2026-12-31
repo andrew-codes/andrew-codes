@@ -51,8 +51,27 @@ describe("recommendations", () => {
   it("exposes only the approved public fields", () => {
     for (const recommendation of recommendations) {
       expect(Object.keys(recommendation).sort()).toEqual(["author", "featured", "id", "paragraphs"])
-      expect(Object.keys(recommendation.author).sort()).toEqual(["company", "image", "name", "title"])
+      expect(Object.keys(recommendation.author).filter((key) => key !== "linkedIn").sort()).toEqual(["company", "image", "name", "title"])
     }
+  })
+
+  // Asked for: a link must never lead to a stranger. These pairs were read from the author links in the recommendations on
+  // Andrew's own LinkedIn profile. An author whose address is unknown has no line here.
+  it("links each author to the LinkedIn profile that wrote the recommendation", () => {
+    const addresses = Object.fromEntries(recommendations.flatMap(({ id, author }) => (author.linkedIn ? [[id, author.linkedIn]] : [])))
+
+    expect(addresses).toEqual({
+      "denise-architetto": "https://www.linkedin.com/in/denise-architetto-8254952",
+      "rick-cabrera": "https://www.linkedin.com/in/richardcabrera",
+      "darnell-brown": "https://www.linkedin.com/in/darnell-brown-51825916",
+      "keith-gargano": "https://www.linkedin.com/in/keith-gargano",
+      "walker-smith": "https://www.linkedin.com/in/walkerrandolphsmith",
+      "jamel-jenkins": "https://www.linkedin.com/in/jamel-jenkins-537a7536",
+      "micah-prescott": "https://www.linkedin.com/in/micah-prescott",
+      "arun-arivarasan": "https://www.linkedin.com/in/arunarivarasan",
+      "maxine-quan": "https://www.linkedin.com/in/maxineq",
+      "russell-thatcher": "https://www.linkedin.com/in/russell-thatcher-a7b87aa",
+    })
   })
 
   it("contains no email, phone number, or mailto/tel values", () => {

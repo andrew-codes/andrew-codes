@@ -27,10 +27,19 @@ describe("buildReviewJsonLd", () => {
         jobTitle: "Principal Group Engineering Manager (Director)",
         image: "https://andrew.codes/images/denise.jpeg",
         worksFor: { "@type": "Organization", name: "Microsoft" },
+        sameAs: ["https://www.linkedin.com/in/denise-architetto-8254952"],
       },
       itemReviewed: { "@type": "Person", "@id": PERSON_ID, name: "James Andrew Smith" },
     })
     expect(PERSON_ID).toBe("https://andrew.codes/#me")
+  })
+
+  // Asked for: an author with no known LinkedIn profile is described without one.
+  it("leaves sameAs out for an author without a LinkedIn profile", () => {
+    const [denise] = recommendations
+    const withoutProfile = { ...denise, author: { ...denise.author, linkedIn: undefined } }
+
+    expect(buildReviewJsonLd([withoutProfile])["@graph"][0].author).not.toHaveProperty("sameAs")
   })
 
   it("contains no email, phone, or mailto/tel values", () => {

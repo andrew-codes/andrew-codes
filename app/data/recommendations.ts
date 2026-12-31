@@ -1,8 +1,9 @@
 // Single source of truth for the recommendations shown on the home page and
 // /recommendations, and published to agents at /agent/recommendations.json and
 // as Review structured data. The Recommendation component
-// (app/components/Recommendation.tsx) renders them. Names, titles, employers
-// and photos are public; do not add contact details or a relationship field.
+// (app/components/Recommendation.tsx) renders them. Names, titles, employers,
+// photos and LinkedIn profiles are public; do not add contact details or a
+// relationship field.
 
 import { getCompany, type Company } from "./companies"
 
@@ -15,6 +16,10 @@ type Recommendation = {
     company: Company
     // Site-relative path to the author's photo.
     image: string
+    // Read from the author's link in the recommendations on Andrew's own
+    // LinkedIn profile, never matched by name: a wrong one sends visitors to a
+    // stranger. Leave it out when there is no such proof.
+    linkedIn?: string
   }
   featured: boolean
   paragraphs: string[]
@@ -31,6 +36,7 @@ const recommendations: Recommendation[] = [
       title: "Principal Group Engineering Manager (Director)",
       company: company("microsoft"),
       image: "/images/denise.jpeg",
+      linkedIn: "https://www.linkedin.com/in/denise-architetto-8254952",
     },
     featured: true,
     paragraphs: [
@@ -47,6 +53,7 @@ const recommendations: Recommendation[] = [
       title: "Chief Technology Officer (CTO)",
       company: company("experience"),
       image: "/images/rick-cabrera.jpeg",
+      linkedIn: "https://www.linkedin.com/in/richardcabrera",
     },
     featured: true,
     paragraphs: [
@@ -61,6 +68,7 @@ const recommendations: Recommendation[] = [
       title: "Principal Engineering Manager",
       company: company("microsoft"),
       image: "/images/darnell.jpeg",
+      linkedIn: "https://www.linkedin.com/in/darnell-brown-51825916",
     },
     featured: true,
     paragraphs: [
@@ -74,6 +82,7 @@ const recommendations: Recommendation[] = [
       title: "Software Development Manager",
       company: company("amazon-studios"),
       image: "/images/keith.jpeg",
+      linkedIn: "https://www.linkedin.com/in/keith-gargano",
     },
     featured: false,
     paragraphs: [
@@ -90,6 +99,7 @@ const recommendations: Recommendation[] = [
       title: "Senior Software Engineer",
       company: company("microsoft"),
       image: "/images/walker-smith.jpeg",
+      linkedIn: "https://www.linkedin.com/in/walkerrandolphsmith",
     },
     featured: false,
     paragraphs: [
@@ -106,6 +116,7 @@ const recommendations: Recommendation[] = [
       title: "Principal Engineering Manager",
       company: company("microsoft"),
       image: "/images/jamel.jpeg",
+      linkedIn: "https://www.linkedin.com/in/jamel-jenkins-537a7536",
     },
     featured: false,
     paragraphs: [
@@ -122,6 +133,7 @@ const recommendations: Recommendation[] = [
       title: "Software Engineer 3",
       company: company("calendly"),
       image: "/images/micah.jpeg",
+      linkedIn: "https://www.linkedin.com/in/micah-prescott",
     },
     featured: false,
     paragraphs: [
@@ -136,6 +148,7 @@ const recommendations: Recommendation[] = [
       title: "Senior Software Engineer",
       company: company("microsoft"),
       image: "/images/arun.jpeg",
+      linkedIn: "https://www.linkedin.com/in/arunarivarasan",
     },
     featured: false,
     paragraphs: [
@@ -154,6 +167,7 @@ const recommendations: Recommendation[] = [
       title: "Software Engineer 2",
       company: company("microsoft"),
       image: "/images/maxine.jpeg",
+      linkedIn: "https://www.linkedin.com/in/maxineq",
     },
     featured: false,
     paragraphs: [
@@ -168,6 +182,7 @@ const recommendations: Recommendation[] = [
       title: "Software Engineering Leader",
       company: company("matrix-professional-services"),
       image: "/images/russell.jpeg",
+      linkedIn: "https://www.linkedin.com/in/russell-thatcher-a7b87aa",
     },
     featured: false,
     paragraphs: [
