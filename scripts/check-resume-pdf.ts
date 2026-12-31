@@ -1,25 +1,29 @@
 // The CI job "Resume PDF check". Run it on a new export before committing it:
-//   yarn check:resume [path/to/resume.pdf]
+//   yarn check:resume [path/to/resume.pdf] [facts.json]
+// The second argument replaces the site's data, for the tests' frozen facts.
 // Everything printed here reaches a public log: see app/libs/resume-pdf/check.ts.
 
 import { readFileSync } from "node:fs"
 import { getSocialLink, profile } from "../app/data/profile.ts"
 import { resume } from "../app/data/resume.ts"
-import { checkResumePdf } from "../app/libs/resume-pdf/check.ts"
+import { checkResumePdf, type ResumeFacts } from "../app/libs/resume-pdf/check.ts"
 
 const path = process.argv[2] ?? `app/public${profile.resumeUrl}`
 const bare = (url: string) => url.replace("https://", "")
 
 try {
-  const { findings, pages, facts } = await checkResumePdf(new Uint8Array(readFileSync(path)), {
-    name: profile.name,
-    location: profile.location,
-    title: profile.currentRole.title,
-    linkedin: bare(getSocialLink("linkedin").url),
-    github: bare(getSocialLink("github").url),
-    website: bare(profile.url),
-    resume,
-  })
+  const expected = process.argv[3]
+    ? (JSON.parse(readFileSync(process.argv[3], "utf8")) as ResumeFacts)
+    : {
+        name: profile.name,
+        location: profile.location,
+        title: profile.currentRole.title,
+        linkedin: bare(getSocialLink("linkedin").url),
+        github: bare(getSocialLink("github").url),
+        website: bare(profile.url),
+        resume,
+      }
+  const { findings, pages, facts } = await checkResumePdf(new Uint8Array(readFileSync(path)), expected)
   if (findings.length) {
     console.error(`The resume PDF fails ${findings.length} check(s):`)
     for (const finding of findings) console.error(`- ${finding}`)

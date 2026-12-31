@@ -6,7 +6,7 @@ import { execFile } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { checkResumePdf, type ResumeFacts } from "../check"
+import { checkResumePdf, checkText, readBodies, type ResumeFacts } from "../check"
 import facts from "./fixtures/facts.json"
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.pdf`, import.meta.url))
@@ -20,7 +20,7 @@ const rulesOf = (findings: string[]) => [...new Set(findings.map((finding) => fi
 
 const BROKEN: [string, string[]][] = [
   ["symbol-bullets", ["characters"]],
-  ["no-text-mapping", ["characters", "headings"]],
+  ["no-text-mapping", ["characters", "contact", "headings"]],
   ["page-header", ["header"]],
   ["contact-in-header", ["contact", "header"]],
   ["two-columns", ["facts", "order"]],
@@ -33,6 +33,10 @@ const BROKEN: [string, string[]][] = [
   ["fonts-not-embedded", ["fonts"]],
   ["three-pages", ["facts", "pages"]],
   ["password", ["opens"]],
+  ["ligature", ["characters", "facts"]],
+  ["one-colour-mask", ["images"]],
+  // Every finding that can be made without the scanned page is made.
+  ["scan-and-symbol-bullets", ["characters", "images", "text"]],
 ]
 
 describe("checkResumePdf", () => {
@@ -75,7 +79,8 @@ const altered = (path: Path) => {
   const value = valueOf(data, path)
   const key = path.at(-1)
   if (key === "start" || key === "end") set(data, path, value.endsWith("01") ? "2024-02" : "2024-01")
-  else set(data, path, `${value} Changed`)
+  // A phone number pasted into the data by mistake must not reach a finding.
+  else set(data, path, `${value} 555 555 0142`)
   return data
 }
 
@@ -144,17 +149,122 @@ describe("every printed fact", () => {
   })
 })
 
+// The same rules on the PDF's side: its text is damaged and the data is not.
+describe("the text of the resume", async () => {
+  const bodies = await readBodies(clean)
+  const rulesFor = (pages: string[], data: ResumeFacts = facts) => rulesOf(checkText(pages, data).findings)
+  // A value as the PDF prints it, however its lines wrap.
+  const printedAs = (value: string) =>
+    new RegExp(
+      value
+        .split(" ")
+        .map((word) =>
+          word
+            .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+            .replace(/'/g, "['\u2019]")
+            .replace(/"/g, '["\u201C\u201D]'),
+        )
+        .join("\\s+"),
+    )
+  const replaceIn = (pattern: RegExp, by: string) => {
+    const page = bodies.findIndex((body) => pattern.test(body))
+    return bodies.map((body, index) => (index === page ? body.replace(pattern, by) : body))
+  }
+  const without = (page: number, start: number, length: number) => bodies.map((body, index) => (index === page ? body.slice(0, start) + body.slice(start + length) : body))
+  const passing = (cases: [string, string[]][]) => cases.filter(([, pages]) => !checkText(pages, facts).findings.length).map(([label]) => label)
+
+  it("passes as it is printed", () => {
+    expect(rulesFor(bodies)).toEqual([])
+  })
+
+  it("is refused without any one of its words", { timeout: 120_000 }, () => {
+    const cases = bodies.flatMap((body, page) =>
+      [...body.matchAll(/[^\s|\u2022]*[\p{L}\p{N}][^\s|\u2022]*/gu)].map((word): [string, string[]] => [`page ${page + 1} at ${word.index}`, without(page, word.index, word[0].length)]),
+    )
+
+    expect(cases.length).toBeGreaterThan(500)
+    expect(passing(cases)).toEqual([])
+  })
+
+  it("is refused without the bullet of any one achievement", () => {
+    const experience = bodies.join("").indexOf("PROFESSIONAL EXPERIENCE")
+    const additional = bodies.join("").indexOf("ADDITIONAL RELEVANT EXPERIENCE")
+    const cases = bodies.flatMap((body, page) => {
+      const before = bodies.slice(0, page).join("").length
+      return [...body.matchAll(/\u2022/g)]
+        .filter((bullet) => before + bullet.index > experience && before + bullet.index < additional)
+        .map((bullet): [string, string[]] => [`page ${page + 1} at ${bullet.index}`, without(page, bullet.index, 1)])
+    })
+
+    expect(cases.length).toBe(facts.resume.experience.flatMap((job) => job.highlights).length)
+    expect(passing(cases)).toEqual([])
+  })
+
+  it("is refused when two items of a list run together", () => {
+    const lists = [...facts.resume.skills.map(({ items }) => ({ items, separator: "|" })), ...facts.resume.experience.map(({ technologies }) => ({ items: technologies, separator: "," }))]
+    const cases = lists.flatMap(({ items, separator }) =>
+      items.slice(1).map((item, index): [string, string[]] => {
+        const [first, second] = [printedAs(items[index]).source, printedAs(item).source]
+        return [`${items[index]} and ${item}`, replaceIn(new RegExp(`(${first})\\s*\\${separator}\\s*(${second})`), "$1 $2")]
+      }),
+    )
+
+    expect(passing(cases)).toEqual([])
+  })
+
+  it("accepts a fact that starts with a period", () => {
+    const data = structuredClone(facts) as ResumeFacts
+    const { items } = data.resume.skills[0]
+    const pattern = printedAs(`| ${items[1]} |`)
+    items[1] = ".NET"
+
+    expect(rulesFor(replaceIn(pattern, "| .NET |"), data)).toEqual([])
+  })
+
+  const contactFields = {
+    name: /James .Andrew. Smith/,
+    city: printedAs(facts.location),
+    email: /resume@example\.com/,
+    phone: /\(?555\D{0,3}555\D{0,3}0142/,
+    LinkedIn: /linkedin\.com\/in\/jamesandrewsmith/i,
+    GitHub: /github\.com\/andrew-codes/i,
+    website: /(?<=\s)andrew\.codes/,
+  }
+
+  it.each(Object.entries(contactFields))("is refused when the %s is not at the top of page 1", (_, field) => {
+    const [first, second] = bodies
+    const found = field.exec(first)!
+    const rest = first.replace(field, "")
+    const title = facts.title.toUpperCase()
+
+    // A page break just before it, a move to page 2, and a move below the title.
+    for (const pages of [
+      [first.slice(0, found.index), first.slice(found.index) + second],
+      [rest, `${second}\n${found[0]}`],
+      [rest.replace(title, `${title}\n${found[0]}`), second],
+    ])
+      expect(rulesFor(pages)).toContain("contact")
+  })
+})
+
 describe("yarn check:resume", () => {
   const script = fileURLToPath(new URL("../../../../scripts/check-resume-pdf.ts", import.meta.url))
+  const frozen = fileURLToPath(new URL("./fixtures/facts.json", import.meta.url))
   const run = (path: string) =>
-    new Promise<{ code: number; output: string }>((resolve) => execFile(process.execPath, [script, path], (error, stdout, stderr) => resolve({ code: error ? Number(error.code) : 0, output: stdout + stderr })))
+    new Promise<{ code: number; output: string }>((resolve) => execFile(process.execPath, [script, path, frozen], (error, stdout, stderr) => resolve({ code: error ? Number(error.code) : 0, output: stdout + stderr })))
 
-  // The script reads the live resume data, which these fixtures may no longer
-  // match, so only what must hold whatever that data says is asserted.
+  it("passes the resume the fixtures are made from", async () => {
+    const { code, output } = await run(fixture("clean"))
+
+    expect(code).toBe(0)
+    expect(output).toMatch(/^The resume PDF passes: 2 pages, \d+ facts in place\.\n$/)
+  })
+
   it("fails on every broken PDF without printing its contact details", { timeout: 120_000 }, async () => {
     for (const [name] of BROKEN) {
       const { code, output } = await run(fixture(name))
       expect(code, name).toBe(1)
+      expect(output.startsWith("The resume PDF fails"), name).toBe(true)
       expect(SECRETS.test(output), name).toBe(false)
     }
   })
