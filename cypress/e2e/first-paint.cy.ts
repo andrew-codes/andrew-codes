@@ -4,13 +4,22 @@ import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
 // little later and causes a layout jitter." On an iPhone the badge is in its
 // place in the first frame that is painted, and nothing moves when the page's
 // scripts run. No other device is shown it, not even for a frame.
-describe("what the connect pages show from their first paint", () => {
+//
+// Only Chromium, from version 145, gives the time of the first paint in a form
+// that names its frame. Safari does not give it.
+describe("what the connect pages show from their first paint", { browser: { family: "chromium" } }, () => {
   type Frame = { at: number; pictures: string[]; layout: string[]; fonts: FontFaceSetLoadStatus }
 
   const badge = "Add to Apple Wallet"
+  let stopRecording = () => {}
+
+  afterEach(() => stopRecording())
 
   const readFrame = (page: Document): Omit<Frame, "at"> => {
-    const drawn = Array.from(page.querySelectorAll("body *"), (element) => ({ element, box: element.getBoundingClientRect() })).filter(({ box }) => box.width > 0 || box.height > 0)
+    // What is transparent or hidden has a box too.
+    const drawn = Array.from(page.querySelectorAll("body *"), (element) => ({ element, box: element.getBoundingClientRect() })).filter(
+      ({ element, box }) => (box.width > 0 || box.height > 0) && element.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+    )
     const describeAs = (name: string | null, { width, height, left, top }: DOMRect) => `${name}: ${width}x${height} at ${left},${top}`
 
     return {
@@ -40,9 +49,10 @@ describe("what the connect pages show from their first paint", () => {
     visitAs(path, userAgent, (page) => {
       const record = () => {
         frames.push({ at: page.performance.now(), ...readFrame(page.document) })
-        page.requestAnimationFrame(record)
+        next = page.requestAnimationFrame(record)
       }
-      page.requestAnimationFrame(record)
+      let next = page.requestAnimationFrame(record)
+      stopRecording = () => page.cancelAnimationFrame(next)
     })
 
     cy.window().should(({ performance }) => {
@@ -65,8 +75,11 @@ describe("what the connect pages show from their first paint", () => {
       const startedAt = frames.length
       cy.wrap(frames, { log: false }).should((all) => expect(all.length, "a frame of the started page").to.be.greaterThan(startedAt))
       return cy.then(() => {
+        stopRecording()
+
         // A frame is recorded just before it is painted.
         const [{ paintTime }] = page.performance.getEntriesByName("first-contentful-paint") as (PerformanceEntry & { paintTime: number })[]
+        expect(paintTime, "time of the first paint, from Chromium 145").to.be.a("number")
         const firstPainted = frames.filter(({ at }) => at <= paintTime).length - 1
         expect(firstPainted, "the first painted frame").to.be.within(0, heldUntil - 1)
 
