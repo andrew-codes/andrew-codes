@@ -27,7 +27,14 @@ const startWalletWorker = async () => {
 
   const server = createTestHarness(options())
   const { url } = await server.listen()
-  const readEnv = () => server.getWorker<WalletEnv>().getEnv()
+  const readEnv = async (): Promise<WalletEnv> => {
+    const env = await server.getWorker<WalletEnv>().getEnv()
+    const { WALLET_DB } = env
+    // The local server forgets a statement once Node has collected it here, even
+    // one still on its way in a batch. Naming them after the answer keeps them.
+    const batch = async <Row>(statements: ReturnType<typeof WALLET_DB.prepare>[]) => (await WALLET_DB.batch<Row>(statements)).slice(0, statements.length)
+    return { ...env, WALLET_DB: { prepare: (sql) => WALLET_DB.prepare(sql), batch } }
+  }
   let env = await readEnv()
   const run = async <Row>(sql: string, ...values: unknown[]) => {
     const { results } = await env.WALLET_DB.prepare(sql)
