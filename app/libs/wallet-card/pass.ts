@@ -57,7 +57,6 @@ const buildPass = ({ passTypeIdentifier, teamIdentifier }: PassIdentity) => {
     // row and only one line in it.
     posterGeneric: {
       primaryFields: [{ ...role, label: company }],
-      // Under the card, so that someone new to Wallet need not open its details.
       // Words only: Wallet shows HTML there as its markup, and an address there
       // does not open when tapped. The links that do open are in the details.
       additionalInfoFields: [{ key: "connect", label: "Connect with me", value: "Tap ••• above, then Pass Details" }],

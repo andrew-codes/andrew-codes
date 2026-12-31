@@ -216,7 +216,7 @@ describe("the signed card the site serves", () => {
   // The name on iOS 27 is only pixels, so the served picture is held against what
   // today's profile draws. Edges are smoothed a little differently from one
   // system to another, so only pixels far apart in color count.
-  it.each(["artwork@2x.png", "artwork@3x.png"])("draws the profile's name and headshot in %s", async (picture) => {
+  it.each(["artwork@2x.png", "artwork@3x.png"])("matches a fresh render of today's profile in %s", async (picture) => {
     const pixels = async (image: Buffer) => sharp(image).removeAlpha().raw().toBuffer()
     const [shown, drawn] = await Promise.all([pixels(entry(served, picture)), pixels((await buildPassImages())[picture])])
 
