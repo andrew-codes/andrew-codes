@@ -105,7 +105,7 @@ describe("LinkedIn profile of each author", () => {
       setTouch(false)
     })
 
-    it("can be pressed anywhere in a 44px square, away from Read more", () => {
+    it("can be pressed anywhere in a 44px square, away from the title and Read more", () => {
       cy.visit("/recommendations")
       cy.window().should((win) => expect(win.matchMedia("(pointer: coarse)").matches, "touch screen").to.equal(true))
 
@@ -115,12 +115,17 @@ describe("LinkedIn profile of each author", () => {
           .should(($card) => {
             const [link] = $card.find<HTMLElement>(profileLink)
             const [readMore] = $card.find<HTMLElement>('button:contains("Read more")')
+            const [title] = $card.find<HTMLElement>(".MuiTypography-body-sm")
             const box = link.getBoundingClientRect()
             const middle = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
             // Just inside each edge of the square, because a point on the edge itself can belong to what is next to it.
             for (const [x, y] of [[0, 0], [-21, -21], [21, -21], [-21, 21], [21, 21]]) {
               const pressed = link.ownerDocument.elementFromPoint(middle.x + x, middle.y + y)
               expect(link.contains(pressed), `${x}, ${y} from the middle of the link of ${id} presses the link`).to.equal(true)
+            }
+            for (const x of [box.left + 1, middle.x, box.right - 1]) {
+              const pressed = link.ownerDocument.elementFromPoint(x, title.getBoundingClientRect().bottom - 1)
+              expect(title.contains(pressed), `${x} on the last line of the title of ${id} presses the title`).to.equal(true)
             }
             expect(readMore.getBoundingClientRect().top - (middle.y + 22), `gap between the link and Read more of ${id}`).to.be.at.least(8)
           })

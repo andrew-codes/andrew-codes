@@ -104,7 +104,8 @@ const Recommendation: FC<
             flexWrap="wrap"
             alignItems={{ xs: "flex-start", sm: "center" }}
             columnGap={2}
-            rowGap={0.5}
+            // On a touch screen the link's own height already keeps it off the title.
+            sx={{ rowGap: 0.5, [touchScreen]: { rowGap: 0 } }}
           >
             <Typography level="body-sm">{title}</Typography>
             {linkedIn && (
@@ -117,18 +118,9 @@ const Recommendation: FC<
                 startDecorator={<FaLinkedin aria-hidden />}
                 sx={{
                   color: "primary.plainColor",
-                  position: "relative",
-                  // The minimum touch target, as an overlay so that the card grows by one line of text and the focus ring stays tight.
+                  // Room of its own and not an overlay, which would reach into the title and turn that text into a link.
                   [touchScreen]: {
-                    "&::after": {
-                      content: '""',
-                      position: "absolute",
-                      top: "50%",
-                      left: "-8px",
-                      right: "-8px",
-                      height: "max(44px, 100%)",
-                      transform: "translateY(-50%)",
-                    },
+                    minHeight: "44px",
                   },
                 }}
               >
