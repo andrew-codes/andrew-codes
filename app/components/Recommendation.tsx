@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
 } from "react"
+import narrowCardPadding from "./narrowCardPadding"
 import { FaLinkedin } from "react-icons/fa"
 
 const touchScreen = "@media (pointer: coarse), (hover: none)"
@@ -184,7 +185,7 @@ const Recommendation: FC<
 
   return (
     <Box id={id} sx={{ minHeight: "191px" }}>
-      <Card>{cardContent(false)}</Card>
+      <Card sx={narrowCardPadding}>{cardContent(false)}</Card>
       {summarized && (
         <Modal open={isOpen} onClose={toggleOpen}>
           <ModalDialog

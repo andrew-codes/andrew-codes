@@ -156,6 +156,21 @@ describe("pages with text enlarged to 200%", () => {
       .and(([title]) => expectWholeWord(title, "craftsmanship", 320))
   })
 
+  // Intent: a narrow card gives its text the room before it breaks a word.
+  ;[
+    { path: "/recommendations", box: '[id="arun-arivarasan"] p', words: ["Software", "Engineer"] },
+    { path: "/connect-with-me", box: "li h3", words: ["LinkedIn"] },
+  ].forEach(({ path, box, words }) => {
+    it(`keep the words of a card on ${path} whole on a 280px wide phone`, () => {
+      cy.viewport(280, 640)
+      cy.visit(path)
+      enlargeText()
+      words.forEach((word) => {
+        cy.contains(box, word).should(([element]) => expectWholeWord(element, word, 280))
+      })
+    })
+  })
+
   ;[320, 360].forEach((width) => {
     it(`open and close a section with its arrow on a ${width}px wide phone`, () => {
       const arrow = `${sectionButtons} svg`

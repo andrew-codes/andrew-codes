@@ -5,6 +5,7 @@ import Typography from "@mui/joy/Typography"
 import type { MetaFunction } from "react-router"
 import AddToWalletBadge from "../components/AddToWalletBadge"
 import CallToAction from "../components/CallToAction"
+import narrowCardPadding from "../components/narrowCardPadding"
 import PageHeader from "../components/PageHeader"
 import { Section, SectionHeader } from "../components/Section"
 import { socialLinks } from "../data/profile"
@@ -49,6 +50,7 @@ const ConnectWithMeRoute = () => {
               variant="outlined"
               orientation="horizontal"
               sx={(theme) => ({
+                ...narrowCardPadding,
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: 2,
