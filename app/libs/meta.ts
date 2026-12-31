@@ -77,5 +77,5 @@ const buildMeta = ({ title, description, path, type = "website", article, jsonLd
   return meta
 }
 
-export { buildMeta, toCanonicalUrl }
+export { buildMeta, toCanonicalUrl, toAbsoluteUrl }
 export type { BuildMetaOptions }

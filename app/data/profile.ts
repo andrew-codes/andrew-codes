@@ -64,15 +64,11 @@ const feed = { path: "/feed.xml", title: "Andrew Smith" }
 // (app/libs/contact-card/).
 const contactCard = { path: "/andrew-smith.vcf" }
 
-// The Apple Wallet card behind the badge on the card page, signed by
-// scripts/sign-wallet-card.ts and committed.
-const walletCard = { path: "/andrew-smith.pkpass" }
-
 const getSocialLink = (id: string) => {
   const link = socialLinks.find((l) => l.id === id)
   if (!link) throw new Error(`Unknown social link: ${id}`)
   return link
 }
 
-export { contactCard, feed, getSocialLink, profile, socialLinks, walletCard }
+export { contactCard, feed, getSocialLink, profile, socialLinks }
 export type { SocialLink }

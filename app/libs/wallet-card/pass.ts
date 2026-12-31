@@ -1,7 +1,9 @@
 import { getSocialLink, profile } from "../../data/profile.ts"
-import { toCanonicalUrl } from "../meta.ts"
+import { walletCard } from "../../data/wallet-card.ts"
+import { toAbsoluteUrl, toCanonicalUrl } from "../meta.ts"
 
 const CARD_PAGE_URL = toCanonicalUrl("/connect")
+const CARD_PAGE_WORDS = "Contact and all my links"
 
 // The site's theme colors (app/theme.ts), in the only form a pass accepts.
 const BACKGROUND = "rgb(26, 25, 23)"
@@ -26,11 +28,13 @@ const buildPass = ({ passTypeIdentifier, teamIdentifier }: PassIdentity) => {
   const role = { key: "title", label: "Title", value: title }
   const employer = { key: "company", label: "Company", value: company }
   // Links show what they do rather than their address: the LinkedIn address
-  // spells a name the card does not use.
+  // and the resume's file name spell a name the card does not use.
   const backFields = [
-    link("website", "My card", CARD_PAGE_URL, CARD_PAGE_URL.replace(/^https:\/\/|\/$/g, "")),
+    link("website", "Start here", CARD_PAGE_URL, CARD_PAGE_WORDS),
     link("linkedin", linkedin.label, linkedin.url, linkedin.action),
     link("github", github.label, github.url, github.action),
+    link("posts", "Blog", toCanonicalUrl("/posts"), "Read my posts"),
+    link("resume", "Resume", toAbsoluteUrl(profile.resumeUrl), "View my resume"),
   ]
 
   return {
@@ -38,7 +42,9 @@ const buildPass = ({ passTypeIdentifier, teamIdentifier }: PassIdentity) => {
     passTypeIdentifier,
     teamIdentifier,
     // Wallet replaces an installed card with a new one only when this matches.
-    serialNumber: "andrew-smith",
+    serialNumber: walletCard.serialNumber,
+    webServiceURL: walletCard.webServiceURL,
+    authenticationToken: walletCard.authenticationToken,
     organizationName: profile.displayName,
     description: `${profile.displayName}'s business card`,
     backgroundColor: BACKGROUND,
@@ -52,6 +58,8 @@ const buildPass = ({ passTypeIdentifier, teamIdentifier }: PassIdentity) => {
     posterGeneric: {
       primaryFields: [name],
       footerFields: [{ ...role, label: company }],
+      // Under the card, so that someone new to Wallet need not open its details.
+      additionalInfoFields: [link("connect", "Connect with me", CARD_PAGE_URL, CARD_PAGE_WORDS)],
       backFields,
     },
     generic: {

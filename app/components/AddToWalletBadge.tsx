@@ -1,6 +1,6 @@
 import Box from "@mui/joy/Box"
 import { useSyncExternalStore, type FC } from "react"
-import { walletCard } from "../data/profile"
+import { walletCard } from "../data/wallet-card"
 
 // The card is offered on iPhones only. The pages are prerendered, so the device
 // is read after they load: what is served and what is first drawn must match.

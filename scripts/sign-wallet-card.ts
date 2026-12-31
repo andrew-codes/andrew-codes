@@ -5,7 +5,7 @@
 //
 //   node --require ./.pnp.cjs --experimental-loader ./.pnp.loader.mjs scripts/sign-wallet-card.ts
 import { join } from "node:path"
-import { walletCard } from "../app/data/profile.ts"
+import { walletCard } from "../app/data/wallet-card.ts"
 import { KEY_VARIABLE, readCertificate, writeWalletCard } from "../app/libs/wallet-card/sign.server.ts"
 
 const privateKey = process.env[KEY_VARIABLE]

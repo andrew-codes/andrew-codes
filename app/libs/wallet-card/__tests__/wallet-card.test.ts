@@ -6,7 +6,8 @@ import { tmpdir } from "node:os"
 import { dirname, join, relative } from "node:path"
 import sharp from "sharp"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { getSocialLink, profile, walletCard } from "../../../data/profile"
+import { getSocialLink, profile } from "../../../data/profile"
+import { walletCard } from "../../../data/wallet-card"
 import { toCanonicalUrl } from "../../meta"
 import { writeWalletCard } from "../sign.server"
 
@@ -173,15 +174,17 @@ describe("the signed card the site serves", () => {
     ["posterGeneric", { name: words.name, title: words.title }, words.company],
     ["generic", words, "Title"],
   ])("says in its %s layout what the profile says", (layout, expected, titleCaption) => {
-    const { backFields, ...front } = passOf(served)[layout]
+    const { backFields, additionalInfoFields, ...front } = passOf(served)[layout]
     const shown = Object.fromEntries(Object.values<any>(front).flatMap((group) => group.map((field: any) => [field.key, field.value])))
 
     expect(shown).toEqual(expected)
     expect(Object.values<any>(front).flat().find((field: any) => field.key === "title").label).toBe(titleCaption)
     expect(backFields).toEqual([
-      expect.objectContaining(link(pageUrl, pageUrl.replace(/^https:\/\/|\/$/g, ""))),
+      expect.objectContaining({ label: "Start here", ...link(pageUrl, "Contact and all my links") }),
       expect.objectContaining({ label: linkedin.label, ...link(linkedin.url, linkedin.action) }),
       expect.objectContaining({ label: github.label, ...link(github.url, github.action) }),
+      expect.objectContaining({ label: "Blog", ...link("https://andrew.codes/posts/", "Read my posts") }),
+      expect.objectContaining({ label: "Resume", ...link(new URL(profile.resumeUrl, profile.url).href, "View my resume") }),
     ])
   })
 
@@ -193,6 +196,21 @@ describe("the signed card the site serves", () => {
     } finally {
       await rm(scratch, { recursive: true, force: true })
     }
+  })
+
+  // Intent: a card asks for updates only as it was installed, so the published
+  // card carries what the update service answers to.
+  it("has the update address, serial number, token and pass type the update service expects", () => {
+    const { webServiceURL, serialNumber, authenticationToken, passTypeIdentifier } = passOf(served)
+    const { path, ...expected } = walletCard
+
+    expect({ webServiceURL, serialNumber, authenticationToken, passTypeIdentifier }).toEqual(expected)
+  })
+
+  // Intent: the link choice, "a link under the card", with the card page renamed
+  // and the posts and resume added to the details.
+  it("links to the card page from the section under the card", () => {
+    expect(passOf(served).posterGeneric.additionalInfoFields).toEqual([expect.objectContaining({ label: "Connect with me", ...link(pageUrl, "Contact and all my links") })])
   })
 
   it("names the profile's owner and opens the card page from its QR code", () => {
