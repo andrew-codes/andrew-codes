@@ -10,19 +10,22 @@ const renderPage = () => {
   return renderToStaticMarkup(<Stub initialEntries={["/connect-with-me"]} />)
 }
 
-const stripBlocks = (html: string, tag: "style" | "svg") => {
+const stripStyleBlocks = (html: string) => {
   let rest = html
   let out = ""
 
-  for (let start = rest.indexOf(`<${tag}`); start !== -1; start = rest.indexOf(`<${tag}`)) {
-    const end = rest.indexOf(`</${tag}>`, start)
+  for (let start = rest.indexOf("<style"); start !== -1; start = rest.indexOf("<style")) {
+    const end = rest.indexOf("</style>", start)
 
     out += rest.slice(0, start)
-    rest = end === -1 ? "" : rest.slice(end + `</${tag}>`.length)
+    rest = end === -1 ? "" : rest.slice(end + "</style>".length)
   }
 
   return out + rest
 }
+
+// The attributes of a drawing that are full of digits. Its text and links stay.
+const stripDrawingData = (html: string) => html.replace(/\s(?:d|viewBox|transform|style)="[^"]*"/g, "")
 
 describe("connect-with-me route", () => {
   it("links to LinkedIn and GitHub in a new tab", () => {
@@ -54,8 +57,8 @@ describe("connect-with-me route", () => {
   })
 
   it("exposes no email, phone, or address on the page or in its metadata", () => {
-    // Emotion's <style> blocks and the paths of drawings are full of digits; only the visible text and links matter here.
-    const content = stripBlocks(stripBlocks(renderPage(), "svg"), "style") + JSON.stringify(meta({} as any))
+    // Emotion inlines <style> blocks full of digits, and so does Apple's artwork; only the visible markup matters here.
+    const content = stripDrawingData(stripStyleBlocks(renderPage())) + JSON.stringify(meta({} as any))
 
     expect(content).not.toMatch(/mailto:/i)
     expect(content).not.toMatch(/tel:/i)
