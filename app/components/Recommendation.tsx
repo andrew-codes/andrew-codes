@@ -104,8 +104,8 @@ const Recommendation: FC<
             flexWrap="wrap"
             alignItems={{ xs: "flex-start", sm: "center" }}
             columnGap={2}
-            // On a touch screen the link's own height already keeps it off the title.
-            sx={{ rowGap: 0.5, [touchScreen]: { rowGap: 0 } }}
+            // Chrome follows a link up to 16px away from the middle of a fingertip, so a smaller gap lets a tap on the title open LinkedIn.
+            sx={{ rowGap: 0.5, [touchScreen]: { rowGap: "16px" } }}
           >
             <Typography level="body-sm">{title}</Typography>
             {linkedIn && (
@@ -119,8 +119,10 @@ const Recommendation: FC<
                 sx={{
                   color: "primary.plainColor",
                   // Room of its own and not an overlay, which would reach into the title and turn that text into a link.
+                  // Under the title all of it goes below the text, which keeps the link next to the title.
                   [touchScreen]: {
                     minHeight: "44px",
+                    paddingBottom: { xs: "23px", sm: 0 },
                   },
                 }}
               >

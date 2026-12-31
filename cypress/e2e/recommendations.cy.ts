@@ -123,9 +123,10 @@ describe("LinkedIn profile of each author", () => {
               const pressed = link.ownerDocument.elementFromPoint(middle.x + x, middle.y + y)
               expect(link.contains(pressed), `${x}, ${y} from the middle of the link of ${id} presses the link`).to.equal(true)
             }
-            for (const x of [box.left + 1, middle.x, box.right - 1]) {
-              const pressed = link.ownerDocument.elementFromPoint(x, title.getBoundingClientRect().bottom - 1)
-              expect(title.contains(pressed), `${x} on the last line of the title of ${id} presses the title`).to.equal(true)
+            // Chrome follows a link up to 16px away from the middle of a fingertip.
+            for (const below of [-1, 15]) {
+              const pressed = link.ownerDocument.elementFromPoint(middle.x, title.getBoundingClientRect().bottom + below)
+              expect($card[0].contains(pressed) && !link.contains(pressed), `${below}px below the title of ${id} is in the card and off the link`).to.equal(true)
             }
             expect(readMore.getBoundingClientRect().top - (middle.y + 22), `gap between the link and Read more of ${id}`).to.be.at.least(8)
           })
