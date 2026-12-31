@@ -646,6 +646,41 @@ describe("after a deploy that changes what the card shows", () => {
     expect(signalled()).toEqual(tokens(3))
   })
 
+  // One phone takes the new card and one refuses, then the change is taken back
+  // and put out again, with the old card downloaded in between.
+  it("signals a phone told the new card again, when the old one was downloaded while phones waited", async () => {
+    await install(...tokens(2))
+    answers.set(tokenOf(1), { status: 429, reason: "TooManyRequests" })
+    await deploy(cards.next)
+    await checkTwice()
+    answers.set(tokenOf(0), { status: 429, reason: "TooManyRequests" })
+    await deploy(cards.today)
+    await checkTwice()
+    await download()
+    await deploy(cards.next)
+    answers.clear()
+    contacts = []
+
+    await checkTwice()
+
+    expect(signalled()).toEqual(tokens(2))
+  })
+
+  // Intent: a withdrawn card is corrected at once after a new card, so a
+  // download of the card everyone had must not count as that correction.
+  it("corrects a withdrawn card at once though the card was downloaded before the change", async () => {
+    await install(tokenOf(1))
+    await download()
+    await deploy(cards.next)
+    await checkTwice()
+    await download(serving(cards.third))
+    contacts = []
+
+    await check()
+
+    expect(signalled()).toEqual([tokenOf(1)])
+  })
+
   it("signals nobody for downloads of the card everyone was told about", async () => {
     await install(tokenOf(1))
     await download()
