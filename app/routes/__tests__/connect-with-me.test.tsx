@@ -10,15 +10,15 @@ const renderPage = () => {
   return renderToStaticMarkup(<Stub initialEntries={["/connect-with-me"]} />)
 }
 
-const stripStyleBlocks = (html: string) => {
+const stripBlocks = (html: string, tag: "style" | "svg") => {
   let rest = html
   let out = ""
 
-  for (let start = rest.indexOf("<style"); start !== -1; start = rest.indexOf("<style")) {
-    const end = rest.indexOf("</style>", start)
+  for (let start = rest.indexOf(`<${tag}`); start !== -1; start = rest.indexOf(`<${tag}`)) {
+    const end = rest.indexOf(`</${tag}>`, start)
 
     out += rest.slice(0, start)
-    rest = end === -1 ? "" : rest.slice(end + "</style>".length)
+    rest = end === -1 ? "" : rest.slice(end + `</${tag}>`.length)
   }
 
   return out + rest
@@ -54,8 +54,8 @@ describe("connect-with-me route", () => {
   })
 
   it("exposes no email, phone, or address on the page or in its metadata", () => {
-    // Emotion inlines <style> blocks full of digits; only the visible markup matters here.
-    const content = stripStyleBlocks(renderPage()) + JSON.stringify(meta({} as any))
+    // Emotion's <style> blocks and the paths of drawings are full of digits; only the visible text and links matter here.
+    const content = stripBlocks(stripBlocks(renderPage(), "svg"), "style") + JSON.stringify(meta({} as any))
 
     expect(content).not.toMatch(/mailto:/i)
     expect(content).not.toMatch(/tel:/i)
