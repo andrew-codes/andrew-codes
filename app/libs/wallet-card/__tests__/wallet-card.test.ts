@@ -102,11 +102,10 @@ describe("signing the Wallet card", () => {
     expect(pass.barcodes).toEqual([expect.objectContaining({ format: "PKBarcodeFormatQR", message: "https://andrew.codes/connect/" })])
     expect(pass.sharingProhibited).toBeFalsy()
     for (const layout of [pass, pass.posterGeneric, pass.generic]) expect(layout).not.toHaveProperty("featuredActions")
-    // Intent: the name, title and company are each shown whole on an iPhone,
-    // where fields in one place share a row and are cut to fit it.
-    const { primaryFields, footerFields } = pass.posterGeneric
-    expect([primaryFields, footerFields].map(keys)).toEqual([["name"], ["title"]])
-    expect(pass.posterGeneric).not.toHaveProperty("headerFields")
+    // Intent: the title is shown whole on an iPhone, where fields in one place
+    // share a row and are cut to fit it.
+    expect(keys(pass.posterGeneric.primaryFields)).toEqual(["title"])
+    for (const place of ["headerFields", "footerFields"]) expect(pass.posterGeneric).not.toHaveProperty(place)
     expect([pass.generic.primaryFields, pass.generic.secondaryFields, pass.generic.auxiliaryFields].map(keys)).toEqual([["name"], ["company"], ["title"]])
   })
 
@@ -137,21 +136,25 @@ describe("signing the Wallet card", () => {
     )
   })
 
-  // Intent: the round headshot with a rust ring on #1a1917 sits above Apple's
-  // QR tile, which covers the picture from 207 points down on an iPhone.
-  it("draws the ringed headshot on the site's background, clear of the QR tile", async () => {
+  // Intent: the round headshot with a rust ring on #1a1917, and the name under
+  // it ("B: name under your photo"), sit above Apple's QR tile, which covers the
+  // picture from 207 points down on an iPhone.
+  it("draws the ringed headshot and the name on the site's background, clear of the QR tile", async () => {
     const { data, info } = await sharp(entry(card, "artwork@2x.png")).raw().toBuffer({ resolveWithObject: true })
     const color = (x: number, y: number) => `#${data.subarray((y * info.width + x) * info.channels, (y * info.width + x) * info.channels + 3).toString("hex")}`
 
     expect([info.width, info.height]).toEqual([716, 896])
-    expect(color(358, 92)).toBe("#b85c38")
-    expect(color(358, 80)).toBe("#1a1917")
-    expect(color(232, 115)).toBe("#1a1917")
-    expect(color(358, 230)).not.toBe("#1a1917")
-    // Nothing of the portrait is left from a little above the tile down.
+    expect(color(358, 81)).toBe("#b85c38")
+    expect(color(358, 70)).toBe("#1a1917")
+    expect(color(250, 92)).toBe("#1a1917")
+    expect(color(358, 200)).not.toBe("#1a1917")
+    // The name's letters, in the text color, between the portrait and the tile.
+    const inked = Array.from({ length: 60 }, (_, row) => Array.from({ length: info.width }, (_, x) => color(x, 340 + row))).flat()
+    expect(inked).toContain("#e2e0d8")
+    // Nothing of the portrait or name is left from a little above the tile down.
     const background = Buffer.from("1a1917", "hex")
     for (let start = 400 * info.width * info.channels; start < data.length; start += info.channels) {
-      if (!data.subarray(start, start + 3).equals(background)) throw new Error(`The portrait reaches the QR tile at row ${Math.floor(start / info.channels / info.width)}`)
+      if (!data.subarray(start, start + 3).equals(background)) throw new Error(`The portrait or name reaches the QR tile at row ${Math.floor(start / info.channels / info.width)}`)
     }
   })
 })
@@ -169,11 +172,11 @@ describe("the signed card the site serves", () => {
   const link = (url: string, shown: string) => ({ value: shown, attributedValue: `<a href='${url}'>${shown}</a>` })
   const [linkedin, github] = [getSocialLink("linkedin"), getSocialLink("github")]
 
-  // Intent: "Atlassian should go above my title, not above my name", with room
-  // between the name and the two. On iOS 27 Wallet shows no caption over the
-  // bottom row, so the company is a line of its value.
+  // Intent: "Atlassian should go above my title, not above my name". On iOS 27
+  // the company captions the title and the name is part of the picture, signed
+  // with the pass.json that the test of the profile's owner reads.
   it.each([
-    ["posterGeneric", { name: words.name, title: `${words.company}\n${words.title}` }, { key: "name", label: undefined }],
+    ["posterGeneric", { title: words.title }, { key: "title", label: words.company }],
     ["generic", words, { key: "title", label: "Title" }],
   ])("says in its %s layout what the profile says", (layout, expected, captioned) => {
     const { backFields, additionalInfoFields: _underCard, ...front } = passOf(served)[layout]

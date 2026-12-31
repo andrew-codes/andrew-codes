@@ -4,6 +4,7 @@ import { profile } from "../../data/profile.ts"
 
 const BACKGROUND = "#1a1917"
 const RUST = "#b85c38"
+const TEXT = "#e2e0d8"
 
 // On macOS text is drawn by CoreText, which ignores a font file and uses a
 // stand-in for Lato, unless fontconfig is chosen and given a setup of its own.
@@ -29,23 +30,11 @@ const ringedHeadshot = async (size: number) => {
     .toBuffer()
 }
 
-// The background of the iOS 27 layout, 358 by 448 points, which Wallet scales to
-// the card's height. Measured on an iPhone running iOS 27, Wallet's QR tile then
-// starts 207 points down the picture, higher than Apple's drawing of this style
-// shows it, and the logo ends about 33 points down. The headshot sits between.
-const artwork = async (scale: number) => {
-  const diameter = 140 * scale
-  return sharp({ create: { width: 358 * scale, height: 448 * scale, channels: 4, background: BACKGROUND } })
-    .composite([{ input: await ringedHeadshot(diameter), left: Math.round((358 * scale - diameter) / 2), top: 45 * scale }])
-    .png()
-    .toBuffer()
-}
-
-// The site's name in its own font, fitted within a logo's box.
-const wordmark = (width: number, height: number) =>
+// Pango markup in the site's heaviest font, fitted within a box.
+const latoBlack = (markup: string, width: number, height: number) =>
   sharp({
     text: {
-      text: `<span foreground="#e2e0d8">andrew</span><span foreground="#c97a58">.codes</span>`,
+      text: markup,
       font: "Lato Black",
       fontfile: "app/public/fonts/Lato-Black.ttf",
       rgba: true,
@@ -55,6 +44,29 @@ const wordmark = (width: number, height: number) =>
   })
     .png()
     .toBuffer()
+
+// The background of the iOS 27 layout, 358 by 448 points, which Wallet scales to
+// the card's height. Measured on an iPhone running iOS 27, Wallet's QR tile then
+// starts 207 points down the picture, higher than Apple's drawing of this style
+// shows it, and the logo ends about 33 points down. The headshot and the name
+// sit between. The name is part of the picture: as a field it could only share
+// the bottom of the card with the title, under the company that captions it.
+const artwork = async (scale: number) => {
+  const width = 358 * scale
+  const diameter = 120 * scale
+  const name = await latoBlack(`<span foreground="${TEXT}">${profile.displayName}</span>`, 280 * scale, 24 * scale)
+  const { width: nameWidth = 0 } = await sharp(name).metadata()
+  return sharp({ create: { width, height: 448 * scale, channels: 4, background: BACKGROUND } })
+    .composite([
+      { input: await ringedHeadshot(diameter), left: Math.round((width - diameter) / 2), top: 40 * scale },
+      { input: name, left: Math.round((width - nameWidth) / 2), top: 170 * scale },
+    ])
+    .png()
+    .toBuffer()
+}
+
+// The site's name, fitted within a logo's box.
+const wordmark = (width: number, height: number) => latoBlack(`<span foreground="${TEXT}">andrew</span><span foreground="#c97a58">.codes</span>`, width, height)
 
 // Every picture in the card, by the file name Wallet looks for.
 const buildPassImages = async (): Promise<Record<string, Buffer>> => {
