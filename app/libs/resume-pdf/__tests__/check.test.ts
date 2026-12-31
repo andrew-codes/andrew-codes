@@ -136,6 +136,14 @@ describe("every printed fact", () => {
     await refuses(movable.map((path) => [path.join("."), moved(path)]))
   })
 
+  it("is refused when two achievements of one job trade places", async () => {
+    const data = structuredClone(facts) as ResumeFacts
+    const { highlights } = data.resume.experience[0]
+    ;[highlights[0], highlights[1]] = [highlights[1], highlights[0]]
+
+    await refuses([["achievements 1 and 2", data]])
+  })
+
   it("is refused when a list item sits under another job or group", { timeout: 120_000 }, async () => {
     await refuses(relocations.map((move) => [`${move.list} ${move.from}.${move.index}`, relocated(move)]))
   })
