@@ -546,6 +546,39 @@ describe("after a deploy that changes what the card shows", () => {
     expect(signalled()).toEqual(tokens(8))
   })
 
+  // Intent: "When you remove the card, your phone asks this site to delete both
+  // codes, and it does." (the Privacy page)
+  // A check that has its answers and is stopped before it forgets whom it asked.
+  const stoppedCheck = (send: SignalEnv["WALLET_SIGNAL"]["fetch"]) =>
+    expect(
+      checkFromHere({
+        before: (sql) => {
+          if (sql.includes("SET last_tried")) throw new Error("stopped")
+        },
+        send,
+      }),
+    ).rejects.toThrow("stopped")
+
+  it.each([
+    ["the phone removes the card", async (pushToken: string) => void (await phone("DELETE", "gone-phone", pushToken))],
+    ["Apple says the card is gone", (pushToken: string) => stoppedCheck(async (url) => (url.endsWith(pushToken) ? Response.json({ reason: "Unregistered" }, { status: 410 }) : new Response(null, { status: 429 })))],
+  ])("keeps neither of a phone's codes after %s, also after a check that stopped", async (_name, remove) => {
+    const [kept, removed] = tokens(2)
+    await install(kept)
+    await phone("POST", "gone-phone", removed)
+    await deploy(cards.next)
+    await check()
+    await stoppedCheck(async () => new Response(null, { status: 429 }))
+
+    await remove(removed)
+
+    const tables = await worker.run<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite%'")
+    const everything = JSON.stringify(await Promise.all(tables.map(({ name }) => worker.run(`SELECT * FROM "${name}"`))))
+    expect(everything).toContain(kept)
+    expect(everything).not.toContain(removed)
+    expect(everything).not.toContain("gone-phone")
+  })
+
   // Intent: sending stops after 24 hours.
   it("counts the 24 hours from the change, also past a check that could not read the card", async () => {
     await install(tokenOf(1))

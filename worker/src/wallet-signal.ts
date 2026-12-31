@@ -37,8 +37,10 @@ const KEEP_FOR_SECONDS = 30 * 24 * 60 * 60
 const GONE = ["410 Unregistered", "410 ExpiredToken", "400 BadDeviceToken", "400 DeviceTokenNotForTopic"]
 
 type Signal = { seen: string | null; told: string | null; target: string | null; since: number | null; failed: number; last_tried: string; in_flight: string | null }
-// The rows Apple is being asked about, and the card they are asked to fetch.
-type InFlight = { card: string; tokens: string[]; generations: string[] }
+// The rows Apple is being asked about, and the card they are asked to fetch. It
+// names rows by their generation and holds neither of a phone's codes, so that
+// removing a card deletes both, as the Privacy page says.
+type InFlight = { card: string; generations: string[] }
 type Phone = { push_token: string; turn: string; generations: string }
 
 // Nothing when the published card cannot be read.
@@ -107,10 +109,10 @@ const tell = async (env: SignalEnv, live: string, { push_token, generations }: P
 // A run that stopped while asking saved no answer, so the phones it was asking
 // about, and had not marked, may have the card. A phone added again since then
 // has new rows, which register() marks by itself.
-const recover = async (database: WalletDatabase, { card, tokens, generations }: InFlight) => {
+const recover = async (database: WalletDatabase, { card, generations }: InFlight) => {
   await database
-    .prepare("UPDATE registrations SET asking = ?1 WHERE push_token IN (SELECT value FROM json_each(?2)) AND generation IN (SELECT value FROM json_each(?3)) AND told IS NOT ?1 AND asking IS NOT ?1")
-    .bind(card, JSON.stringify(tokens), JSON.stringify(generations))
+    .prepare("UPDATE registrations SET asking = ?1 WHERE generation IN (SELECT value FROM json_each(?2)) AND told IS NOT ?1 AND asking IS NOT ?1")
+    .bind(card, JSON.stringify(generations))
     .run()
   await database.prepare("UPDATE card_signal SET in_flight = NULL").run()
 }
@@ -164,7 +166,7 @@ const send = async (env: SignalEnv, signal: Signal) => {
       const group = phones.slice(next, next + AT_ONCE)
       // Written before asking, so a run that stops leaves them waiting. One row,
       // however many registrations a push token has.
-      const inFlight: InFlight = { card: live, tokens: group.map((phone) => phone.push_token), generations: group.flatMap((phone) => JSON.parse(phone.generations)) }
+      const inFlight: InFlight = { card: live, generations: group.flatMap((phone) => JSON.parse(phone.generations)) }
       await database.prepare("UPDATE card_signal SET in_flight = ?1").bind(JSON.stringify(inFlight)).run()
       // Every send ends before this check can, so that none runs beside the next.
       const failed = (await Promise.allSettled(group.map((phone) => tell(env, live, phone)))).find((outcome) => outcome.status === "rejected")

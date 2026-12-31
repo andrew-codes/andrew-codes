@@ -195,7 +195,7 @@ const write = (next: State) => {
     age === "none" ? null : age === "fresh" ? NOW : NOW - DAY,
     failed,
     isBusy ? NOW + 600 : 0,
-    inFlight && JSON.stringify({ card: code(inFlight.card), tokens: inFlight.devices.map(tokenOf), generations: inFlight.devices.map((device) => `before-${device}`) }),
+    inFlight && JSON.stringify({ card: code(inFlight.card), generations: inFlight.devices.map((device) => `before-${device}`) }),
   )
   query("DELETE FROM registrations").run()
   // The day's limit on registrations has its own rules.
