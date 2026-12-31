@@ -261,7 +261,7 @@ describe("command palette", () => {
           box().type("{selectall}{backspace}#recommend")
           box().should(([input]) => {
             const { paddingLeft, paddingRight, outlineOffset } = input.ownerDocument.defaultView!.getComputedStyle(input)
-            expect(input.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight), "room for text").to.be.at.least(80)
+            expect(input.getBoundingClientRect().width - parseFloat(paddingLeft) - parseFloat(paddingRight), "room for text").to.be.at.least(80)
             expect(parseFloat(paddingLeft) + parseFloat(outlineOffset), "space inside the ring").to.be.at.least(8)
           })
         }
