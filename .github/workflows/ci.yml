@@ -54,6 +54,24 @@ jobs:
       - run: corepack enable
       - run: yarn install --immutable
       - run: yarn check:resume
+      # Temporary, on a branch that is never merged: the check has to refuse the
+      # PDF that was on main at c55f94b, for these three faults and no others.
+      - name: Refuse the old PDF (temporary)
+        shell: bash
+        run: |
+          git fetch --quiet --depth=1 origin c55f94bb3986c0b71a8f9c463d4a411f5277df8d
+          git show "FETCH_HEAD:app/public/James Andrew Smith - Resume.pdf" > "$RUNNER_TEMP/old.pdf"
+          echo "863b8c923e304e738163dfb3c69a8d62c938d298a78491249a7669e04f9c53f6  $RUNNER_TEMP/old.pdf" | sha256sum --check --quiet
+          status=0
+          yarn check:resume "$RUNNER_TEMP/old.pdf" > "$RUNNER_TEMP/old.txt" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/old.txt"
+          test "$status" -eq 1
+          diff <(grep '^- ' "$RUNNER_TEMP/old.txt" | sed 's/\. Fix:.*//') - <<'EXPECTED'
+          - characters: page 1 has 14 x U+F0B7, which has no standard meaning
+          - characters: page 2 has 10 x U+F0B7, which has no standard meaning
+          - header: page 2 has 7 words in a header or footer
+          EXPECTED
+          echo "The old PDF is refused for its three known faults."
 
   e2e-tests:
     name: E2E tests (Cypress)
