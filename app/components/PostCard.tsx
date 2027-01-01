@@ -17,14 +17,16 @@ const lift = { transform: "translateY(-3px)" }
 const motion = "@media screen and (prefers-reduced-motion: no-preference)"
 
 // `fill` is for a layout that sizes the card itself. Without it, the card takes its share of a wrapping row.
-const PostCard: FC<{ post: MdxListItem; fill?: boolean }> = ({ post, fill = false }) => {
+const PostCard: FC<{ post: MdxListItem; fill?: boolean; hidden?: boolean }> = ({ post, fill = false, hidden }) => {
   return (
     <Card
       key={post.slug}
       className={cardWithDepth}
+      hidden={hidden}
       sx={(theme) => ({
         display: "flex",
         flexDirection: "column",
+        "&[hidden]": { display: "none" },
         [motion]: {
           [mouse]: { "&:hover": { ...lift, "& a::after": { bottom: "-3px" } } },
           [keyboardInside]: lift,

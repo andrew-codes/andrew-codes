@@ -9,6 +9,7 @@ vi.mock("react-router", async (importOriginal) => {
   return {
     ...actual,
     useLoaderData: () => ({
+      featured: [],
       posts: [
         {
           code: "",
@@ -36,6 +37,11 @@ describe("home route", () => {
     expect(html).toContain("Andrew Smith")
     expect(html).toContain("Latest Posts")
     expect(html).toContain("My Post")
+  })
+
+  // Source: the ask for a Featured Posts section. With no post to list there is none.
+  it("has no Featured Posts section when no post is eligible", () => {
+    expect(renderPage()).not.toContain("Featured Posts")
   })
 
   // Source: the ask to take the profile picture off the top of the home page,

@@ -41,7 +41,7 @@ projects:
   - forecast-work-oss
 ```
 
-**`featured`** - `true` surfaces the article in the featured section of the posts page. Do not add `featured` to `tags`: the build fails if you do.
+**`featured`** - `true` surfaces the article in the featured section of the posts page, and once it is no longer among the three latest, in the home page's Featured Posts, which shows three picked at random. Do not add `featured` to `tags`: the build fails if you do.
 
 **`companies`** - slugs of the employers or organisations the article is about or drew from. Each must be a company slug from `app/data/resume.ts` or `app/data/companies.ts`. Leave it out unless the article says so itself.
 

@@ -5,6 +5,7 @@ import Typography from "@mui/joy/Typography"
 import type { LoaderFunctionArgs, MetaFunction } from "react-router"
 import { Link as RemixLink, useLoaderData } from "react-router"
 import CallToAction from "../components/CallToAction"
+import FeaturedPosts from "../components/FeaturedPosts"
 import PageHeader from "../components/PageHeader"
 import PostCard from "../components/PostCard"
 import RecommendationCard from "../components/RecommendationCard"
@@ -15,6 +16,7 @@ import { getSiteGraph } from "../libs/agent/site-graph.server"
 import { markdownPaths } from "../libs/agent/markdown-paths"
 import { getMdxListItems } from "../libs/mdx.server"
 import { buildMeta } from "../libs/meta"
+import homePosts from "../libs/posts/homePosts"
 import { buildProfilePageJsonLd } from "../libs/agent/structured-data"
 
 const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -24,7 +26,9 @@ const loader = async ({ request }: LoaderFunctionArgs) => {
   // and the site graph is server-only. It reaches `meta` through loader data.
   const profilePage = buildProfilePageJsonLd(buildPersonJsonLd(await getSiteGraph()))
 
-  return { posts: posts.slice(0, 3), profilePage }
+  const { latest, featured } = homePosts(posts, (post) => post.frontmatter.featured === true)
+
+  return { posts: latest, featured, profilePage }
 }
 
 const meta: MetaFunction<typeof loader> = ({ data }) =>
@@ -37,7 +41,7 @@ const meta: MetaFunction<typeof loader> = ({ data }) =>
   })
 
 const HomeRoute = () => {
-  const { posts } = useLoaderData<typeof loader>()
+  const { posts, featured } = useLoaderData<typeof loader>()
 
   return (
     <Stack direction="column" spacing={4}>
@@ -96,6 +100,15 @@ const HomeRoute = () => {
             ))}
           </Stack>
         </Section>
+        {featured.length > 0 && (
+          <>
+            <Divider />
+            <Section cards>
+              <SectionHeader title="Featured Posts" />
+              <FeaturedPosts posts={featured} />
+            </Section>
+          </>
+        )}
       </Stack>
     </Stack>
   )

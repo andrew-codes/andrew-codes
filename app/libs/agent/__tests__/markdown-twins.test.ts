@@ -148,3 +148,11 @@ describe("renderHomeMarkdown", () => {
     expect(markdown).toContain("posts/new.md")
   })
 })
+
+// Source: the ask for Featured Posts on home, whose markdown version lists every post the section picks from.
+it("lists on home every featured post that is not among the latest three", () => {
+  const dated = (slug: string, year: number, featured: boolean) => page(slug, { date: `${year}-01-01`, featured })
+  const markdown = renderHomeMarkdown(buildSiteGraph([dated("a", 2026, true), dated("b", 2025, false), dated("c", 2024, false), dated("d", 2023, true), dated("e", 2022, false), dated("f", 2021, true)]))
+
+  expect([...markdown.split("## Featured posts")[1].matchAll(/posts\/(\w+)\.md/g)].map(([, slug]) => slug)).toEqual(["d", "f"])
+})
