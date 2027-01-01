@@ -65,3 +65,20 @@ describe("page header with text enlarged to 200%", () => {
     })
   })
 })
+
+describe("page header in a low window", () => {
+  // A phone on its side. The heading used to fill it, so that the first section started 326px down.
+  it("leaves room for the first section, with the title and company on one line", () => {
+    cy.viewport(844, 390)
+    cy.visit("/")
+
+    cy.get("main h2").first().should(($heading) => expect($heading[0].getBoundingClientRect().top, "top of the first section's heading").to.be.at.most(191))
+    cy.get("header").should(($header) => {
+      const [title] = textLines($header.find(`p:contains("${profile.currentRole.title}")`)[0])
+      const [company] = textLines($header.find(`p:contains("@ ${profile.currentRole.company}")`)[0])
+      expect(company.left, "company beside the title").to.be.at.least(title.right)
+      // Text of two sizes on one baseline ends within a few px. Raised off it, the company ends well above.
+      expect(company.bottom, "company on the title's baseline").to.be.closeTo(title.bottom, 2.5)
+    })
+  })
+})

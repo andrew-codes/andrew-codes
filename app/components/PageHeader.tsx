@@ -9,6 +9,10 @@ import { profile } from "../data/profile"
 const SCALE = 5 / 6
 const scaled = (rem: number) => `${rem * SCALE}rem`
 
+// A low window, such as a phone on its side. The header is shorter there, so that more of the page shows on the first screen.
+const LOW = "@media (max-height: 32em)"
+const low = (styles: object) => ({ [LOW]: styles })
+
 const PageHeader: FC<PropsWithChildren> = ({ children }) => {
   return (
     <>
@@ -16,10 +20,21 @@ const PageHeader: FC<PropsWithChildren> = ({ children }) => {
         component="header"
         sx={{
           textAlign: "center",
+          // The repeated "&" outranks the spacing that the page's own Stack puts around the header.
+          // Below lg the page has 32px above the header, which is halved here.
+          [`${LOW} and (max-width: 1199.95px)`]: { "&&&": { marginTop: "-16px" } },
+          ...low({
+            "&&&": { marginBottom: "-12px" },
+            "& > :not(style) ~ :not(style)": { marginTop: "8px" },
+            // What a page adds: its own words, then its buttons.
+            "& > p": { fontSize: "1rem" },
+            "& > :last-child:not(p)": { marginTop: "12px" },
+          }),
         }}
         spacing={3}
       >
-        <Box>
+        {/* In a low window the name has its own line, and the title and company share the next one. */}
+        <Box sx={low({ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "baseline", columnGap: "0.4em" })}>
           <Typography
             level="h1"
             fontWeight={900}
@@ -28,12 +43,13 @@ const PageHeader: FC<PropsWithChildren> = ({ children }) => {
               [theme.breakpoints.up("sm")]: {
                 fontSize: scaled(4),
               },
+              ...low({ fontSize: scaled(2.25), width: "100%" }),
             })}
           >
             Andrew Smith
           </Typography>
           {/* On phones and with enlarged text, the text can need more room than the margins leave. Centering spills it evenly to both sides; the default spills it all to the right. */}
-          <Divider sx={{ mx: "4rem", justifyContent: "center" }}>
+          <Divider sx={{ mx: "4rem", justifyContent: "center", ...low({ display: "contents", "&::before, &::after": { display: "none" } }) }}>
             <Typography
               level="body-lg"
               sx={(theme) => ({
@@ -47,6 +63,7 @@ const PageHeader: FC<PropsWithChildren> = ({ children }) => {
                   lineHeight: scaled(3),
                   marginTop: `calc(-${SCALE} * ${theme.spacing(1)})`,
                 },
+                ...low({ fontSize: scaled(1.5), lineHeight: 1.35, marginTop: 0, maxWidth: "100%" }),
               })}
             >
               {profile.currentRole.title}
@@ -59,6 +76,7 @@ const PageHeader: FC<PropsWithChildren> = ({ children }) => {
               [theme.breakpoints.up("sm")]: {
                 fontSize: scaled(1.5),
               },
+              ...low({ fontSize: scaled(1.125), lineHeight: 1.35 }),
             })}
           >
             @ {profile.currentRole.company}
