@@ -1,0 +1,69 @@
+import { waitForStartup } from "../support/commands"
+
+// Asked for: on an open page, changing only the # part of the address moves the
+// reader to that part.
+describe("changing only the # part of the address", () => {
+  const roles = ["medseek-2011-02", "daxko-2011-08"]
+
+  const scrollTo = (top: number) =>
+    cy.window().then((page) => {
+      page.scrollTo({ top, behavior: "instant" })
+      expect(page.scrollY, "scrolled to").to.equal(top)
+    })
+  // Run by the page itself. Chrome scrolls at another moment for a change that
+  // comes from outside the page, and that hides the fault.
+  const changeTo = (part: string) => cy.window().then((page) => page.setTimeout(`location.hash = "${part}"`))
+  const expectAt = (top: number) => cy.window().should((page) => expect(page.scrollY, "scrolled to").to.be.closeTo(top, 1))
+  const expectBelowBars = (id: string) =>
+    cy.get(`[id="${id}"]`).should(([role]) => {
+      const bar = role.ownerDocument.querySelector("[data-resume-tools]")!.getBoundingClientRect()
+      expect(role.getBoundingClientRect().top, `top of ${id}`).to.be.within(bar.bottom - 1, bar.bottom + 20)
+    })
+
+  beforeEach(() => {
+    cy.viewport(1280, 800)
+    cy.visit("/resume")
+    waitForStartup()
+  })
+
+  it("goes to that part every time, also to one that a search hides", () => {
+    for (const role of [...roles, ...roles]) {
+      scrollTo(150)
+      changeTo(role)
+      expectBelowBars(role)
+    }
+
+    cy.get("[data-resume-tools] input").type("rovo")
+    cy.get(`[id="${roles[0]}"]`).should("not.exist")
+    changeTo(roles[0])
+    expectBelowBars(roles[0])
+  })
+
+  it("goes back and forward to where each part was left", () => {
+    changeTo(roles[0])
+    expectBelowBars(roles[0])
+    scrollTo(300)
+    changeTo(roles[1])
+    expectBelowBars(roles[1])
+    scrollTo(500)
+
+    cy.window().then((page) => page.history.back())
+    cy.location("hash").should("eq", `#${roles[0]}`)
+    expectAt(300)
+    cy.window().then((page) => page.history.forward())
+    cy.location("hash").should("eq", `#${roles[1]}`)
+    expectAt(500)
+  })
+
+  it("stays in place for #connect, which opens Connect over the page", () => {
+    for (const top of [300, 400]) {
+      scrollTo(top)
+      changeTo("connect")
+      cy.get("#command-palette").should("be.visible")
+      expectAt(top)
+      cy.get('#command-palette button[aria-label="Close"]').click()
+      cy.get("#command-palette").should("not.be.visible")
+      expectAt(top)
+    }
+  })
+})
