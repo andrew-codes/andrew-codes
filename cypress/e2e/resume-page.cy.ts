@@ -1,6 +1,6 @@
 import { resume } from "../../app/data/resume"
 import { resumeHref } from "../../app/libs/resume"
-import { enlargeText } from "../support/text"
+import { drawnTexts, enlargeText } from "../support/text"
 
 // Intent: "I want users to be able ot read it online without opening it as a
 // PDF", with a way to download and search it that also shows outside the
@@ -12,6 +12,18 @@ const readable = async (body: BodyInit) => {
   const text = new TextDecoder().decode(bytes)
   if (!text.startsWith("data=")) return text
   return new TextDecoder().decode(Uint8Array.from(atob(decodeURIComponent(text.slice(5))), (char) => char.charCodeAt(0)))
+}
+
+// A recording packet gzips parts of itself, each kept as a string of bytes.
+const unpacked = async (text: string) => {
+  const inner: Promise<string>[] = []
+  const walk = (value: unknown) => {
+    if (typeof value === "string") {
+      if (value.startsWith("\u001f\u008b")) inner.push(readable(Uint8Array.from(value, (char) => char.charCodeAt(0))))
+    } else if (value && typeof value === "object") Object.values(value).forEach(walk)
+  }
+  if (text.startsWith("{") || text.startsWith("[")) walk(JSON.parse(text))
+  return [text, ...(await Promise.all(inner))].join("\n")
 }
 
 describe("resume page", () => {
@@ -162,17 +174,31 @@ describe("resume page", () => {
       expect(clear.width).to.be.at.least(44)
       expect(clear.height).to.be.at.least(44)
     })
-    tools().contains("a", "PDF").should("be.visible")
+    // The word itself is drawn, beside its icon, and not only the button.
+    tools()
+      .contains("a", "PDF")
+      .should(([button]) => {
+        const box = button.getBoundingClientRect()
+        const [label] = drawnTexts(button).filter(({ text }) => text.data === "PDF")
+        expect(label.right - label.left, 'width of "PDF"').to.be.at.least(30)
+        expect(label.right, 'right edge of "PDF"').to.be.at.most(Math.min(box.right, 280))
+        expect(button.querySelector("svg")!.getBoundingClientRect().right, "icon before the word").to.be.at.most(label.left)
+      })
     cy.document().then((page) => expect(page.documentElement.scrollWidth).to.be.at.most(280))
   })
 
   it("sends none of the words typed in its search to analytics", () => {
     const sent: string[] = []
     // Answered here, as the whole suite's analytics requests are, so that nothing reaches the live service.
-    // The live service's settings turn on the capture of clicks, which reads the text clicked.
-    cy.intercept("/afph/**", (request) => {
-      const settings = /\/(flags\/|config(\?|$))/.test(request.url)
-      request.reply({ statusCode: settings ? 200 : 404, headers: { "server-timing": "cypress" }, body: settings ? { autocapture_opt_out: false, featureFlags: {}, supportedCompression: [] } : "" })
+    // The live service's settings turn on the capture of clicks, which reads the text clicked, and the recording of the screen.
+    // The recorder is the installed one.
+    cy.task<string>("analyticsRecorder").then((recorder) => {
+      cy.intercept("/afph/**", (request) => {
+        const headers = { "server-timing": "cypress" }
+        if (/recorder\.js/.test(request.url)) return request.reply({ statusCode: 200, headers: { ...headers, "content-type": "application/javascript" }, body: recorder })
+        const settings = /\/(flags\/|config(\?|$))/.test(request.url)
+        request.reply({ statusCode: settings ? 200 : 404, headers, body: settings ? { autocapture_opt_out: false, sessionRecording: { endpoint: "/s/" }, featureFlags: {}, supportedCompression: [] } : "" })
+      })
     })
     cy.visit("/resume", {
       onBeforeLoad: (win) => {
@@ -185,7 +211,10 @@ describe("resume page", () => {
         const keep = (url: unknown, body?: unknown) => {
           if (!String(url).includes("/afph/")) return
           sent.push(String(url))
-          if (body) readable(body as BodyInit).then((text) => sent.push(text))
+          if (body)
+            readable(body as BodyInit)
+              .then(unpacked)
+              .then((text) => sent.push(text))
         }
         const { fetch, XMLHttpRequest } = win
         win.fetch = (input, init) => {
@@ -211,14 +240,19 @@ describe("resume page", () => {
     })
 
     search().type("zzqxvunmatched{enter}")
-    // It repeats the words, so it is left out of what analytics records of the screen, which this run cannot see.
-    status().should("contain.text", "zzqxvunmatched").and("have.class", "ph-no-capture").click()
+    // It repeats the words, so neither a click on it nor the recording of the screen may hold it.
+    status().should("contain.text", "zzqxvunmatched").click()
     // A click that analytics does record, made while the words are there: its event shows that reports were read.
     cy.get("[data-page-menu]").click()
     cy.get("body").type("{esc}")
     cy.get('button[aria-label="Clear search"]').click()
 
     cy.wrap(sent, { timeout: 10000 }).should((requests) => expect(requests.join("\n"), "the click was reported").to.contain('"event":"$autocapture"'))
+    // The recording was read: it holds the page's own text.
+    cy.wrap(sent, { timeout: 10000 }).should((requests) => {
+      const recorded = requests.filter((text) => text.includes('"$snapshot"')).join("\n")
+      expect(recorded, "the screen was recorded").to.contain("Professional experience")
+    })
     cy.wait(4000)
     cy.then(() => expect(sent.join("\n")).to.not.contain("zzqxv"))
   })

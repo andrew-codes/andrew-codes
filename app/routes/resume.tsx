@@ -106,7 +106,7 @@ const Tools = ({ query, onSearch }: { query: string; onSearch: (query: string) =
           "@media print": { display: "none" },
         }}
       >
-        <Box sx={{ display: "flex", alignItems: "stretch", gap: 1.5, "@container (max-width: 13em)": { gap: 1 } }}>
+        <Box sx={{ display: "flex", alignItems: "stretch", gap: 1.5, "@container (max-width: 13em)": { gap: 0.75, mx: -2 } }}>
           <SearchField label="Search this resume" value={query} onChange={onSearch} />
           <Button
             component="a"
@@ -118,8 +118,8 @@ const Tools = ({ query, onSearch }: { query: string; onSearch: (query: string) =
               flexShrink: 0,
               minHeight: 44,
               "&:hover, &:active": { backgroundColor: "#a34f2f", color: "#ffffff" },
-              // Where the typed words would have no room, the button is its icon alone. Its name stays.
-              "@container (max-width: 13em)": { minWidth: 44, p: 0, fontSize: 0, "& > span:first-of-type": { m: 0 } },
+              // Tighter where the typed words would have no room. "PDF" stays beside the icon.
+              "@container (max-width: 13em)": { minWidth: 44, px: 0.75, "& > span:first-of-type": { mr: 0.25 }, "& svg": { fontSize: 18 } },
             }}
           >
             {/* A phone has room for "PDF" beside the icon. The button's name stays whole. */}
