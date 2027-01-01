@@ -227,23 +227,19 @@ describe("what the readers give", () => {
     expect(passed).toEqual([])
   })
 
-  const altered = resumes.map(({ seed, tokens, companies }) => {
-    const r = random(seed + 1_000_000)
-    return Object.fromEntries(READERS.map((reader) => [reader, defects(r, tokens, companies)]))
-  })
-
-  // The time left is the rules judging every case, so each reader's cases have a
-  // limit of their own.
-  it.each(READERS)("is refused when %s alone does not, whatever the defect", { timeout: 120_000 }, (reader) => {
+  it("is refused for any one reader that does not, whatever the defect", { timeout: 120_000 }, () => {
     const passed: string[] = []
     const kinds = new Set<string>()
-    for (const [index, { seed, data, readings }] of resumes.entries())
-      for (const [kind, text] of altered[index][reader]) {
-        kinds.add(kind)
-        const findings = checkReadings({ ...readings, [reader]: text }, data)
-        expect(findings.join("\n")).not.toMatch(/555|0142|resume@example/)
-        if (!findings.length) passed.push(`seed ${seed}, ${reader}: ${kind}`)
-      }
+    for (const { seed, data, tokens, companies, readings } of resumes) {
+      const r = random(seed + 1_000_000)
+      for (const reader of READERS)
+        for (const [kind, text] of defects(r, tokens, companies)) {
+          kinds.add(kind)
+          const findings = checkReadings({ ...readings, [reader]: text }, data)
+          expect(findings.join("\n")).not.toMatch(/555|0142|resume@example/)
+          if (!findings.length) passed.push(`seed ${seed}, ${reader}: ${kind}`)
+        }
+    }
 
     expect(passed).toEqual([])
     expect([...kinds].sort()).toEqual([
