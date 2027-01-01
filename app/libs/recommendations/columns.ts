@@ -28,18 +28,24 @@ const watchColumns = (list: HTMLElement & { stopColumns?: () => void }, place: t
   const sizes = () => cards.map((card) => `${card.offsetWidth}x${card.offsetHeight}`).join()
   let arranged = ""
 
-  const arrange = () => {
-    const linked = cards.find((card) => `#${card.id}` === view.location.hash)
-    const before = linked?.getBoundingClientRect().top ?? 0
-    // Where a link to the card puts it: below the sticky header, or as near as the end of the page allows.
-    const stop = linked ? parseFloat(view.getComputedStyle(root).scrollPaddingTop) + parseFloat(view.getComputedStyle(linked).scrollMarginTop) : 0
-    const atLink = linked !== undefined && (Math.abs(before - stop) < 2 || (view.scrollY > 0 && before > stop && view.scrollY + view.innerHeight >= root.scrollHeight - 2))
+  // The card that the address names, where a link to it puts it: below the sticky header, or as near as the end of the page allows.
+  const linked = () => cards.find((card) => `#${card.id}` === view.location.hash)
+  let held = false
+  // Noted on each scroll, so that a card which later text pushes away from there is brought back, unless the reader has scrolled on.
+  const note = () => {
+    const card = linked()
+    if (!card) return void (held = false)
+    const top = card.getBoundingClientRect().top
+    const stop = parseFloat(view.getComputedStyle(root).scrollPaddingTop) + parseFloat(view.getComputedStyle(card).scrollMarginTop)
+    held = Math.abs(top - stop) < 2 || (view.scrollY > 0 && top > stop && view.scrollY + view.innerHeight >= root.scrollHeight - 2)
+  }
 
-    list.removeAttribute("data-placed")
+  const arrange = () => {
     // A media query cannot see this size, and an author's line covers too much at it.
     list.toggleAttribute("data-large-text", parseFloat(view.getComputedStyle(root).fontSize) >= 24)
     const style = view.getComputedStyle(list)
-    if (style.gridTemplateColumns.split(" ").length === 2) {
+    // CSS decides the columns. A placed card is as wide as a column of the grid, so its height can be read where it is.
+    if (style.getPropertyValue("--columns").trim() === "2") {
       const { tops, height } = place(
         cards.map((card) => card.getBoundingClientRect().height),
         parseFloat(style.rowGap),
@@ -47,9 +53,9 @@ const watchColumns = (list: HTMLElement & { stopColumns?: () => void }, place: t
       cards.forEach((card, index) => card.style.setProperty("--top", `${tops[index]}px`))
       list.style.setProperty("--height", `${height}px`)
       list.setAttribute("data-placed", "")
-    }
+    } else list.removeAttribute("data-placed")
     arranged = sizes()
-    if (atLink) view.scrollBy({ top: linked.getBoundingClientRect().top - before, behavior: "instant" })
+    if (held) linked()?.scrollIntoView({ behavior: "instant" })
   }
 
   let frame = 0
@@ -61,12 +67,15 @@ const watchColumns = (list: HTMLElement & { stopColumns?: () => void }, place: t
     frame = view.requestAnimationFrame(observe)
   })
   const observe = () => cards.forEach((card) => observer.observe(card))
+  note()
+  view.addEventListener("scroll", note, { passive: true })
   arrange()
   observe()
 
   list.stopColumns = () => {
     view.cancelAnimationFrame(frame)
     observer.disconnect()
+    view.removeEventListener("scroll", note)
   }
   return list.stopColumns
 }

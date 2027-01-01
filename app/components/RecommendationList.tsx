@@ -39,7 +39,8 @@ const RecommendationList: FC<{
   }, [key, hash, linksTo, state])
 
   return (
-    <div>
+    // The list counts its columns by this box's width, in rem, so that large text gets one.
+    <Box sx={{ containerType: "inline-size" }}>
       <Box
         ref={list}
         // The first script places the cards before React reads them.
@@ -48,8 +49,10 @@ const RecommendationList: FC<{
           display: "grid",
           gap: 2,
           alignItems: "start",
-          // Never three columns: each takes at least 40% of the row.
-          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, max(22rem, 40%)), 1fr))",
+          // Never three columns. Two columns of 22rem and the gap between them are 45rem.
+          "--columns": "1",
+          gridTemplateColumns: "minmax(0, 1fr)",
+          "@container (min-width: 45rem)": { "--columns": "2", gridTemplateColumns: "repeat(2, minmax(0, 1fr))" },
           [oddLast]: { gridColumn: "1 / -1" },
           // Print has no script to follow its page size, so it keeps the grid's rows.
           "@media screen": {
@@ -65,7 +68,7 @@ const RecommendationList: FC<{
         ))}
       </Box>
       {!hydrated && <script dangerouslySetInnerHTML={{ __html: placeBeforeScriptsLoad }} />}
-    </div>
+    </Box>
   )
 }
 
