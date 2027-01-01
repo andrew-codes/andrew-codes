@@ -16,9 +16,7 @@ Use `yarn` (not npm). The project uses Yarn 4.x with PnP-style workspaces.
 
 ```bash
 yarn start          # dev server (nodemon)
-yarn build          # full production build (runs clean, remix, server, and post-build steps)
-yarn build/client    # react-router build only
-yarn build/server   # Express server build only
+yarn build          # production build: clears the build and cache folders, then runs react-router build
 yarn lint           # eslint
 yarn test           # vitest (unit tests; see app/**/__tests__/*.test.{ts,tsx})
 yarn check:resume   # checks the resume PDF, or a PDF at a given path, for ATS readability
