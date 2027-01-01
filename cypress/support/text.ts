@@ -7,6 +7,17 @@ export const textLines = (element: HTMLElement | Text) => {
   return Array.from(range.getClientRects(), ({ left, right, top, bottom }) => ({ left, right, top, bottom, center: (left + right) / 2 }))
 }
 
+// Every piece of text in the element, once for each line it is drawn on.
+export const drawnTexts = (element: HTMLElement) => {
+  const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  const drawn: (ReturnType<typeof textLines>[number] & { text: Text })[] = []
+  while (walker.nextNode()) {
+    const text = walker.currentNode as Text
+    drawn.push(...textLines(text).map((line) => ({ ...line, text })))
+  }
+  return drawn
+}
+
 // Doubles the text size of the open page, as a browser font size of 200% does.
 // An adopted sheet, because React removes an inline style from <html> shortly
 // after the page loads.

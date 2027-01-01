@@ -1,5 +1,5 @@
 import { namesOf, pressShiftTab, ringedIn } from "../support/accessibility"
-import { enlargeText, setBrowserTextSize, textLines } from "../support/text"
+import { drawnTexts, enlargeText, setBrowserTextSize, textLines } from "../support/text"
 
 // Space presses a button here, because the Enter of cy.press() does not press the button that has the focus. It does follow a link.
 const { TAB, SPACE, ESC, ENTER } = Cypress.Keyboard.Keys
@@ -30,17 +30,6 @@ const tabToFirstPicture = () => {
   linkBeforeFirstPicture().focus()
   cy.press(TAB)
   firstPictureButton().should("have.focus")
-}
-
-// Every piece of text in the element, once for each line it is drawn on.
-const drawnTexts = (element: HTMLElement) => {
-  const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-  const drawn: (ReturnType<typeof textLines>[number] & { text: Text })[] = []
-  while (walker.nextNode()) {
-    const text = walker.currentNode as Text
-    drawn.push(...textLines(text).map((line) => ({ ...line, text })))
-  }
-  return drawn
 }
 
 // Only Chromium has the command that sets its text size.

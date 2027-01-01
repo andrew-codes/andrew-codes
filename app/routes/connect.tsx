@@ -53,6 +53,7 @@ const smallButton = { px: 1, "@media (max-width: 359px)": { px: 0.5, "--Button-g
 
 const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
   <Stack
+    component="main"
     direction="column"
     alignItems="center"
     sx={{

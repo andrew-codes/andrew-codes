@@ -54,47 +54,49 @@ const HomeRoute = () => {
         </Typography>
         <CallToAction />
       </PageHeader>
-      <Section cards>
-        <SectionHeader title="Recommendations" fitScreen>
-          <Button
-            variant="plain"
-            component={RemixLink}
-            to="/recommendations"
-            size="sm"
-            sx={{
-              height: "1rem",
-            }}
-          >
-            View All
-          </Button>
-        </SectionHeader>
-        <Stack direction="column" spacing={2}>
-          {featuredRecommendations.map((recommendation) => (
-            <RecommendationCard key={recommendation.id} recommendation={recommendation} />
-          ))}
-        </Stack>
-      </Section>
-      <Divider />
-      <Section cards>
-        <SectionHeader title="Latest Posts">
-          <Button
-            variant="plain"
-            component={RemixLink}
-            to="/posts"
-            size="sm"
-            sx={{
-              height: "1rem",
-            }}
-          >
-            View All
-          </Button>
-        </SectionHeader>
-        <Stack direction="row" flexWrap="wrap" gap={2} justifyContent="space-between">
-          {posts.map((post) => (
-            <PostCard key={post.slug} post={post} />
-          ))}
-        </Stack>
-      </Section>
+      <Stack component="main" direction="column" spacing={4}>
+        <Section cards>
+          <SectionHeader title="Recommendations" fitScreen>
+            <Button
+              variant="plain"
+              component={RemixLink}
+              to="/recommendations"
+              size="sm"
+              sx={{
+                height: "1rem",
+              }}
+            >
+              View All
+            </Button>
+          </SectionHeader>
+          <Stack direction="column" spacing={2}>
+            {featuredRecommendations.map((recommendation) => (
+              <RecommendationCard key={recommendation.id} recommendation={recommendation} />
+            ))}
+          </Stack>
+        </Section>
+        <Divider />
+        <Section cards>
+          <SectionHeader title="Latest Posts">
+            <Button
+              variant="plain"
+              component={RemixLink}
+              to="/posts"
+              size="sm"
+              sx={{
+                height: "1rem",
+              }}
+            >
+              View All
+            </Button>
+          </SectionHeader>
+          <Stack direction="row" flexWrap="wrap" gap={2} justifyContent="space-between">
+            {posts.map((post) => (
+              <PostCard key={post.slug} post={post} />
+            ))}
+          </Stack>
+        </Section>
+      </Stack>
     </Stack>
   )
 }

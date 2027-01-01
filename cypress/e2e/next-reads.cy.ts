@@ -1,6 +1,6 @@
 // Asked for: every post ends with "Read next" and one or two post cards, two in a row from 600px wide and stacked below, left out in print, with the same links in the post's markdown twin.
 
-import { enlargeText, textLines } from "../support/text"
+import { drawnTexts, enlargeText } from "../support/text"
 
 const section = () => cy.get('section[aria-labelledby="read-next"]')
 
@@ -114,11 +114,12 @@ describe("the end of a post", () => {
             .should(($cards) => {
               $cards.each((_, card) => {
                 const { left, right } = card.getBoundingClientRect()
-                const texts = Array.from(card.querySelectorAll<HTMLElement>(".MuiTypography-root, time, a")).filter((element) => element.textContent)
+                // Read more ends with the post's title, which is clipped on screen but which screen readers still read.
+                const texts = drawnTexts(card).filter(({ text }) => getComputedStyle(text.parentElement!).clip !== "rect(0px, 0px, 0px, 0px)")
                 expect(getComputedStyle(card.querySelector("time")!).fontSize, "enlarged text").to.equal("24px")
-                texts.flatMap(textLines).forEach((line) => {
-                  expect(line.left, `left edge of text in a card on ${path}`).to.be.at.least(left - 0.5)
-                  expect(line.right, `right edge of text in a card on ${path}`).to.be.at.most(right + 0.5)
+                texts.forEach((line) => {
+                  expect(line.left, `left edge of "${line.text.data}" in a card on ${path}`).to.be.at.least(left - 0.5)
+                  expect(line.right, `right edge of "${line.text.data}" in a card on ${path}`).to.be.at.most(right + 0.5)
                 })
               })
               const page = $cards[0].ownerDocument.documentElement
