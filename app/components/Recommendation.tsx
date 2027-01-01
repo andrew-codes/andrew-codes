@@ -169,7 +169,8 @@ const Recommendation: FC<
           </Box>
         </Stack>
       </Box>
-      <Box sx={{ minWidth: 0, textAlign: "left", overflowWrap: "break-word", "& > :not(:last-of-type)": { marginBottom: 2 } }}>{children}</Box>
+      {/* The fallback keeps the text, and so the cards below, nearly still when the font arrives. */}
+      <Box sx={{ minWidth: 0, textAlign: "left", overflowWrap: "break-word", "& .MuiTypography-root": { fontFamily: 'Lato, "Lato Fallback", sans-serif' }, "& > :not(:last-of-type)": { marginBottom: 2 } }}>{children}</Box>
     </Box>
   </Card>
 )
