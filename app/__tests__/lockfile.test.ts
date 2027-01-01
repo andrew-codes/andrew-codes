@@ -7,8 +7,10 @@ import { describe, expect, it } from "vitest"
 // Vulnerable ranges are the union of the tracked alerts' published ranges, as
 // [from, below) pairs: tar 325-334, 341-350 and 352-354 (below 8.0.2), cross-spawn 336,
 // 351 and 357 (7.0.0 up to 7.1.1), dompurify 335 and 337 (below 3.5.0), semver
-// 355 (6.x) and 356 (7.x), and ws 340 (8.0.0 up to 8.23.0). GitHub auto-dismissed
-// 340 as a development-only dependency, but ws still runs in wrangler's local
+// 355 (6.x) and 356 (7.x), ws 340, 373 and 376 (8.x) and 372 and 375 (7.x),
+// js-yaml 368 (3.x) and 369 (4.x), glob 360, 361 and 374 (10.4.0 up to 15.0.5),
+// minimatch 359 (11.x), and ua-parser-js 358 (2.x). GitHub auto-dismissed 340
+// as a development-only dependency, but ws still runs in wrangler's local
 // dev server, so it is held to the same rule. A package that is absent, or
 // resolved on a major no alert names, is not flagged, so removing a package or
 // moving to a new major stays allowed.
@@ -20,7 +22,17 @@ const VULNERABLE: Record<string, [string, string][]> = {
     ["6.0.0", "6.3.2"],
     ["7.0.0", "7.8.6"],
   ],
-  ws: [["8.0.0", "8.23.0"]],
+  ws: [
+    ["7.0.0", "7.5.16"],
+    ["8.0.0", "8.23.4"],
+  ],
+  "js-yaml": [
+    ["3.0.0", "3.15.3"],
+    ["4.0.0", "4.3.3"],
+  ],
+  glob: [["10.4.0", "15.0.5"]],
+  minimatch: [["11.0.0", "11.0.25"]],
+  "ua-parser-js": [["2.0.0", "2.0.11"]],
 }
 
 type Core = [number, number, number]
@@ -69,7 +81,7 @@ const vulnerableResolutions = (lock: string) => {
 }
 
 describe("yarn.lock", () => {
-  it("resolves no flagged version of tar, cross-spawn, semver, dompurify or ws", () => {
+  it("resolves no flagged version", () => {
     const lock = readFileSync(join(process.cwd(), "yarn.lock"), "utf8")
     expect(vulnerableResolutions(lock)).toEqual([])
   })
@@ -91,18 +103,20 @@ describe("yarn.lock", () => {
     expect(vulnerableResolutions(before)).toEqual(["cross-spawn@7.0.6", "dompurify@3.4.16", "semver@6.3.1", "semver@7.5.4", "semver@7.7.4", "tar@7.5.23"])
   })
 
-  // Resolution lines copied from main's yarn.lock before wrangler 4.176.2:
-  // miniflare pinned ws 8.21.0, and chrome-remote-interface's ws 7.x is
-  // outside alert 340's range.
-  it("flags wrangler 4.165.0's ws and leaves ws 7.x alone", () => {
-    const before = ['  resolution: "ws@npm:8.21.0"', '  resolution: "ws@npm:7.5.14"'].join("\n")
-    expect(vulnerableResolutions(before)).toEqual(["ws@8.21.0"])
+  // Resolution lines copied from main's yarn.lock before alerts 358 to 376 were
+  // fixed. minimatch 3.1.5 is on a major that alert 359 does not name.
+  it("flags both ws and both js-yaml lines, glob, minimatch 11 and ua-parser-js", () => {
+    const before = ["glob@npm:14.0.6", "js-yaml@npm:3.15.2", "js-yaml@npm:4.3.2", "minimatch@npm:11.0.9", "minimatch@npm:3.1.5", "ua-parser-js@npm:2.0.10", "ws@npm:7.5.14", "ws@npm:8.23.1"]
+      .map((locator) => `  resolution: "${locator}"`)
+      .join("\n")
+    expect(vulnerableResolutions(before)).toEqual(["glob@14.0.6", "js-yaml@3.15.2", "js-yaml@4.3.2", "minimatch@11.0.9", "ua-parser-js@2.0.10", "ws@7.5.14", "ws@8.23.1"])
   })
 
-  // 8.22.2 is the last ws release before the fix; 8.23.0 is the first fixed one.
-  it("flags ws up to the last release before 8.23.0 and accepts 8.23.0", () => {
-    const lock = ['  resolution: "ws@npm:8.22.2"', '  resolution: "ws@npm:8.23.0"'].join("\n")
-    expect(vulnerableResolutions(lock)).toEqual(["ws@8.22.2"])
+  // 7.5.15 and 8.23.3 are the last ws releases before the fixes, and 7.5.16 and
+  // 8.23.4 the first fixed ones.
+  it("flags ws up to the last release before each fix and accepts the fix", () => {
+    const lock = ["ws@npm:7.5.15", "ws@npm:7.5.16", "ws@npm:8.23.3", "ws@npm:8.23.4"].map((locator) => `  resolution: "${locator}"`).join("\n")
+    expect(vulnerableResolutions(lock)).toEqual(["ws@7.5.15", "ws@8.23.3"])
   })
 
   it("handles aliases, patched locators, prereleases and safe new majors", () => {
