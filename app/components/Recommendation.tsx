@@ -67,7 +67,8 @@ const Recommendation: FC<
         <span style={visuallyHidden}>{name}’s recommendation</span>
       </Link>
     )}
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 1, [wideCard]: { flexDirection: "row", gap: 3 } }}>
+    {/* The LinkedIn target reaches below the title's line, and no words may lie under it. */}
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, [wideCard]: { flexDirection: "row", gap: 3 } }}>
       <Box
         data-author=""
         sx={{
@@ -76,9 +77,9 @@ const Recommendation: FC<
           alignItems: "flex-start",
           columnGap: 2,
           rowGap: 1,
-          // Room between the photo and the sticky header, without moving anything at rest.
-          marginTop: "-8px",
-          paddingBlock: "8px 0",
+          // Room around the author's line when it is stuck, without moving anything at rest.
+          marginBlock: "-8px",
+          paddingBlock: "8px",
           // A press passes through the author's line to the card's link below it.
           ...(href && { pointerEvents: "none", "& a": { pointerEvents: "auto" } }),
           [wideCard]: { flex: "0 0 19rem", alignSelf: "flex-start" },
@@ -95,7 +96,8 @@ const Recommendation: FC<
               top: "100%",
               left: 0,
               right: 0,
-              height: "12px",
+              // No taller than keeps it off the first line at rest.
+              height: "8px",
               background: "linear-gradient(var(--joy-palette-background-surface), transparent)",
               pointerEvents: "none",
             },

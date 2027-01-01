@@ -56,6 +56,8 @@ describe("recommendations with text enlarged to 200%", () => {
               .find(":visible")
               // A home card's link covers the card's padding too.
               .not("[data-card-link]")
+              // A phone's LinkedIn target reaches into the padding too. Its icon, checked here as its child, does not.
+              .not('a[href*="linkedin.com/in/"]')
               .each((_, element) => {
                 expect(element.getBoundingClientRect().right, `right edge of "${element.textContent}" in ${label}`).to.be.at.most(contentRight + 0.5)
               })

@@ -87,12 +87,11 @@ describe("recommendations page", () => {
   it("rings the card that the address names, below the sticky header", () => {
     cy.viewport(1440, 900)
     for (const order of ["", "?priority=featured"]) {
-      cy.visit(`/recommendations${order}`)
-      expectColumns(2)
       recommendations.forEach(({ id }) => {
-        cy.window().then((page) => {
-          page.location.hash = id
-        })
+        // Each address is opened as a shared link is: from another page, with no scroll position saved.
+        cy.visit("/privacy")
+        cy.visit(`/recommendations${order}#${id}`, { onBeforeLoad: (page) => page.sessionStorage.clear() })
+        expectColumns(2)
         cy.get("[data-linked]").should("have.length", 1).and("have.attr", "id", id).and("have.css", "outline-style", "solid")
         cy.get("[data-linked]").should(([card]) => {
           const page = card.ownerDocument.documentElement
@@ -117,9 +116,11 @@ describe("recommendations page", () => {
   })
 
   it("keeps the author below the sticky header while their text scrolls, unless the window is low", () => {
-    const authorTop = (expected: (top: number) => void) =>
-      cy.get('[id="darnell-brown"] [data-author]').should(([author]) => expected(author.getBoundingClientRect().top))
-    for (const { height, stays } of [{ height: 700, stays: true }, { height: 400, stays: false }]) {
+    const authorTop = (expected: (top: number) => void) => cy.get('[id="darnell-brown"] [data-author]').should(([author]) => expected(author.getBoundingClientRect().top))
+    for (const { height, stays } of [
+      { height: 700, stays: true },
+      { height: 400, stays: false },
+    ]) {
       cy.viewport(390, height)
       cy.visit("/recommendations")
       cy.get('[id="darnell-brown"]').then(([card]) => {
@@ -144,6 +145,65 @@ describe("recommendations page", () => {
   })
 })
 
+// The browser's own Enter: a link ignores the one that cy.type makes up.
+const pressEnter = () =>
+  cy.then(async () => {
+    const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" }
+    await Cypress.automation("remote:debugger:protocol", { command: "Input.dispatchKeyEvent", params: { type: "keyDown", ...key } })
+    await Cypress.automation("remote:debugger:protocol", { command: "Input.dispatchKeyEvent", params: { type: "keyUp", ...key } })
+  })
+
+// Asked for: on the home page, a press anywhere on a card opens that
+// recommendation on its page, and Back returns.
+describe("a recommendation card on the home page", () => {
+  const featured = recommendations.filter((recommendation) => recommendation.featured)
+
+  ;[
+    { device: "computer", width: 1440 },
+    { device: "phone", width: 390 },
+  ].forEach(({ device, width }) => {
+    ;["mouse", "keyboard"].forEach((way) => {
+      it(`opens its own card by ${way} at a ${device}'s width, and Back returns`, () => {
+        cy.viewport(width, 900)
+        cy.visit("/")
+        // Before React loads, the link loads a page as any link does, and the focus stays at its start. The list's script goes once it has.
+        cy.get("[data-recommendation]").parent().siblings("script").should("not.exist")
+        featured.forEach(({ id, author }) => {
+          if (way === "mouse") cy.get(`[id="${id}"]`).scrollIntoView().click()
+          else {
+            cy.get(`[id="${id}"] [data-card-link]`).focus()
+            pressEnter()
+          }
+
+          cy.location("pathname").should("equal", "/recommendations")
+          cy.location("hash").should("equal", `#${id}`)
+          cy.get("[data-linked]").should("have.attr", "id", id).and("have.css", "outline-style", "solid")
+          cy.focused().should("have.text", author.name).and("match", "h3")
+          cy.get("[data-card-link]").should("not.exist")
+
+          cy.go("back")
+          cy.location("pathname").should("equal", "/")
+          cy.get("[data-card-link]").should("have.length", featured.length)
+        })
+      })
+    })
+  })
+
+  it("leaves a press on the author's LinkedIn link to that link", () => {
+    cy.viewport(1440, 900)
+    cy.visit("/")
+    featured.forEach(({ id }) => {
+      cy.get(`[id="${id}"] a[href*="linkedin.com/in/"]`)
+        .scrollIntoView()
+        .should(([link]) => {
+          const box = link.getBoundingClientRect()
+          const pressed = link.ownerDocument.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2)
+          expect(link.contains(pressed)).to.equal(true)
+        })
+    })
+  })
+})
+
 // Asked for: each recommendation links to its author's LinkedIn profile, on every page that shows one.
 describe("LinkedIn profile of each author", () => {
   const profileLink = 'a[href*="linkedin.com/in/"]'
@@ -161,7 +221,9 @@ describe("LinkedIn profile of each author", () => {
       cy.get(`.MuiCard-root ${profileLink}`).should("have.length", listed.length)
       listed.forEach(({ id, author }) => {
         cy.get(`[id="${id}"] ${profileLink}`).should("have.length", 1).and("have.attr", "href", author.linkedIn).and("have.attr", "target", "_blank")
-        namesOf("link", `[id="${id}"]`).should("deep.equal", [`${author.name} on LinkedIn (opens in a new tab)`])
+        // A home card is a link too.
+        const cardLink = path === "/" ? [`${author.name}’s recommendation`] : []
+        namesOf("link", `[id="${id}"]`).should("deep.equal", [...cardLink, `${author.name} on LinkedIn (opens in a new tab)`])
       })
     })
   })
@@ -186,7 +248,8 @@ describe("LinkedIn profile of each author", () => {
       profiled.forEach(({ id, author }) => {
         namesOf("link", `[id="${id}"]`).should("deep.equal", [`${author.name} on LinkedIn (opens in a new tab)`])
         cy.get(`[id="${id}"]`)
-          .scrollIntoView()
+          // As a link to the card does, which leaves the author's line where it rests. Cypress's own command puts the card under the header.
+          .then(([card]) => card.scrollIntoView({ behavior: "instant" }))
           .should(($card) => {
             const [link] = $card.find<HTMLElement>(profileLink)
             const box = link.getBoundingClientRect()
@@ -194,7 +257,13 @@ describe("LinkedIn profile of each author", () => {
             expect(box.height, `height of the link of ${id}`).to.be.at.least(44)
             const middle = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
             // Just inside each edge of the square, because a point on the edge itself can belong to what is next to it.
-            for (const [x, y] of [[0, 0], [-21, -21], [21, -21], [-21, 21], [21, 21]]) {
+            for (const [x, y] of [
+              [0, 0],
+              [-21, -21],
+              [21, -21],
+              [-21, 21],
+              [21, 21],
+            ]) {
               const pressed = link.ownerDocument.elementFromPoint(middle.x + x, middle.y + y)
               expect(link.contains(pressed), `${x}, ${y} from the middle of the link of ${id} presses the link`).to.equal(true)
             }
