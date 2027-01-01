@@ -5,6 +5,10 @@ import Typography from "@mui/joy/Typography"
 import { FC, PropsWithChildren } from "react"
 import { profile } from "../data/profile"
 
+// One factor for the name, title and company, so that they keep their proportions when it changes.
+const SCALE = 5 / 6
+const scaled = (rem: number) => `${rem * SCALE}rem`
+
 const PageHeader: FC<PropsWithChildren> = ({ children }) => {
   return (
     <>
@@ -20,8 +24,9 @@ const PageHeader: FC<PropsWithChildren> = ({ children }) => {
             level="h1"
             fontWeight={900}
             sx={(theme) => ({
+              fontSize: scaled(2.25),
               [theme.breakpoints.up("sm")]: {
-                fontSize: "4rem",
+                fontSize: scaled(4),
               },
             })}
           >
@@ -32,15 +37,15 @@ const PageHeader: FC<PropsWithChildren> = ({ children }) => {
             <Typography
               level="body-lg"
               sx={(theme) => ({
-                fontSize: "1.5rem",
+                fontSize: scaled(1.5),
                 // The text can use the divider's margins, up to the full header width. It wraps only past that, for example with enlarged text.
                 flexShrink: 0,
                 maxWidth: "calc(100% + 8rem)",
                 whiteSpace: "normal",
                 [theme.breakpoints.up("sm")]: {
-                  fontSize: "2.25rem",
-                  lineHeight: "3rem",
-                  marginTop: `calc(-1 * ${theme.spacing(1)})`,
+                  fontSize: scaled(2.25),
+                  lineHeight: scaled(3),
+                  marginTop: `calc(-${SCALE} * ${theme.spacing(1)})`,
                 },
               })}
             >
@@ -50,8 +55,9 @@ const PageHeader: FC<PropsWithChildren> = ({ children }) => {
           <Typography
             level="body-lg"
             sx={(theme) => ({
+              fontSize: scaled(1.125),
               [theme.breakpoints.up("sm")]: {
-                fontSize: "1.5rem",
+                fontSize: scaled(1.5),
               },
             })}
           >
