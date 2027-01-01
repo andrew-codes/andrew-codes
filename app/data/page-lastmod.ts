@@ -18,17 +18,17 @@ const pageLastmod: Readonly<Record<string, PageLastmod>> = {
   "/": {
     lastmod: "2027-01-01",
     sources: ["app/routes/_index.tsx", "app/data/profile.ts", "app/data/recommendations.ts", "app/components/PageHeader.tsx"],
-    hash: "dca0a8ebac6e5b456bf3c67f618057516524b6b8e6b2ffee69b19348085b8ac7",
+    hash: "621098c71ed1a50537ee129c0f02afd0598ae3558448f8e9c1d55793bde230bd",
   },
   "/recommendations": {
     lastmod: "2026-12-31",
     sources: ["app/routes/recommendations.tsx", "app/data/recommendations.ts", "app/data/profile.ts", "app/components/PageHeader.tsx"],
-    hash: "d4d9965835d96d972e78ed0b9b8feb7255a48f2f0dffedd6cb46b3d4e22c1b99",
+    hash: "1cb303ff68d8bd8a7c749908c5830cb3cee25fb17b64a4a157cd8fc328f65261",
   },
   "/privacy": {
     lastmod: "2026-12-31",
     sources: ["app/routes/privacy.tsx", "app/data/privacy.ts"],
-    hash: "07860f3303caa2947e3d57beb1e5e13040ed0dab5bcb0dd3538c1a314168bdf4",
+    hash: "a0ac9cf519640268ebbcbf8178ea5ba9eb0531a5efe1c160e32e47a450c71ee5",
   },
 }
 

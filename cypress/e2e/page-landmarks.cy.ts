@@ -17,14 +17,16 @@ describe("every built page", () => {
         namesOf("main").then((landmarks) => {
           if (landmarks.length !== 1) problems.push(`${path}: ${landmarks.length} main landmarks`)
         })
-        // A page's header is a banner only outside the main landmark. The card page has no header.
+        // A header inside the main landmark is not a banner. The card page has no header.
         namesOf("banner").then((landmarks) => {
           const expected = path === "/connect" ? 0 : 1
           if (landmarks.length !== expected) problems.push(`${path}: ${landmarks.length} banners, not ${expected}`)
         })
         cy.document().then((page) => {
           if (!page.querySelector("main :is(h1, h2)")) problems.push(`${path}: no heading in the main landmark`)
-          if (page.querySelector(":is(h1, h2):not(main *, header *)")) problems.push(`${path}: a heading outside the banner and the main landmark`)
+          const banner = page.querySelector("header:not(article *, aside *, main *, nav *, section *)")
+          const main = page.querySelector("main")
+          if (banner && main && !(banner.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING)) problems.push(`${path}: the main landmark comes before the banner`)
           if (page.querySelector("main [data-sticky-header]")) problems.push(`${path}: the sticky header is in the main landmark`)
 
           const links = Array.from(page.querySelectorAll<HTMLElement>("a[href]"), (link) => ({ text: link.innerText.replace(/\s+/g, " ").trim(), href: link.getAttribute("href") }))

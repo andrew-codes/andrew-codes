@@ -114,12 +114,12 @@ describe("the end of a post", () => {
             .should(($cards) => {
               $cards.each((_, card) => {
                 const { left, right } = card.getBoundingClientRect()
-                // Read more ends with the post's title, clipped to nothing for screen readers only.
+                // Read more ends with the post's title, which is clipped on screen but which screen readers still read.
                 const texts = drawnTexts(card).filter(({ text }) => getComputedStyle(text.parentElement!).clip !== "rect(0px, 0px, 0px, 0px)")
                 expect(getComputedStyle(card.querySelector("time")!).fontSize, "enlarged text").to.equal("24px")
                 texts.forEach((line) => {
-                  expect(line.left, `left edge of text in a card on ${path}`).to.be.at.least(left - 0.5)
-                  expect(line.right, `right edge of text in a card on ${path}`).to.be.at.most(right + 0.5)
+                  expect(line.left, `left edge of "${line.text.data}" in a card on ${path}`).to.be.at.least(left - 0.5)
+                  expect(line.right, `right edge of "${line.text.data}" in a card on ${path}`).to.be.at.most(right + 0.5)
                 })
               })
               const page = $cards[0].ownerDocument.documentElement
