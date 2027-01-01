@@ -32,7 +32,8 @@ const Tag = styled(Link)`
   transition: 80ms cubic-bezier(0.33, 1, 0.68, 1);
   transition-property: color, background-color, border-color;
 
-  @media (hover: hover) {
+  /* Screen only: either state would put its light text on paper. */
+  @media screen and (hover: hover) {
     &:hover {
       color: #f0ede4;
       border-color: #c97a58;
@@ -40,9 +41,11 @@ const Tag = styled(Link)`
     }
   }
 
-  &:active {
-    color: #f0ede4;
-    border-color: #b85c38;
+  @media screen {
+    &:active {
+      color: #f0ede4;
+      border-color: #b85c38;
+    }
   }
 
   &:focus-visible {
