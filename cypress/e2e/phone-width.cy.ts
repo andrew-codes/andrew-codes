@@ -136,7 +136,7 @@ describe("pages with text enlarged to 200%", () => {
         cy.visit(path)
         enlargeText()
         // An article's own text has to grow too. A page whose text stays small would fit without showing anything.
-        cy.get(path.startsWith("/posts/") ? "article time" : "html").should("have.css", "font-size", "32px")
+        cy.get(path.startsWith("/posts/") ? "article header h2 + div" : "html").should("have.css", "font-size", path.startsWith("/posts/") ? "30px" : "32px")
         openSections()
         // The tablet layout starts at 600px, where content side by side has the least room. 700px catches a layout that stacks at 600px and goes back to side by side too early.
         ;[280, 320, 360, 390, 600, 700, 768].forEach((width) => {

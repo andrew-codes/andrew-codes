@@ -27,16 +27,11 @@ describe("Tags", () => {
     expect(html).toContain(">Brand New Tag<")
   })
 
-  it("separates tags after the first with a divider", () => {
+  it("lists the tags as Topics, without dots between them", () => {
     const html = renderTags(["one", "two", "three"])
 
-    const dividerCount = html.split("∙").length - 1
-    expect(dividerCount).toBe(2)
-  })
-
-  it("renders no divider for a single tag", () => {
-    const html = renderTags(["solo"])
-
+    expect(html).toContain('aria-label="Topics"')
+    expect(html.split("<li")).toHaveLength(4)
     expect(html).not.toContain("∙")
   })
 })

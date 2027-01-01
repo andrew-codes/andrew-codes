@@ -11,19 +11,16 @@ import { useMemo } from "react"
 import getCodePostAssetComponent, { CodePostAsset } from "../components/CodePostAsset"
 import { Blockquote, CollapsibleSection, H2, H3, H4, Image, Link, OrderedList, Paragraph, Table, UnorderedList } from "../components/Post"
 import NextReads from "../components/NextReads"
-import Tags from "../components/Tags"
+import PostHeader from "../components/PostHeader"
 import { markdownPaths } from "../libs/agent/markdown-paths"
 import { getSiteGraph } from "../libs/agent/site-graph.server"
 import { getMdxPage } from "../libs/mdx.server"
 import { buildMeta } from "../libs/meta"
 import { buildBlogPostingJsonLd } from "../libs/agent/structured-data"
-import { toIsoDate, tryFormatDate } from "../libs/utils"
+import { toIsoDate } from "../libs/utils"
 import type { loader as postsLoader } from "./posts"
 
 const DEFAULT_POST_DESCRIPTION = "An article by Andrew Smith on technology and software engineering."
-
-// rem follows the text size, so a 320px or wider screen reaches this only with enlarged text. flex-wrap cannot do this: it would also move the date below every title that is longer than one line at normal size.
-const noRoomBesideTitle = "@container (max-width: 16rem)"
 
 const loader = async ({ params, request }: LoaderFunctionArgs) => {
   const { id } = params
@@ -95,32 +92,8 @@ const PostRoute = () => {
           overflowWrap: "break-word",
         }}
       >
-        <Stack direction="column" spacing={2}>
-          <Stack component="header" direction="column" spacing={0.25} sx={{ marginTop: "1.5rem", containerType: "inline-size" }}>
-            <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ columnGap: "1rem", [noRoomBesideTitle]: { flexDirection: "column", rowGap: "0.25rem" } }}>
-              {/* With enlarged text, one long word can be wider than the text column. The title then grows into the page's side margins, 24px each, and a word breaks only when the screen itself is too narrow. */}
-              <Typography level="h2" sx={{ [noRoomBesideTitle]: { alignSelf: "center", width: "min-content", minWidth: "100%", maxWidth: "calc(100% + 48px)" } }}>
-                {frontmatter.title}
-              </Typography>
-              <Stack direction="column" alignItems="flex-end" spacing={0.25} sx={{ textAlign: "end", [noRoomBesideTitle]: { alignItems: "flex-start", textAlign: "start" } }}>
-                {!!frontmatter.date && (
-                  <time dateTime={toIsoDate(frontmatter.date)}>
-                    {tryFormatDate(frontmatter.date, {
-                      month: "long",
-                      year: "numeric",
-                    })}
-                  </time>
-                )}
-                {!!readTime && (
-                  <Typography level="body-xs">
-                    {readTime.text}
-                  </Typography>
-                )}
-              </Stack>
-            </Stack>
-            {!!frontmatter.tags && frontmatter.tags.length > 0 && <Tags tags={frontmatter.tags} />}
-          </Stack>
-          <Divider />
+        <Stack direction="column" spacing={{ xs: 2.5, sm: 3 }}>
+          <PostHeader title={frontmatter.title} date={frontmatter.date} readTime={readTime?.text} tags={frontmatter.tags} />
           {/* The section after the article sets the whole gap below the last line, so that line brings no margin of its own. A linked picture's margin is one level down, and reaches through the link. */}
           <Box sx={{ maxWidth: "760px", "& > *:first-child": { marginTop: 0 }, "& > *:last-child, & > a:last-child > *": { marginBottom: nextPosts.length > 0 ? 0 : undefined } }}>
             {/* eslint-disable-next-line react-hooks/static-components -- memoized on [code], see definition above */}

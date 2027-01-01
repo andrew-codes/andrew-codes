@@ -45,7 +45,7 @@ describe("the end of a post", () => {
       paths.forEach((path) => {
         cy.visit(path)
         section().should(([next]) => {
-          const body = next.parentElement!.querySelector("article hr + div")!
+          const body = next.parentElement!.querySelector("article header + div")!
           // A picture loads after the page, and the gap is measured below it.
           body.querySelectorAll("img").forEach((picture) => expect(picture.complete, `${picture.src} loaded`).to.equal(true))
           expect(next.getBoundingClientRect().top - body.lastElementChild!.getBoundingClientRect().bottom, `gap on ${path}`).to.be.closeTo(48, 0.5)

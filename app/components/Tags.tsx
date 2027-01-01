@@ -1,45 +1,71 @@
 import styled from "@emotion/styled"
-import Link from "@mui/joy/Link"
-import { Link as RemixLink } from "react-router"
+import { Link } from "react-router"
 import type { FC } from "react"
 import { topicForTag } from "../data/topics"
-import SmallContentDivider from "./SmallContentDivider"
 
+// The items join the row that holds the date, so the tags wrap right after it.
 const TagList = styled.ul`
-  display: block;
-  margin: 0;
-  padding: 0;
+  display: contents;
+  list-style: none;
+
   > li {
-    /* Keeps the dot beside its tag. As plain text it would drop to a line of its own after a tag that fills the line, which happens with enlarged text. */
-    display: inline-flex;
-    align-items: last baseline;
-    /* A long word with its dot can grow into the page's side margin, 24px. */
-    max-width: calc(100% + 24px);
-  }
-  @media screen {
-    /* The space after a dot stays outside the row. Inside, it would count as room the word needs, and break a word that fits the screen with its dot. */
-    > li:not(:last-child) {
-      margin-right: 8px;
-    }
-    > li > span {
-      margin-right: 0;
-    }
-  }
-  > li > a {
-    /* A word breaks only when it does not fit the screen together with its dot. It would never break in Joy's flex box or with a flex item's automatic least width, which both keep the longest word whole. */
-    display: block;
-    min-width: 0;
+    display: flex;
+    max-width: 100%;
   }
 `
 
-const Tags: FC<{ tags: string[] }> = ({ tags, ...props }) => (
-  <TagList {...props}>
-    {tags.map((tag: string, index: number) => (
+const Tag = styled(Link)`
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0.1875rem 0.625rem;
+  border: 1px solid rgba(201, 138, 42, 0.45);
+  border-radius: 6px;
+  color: #c98a2a;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: 80ms cubic-bezier(0.33, 1, 0.68, 1);
+  transition-property: color, background-color, border-color;
+
+  @media (hover: hover) {
+    &:hover {
+      color: #f0ede4;
+      border-color: #c97a58;
+      background-color: rgba(201, 122, 88, 0.12);
+    }
+  }
+
+  &:active {
+    color: #f0ede4;
+    border-color: #b85c38;
+  }
+
+  &:focus-visible {
+    outline: 3px solid #b85c38;
+    outline-offset: 2px;
+  }
+
+  /* A finger gets 40px: the tag is 32px, and the hit area reaches 4px past it into the row's gap. */
+  @media (pointer: coarse) {
+    padding-block: 0.3125rem;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -5px -4px;
+    }
+  }
+`
+
+const Tags: FC<{ tags: string[] }> = ({ tags }) => (
+  // The role keeps the list a list in Safari, which drops it from a list without markers.
+  <TagList role="list" aria-label="Topics">
+    {tags.map((tag) => (
       <li key={tag}>
-        <Link component={RemixLink} to={`/tags/${topicForTag(tag).slug}`} sx={{ color: "#c98a2a", textDecorationColor: "#c98a2a" }}>
-          {tag}
-        </Link>
-        {index < tags.length - 1 && <SmallContentDivider />}
+        <Tag to={`/tags/${topicForTag(tag).slug}`}>{tag}</Tag>
       </li>
     ))}
   </TagList>
