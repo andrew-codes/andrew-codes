@@ -47,7 +47,7 @@ describe("rules 1 to 3, in every order", () => {
   beforeAll(async () => {
     database = new DatabaseSync(":memory:")
     // The database's own clock decides the day, so this sets that clock.
-    database.function("date", () => TODAY)
+    database.function("date", { varargs: true }, () => TODAY)
     for (const statement of await readMigration()) database.exec(statement)
     const prepare = (sql: string, values: (string | number)[] = []): ReturnType<WalletEnv["WALLET_DB"]["prepare"]> => ({
       bind: (...bound) => prepare(sql, bound as (string | number)[]),
