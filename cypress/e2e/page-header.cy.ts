@@ -72,9 +72,6 @@ describe("page header in a low window", () => {
     cy.viewport(844, 390)
     cy.visit("/")
 
-    cy.get("main h2")
-      .first()
-      .should(($heading) => expect($heading[0].getBoundingClientRect().top, "top of the first section's heading").to.be.at.most(191))
     cy.get("header").should(($header) => {
       const titleLines = textLines($header.find(`p:contains("${profile.currentRole.title}")`)[0])
       const companyLines = textLines($header.find(`p:contains("@ ${profile.currentRole.company}")`)[0])
@@ -87,5 +84,8 @@ describe("page header in a low window", () => {
       // Text of two sizes on one baseline ends within a few px. Raised off it, the company ends well above.
       expect(company.bottom, "company on the title's baseline").to.be.closeTo(title.bottom, 2.5)
     })
+    cy.get("main h2")
+      .first()
+      .should(($heading) => expect($heading[0].getBoundingClientRect().top, "top of the first section's heading").to.be.at.most(191))
   })
 })
