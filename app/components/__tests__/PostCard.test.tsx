@@ -41,8 +41,7 @@ describe("PostCard", () => {
   it("names the post in the text of the Read more link", () => {
     const html = renderPostCard(post)
 
-    const links = Array.from(html.matchAll(/<a\b[^>]*href="\/posts\/my-post"[^>]*>(.*?)<\/a>/g), ([, content]) => content.replace(/<style.*?<\/style>|<[^>]+>/g, ""))
-    expect(links).toEqual(["My Post", "Read more about My Post"])
+    expect(html).toMatch(/<a\b[^>]*href="\/posts\/my-post"[^>]*>Read more <span[^>]*>about My Post<\/span><\/a>/)
   })
 
   it("omits the date when the post has none", () => {
