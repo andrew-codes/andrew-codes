@@ -132,7 +132,7 @@ describe("recommendations page", () => {
       cy.visit("/recommendations?priority=featured#walker-smith")
       settled()
       cy.get("[data-linked]").should(([card]) => expect(card.getBoundingClientRect().top).to.be.within(63, 65))
-      cy.window().then((page) => page.scrollBy({ top: -600, behavior: "instant" }))
+      cy.window().then((page) => page.scrollTo({ top: 600, behavior: "instant" }))
       cy.window()
         .its("scrollY")
         .then((left) => {
@@ -144,6 +144,30 @@ describe("recommendations page", () => {
         })
     })
   }
+
+  it("does not bring back a reader who scrolled on when the window narrows", () => {
+    cy.viewport(1440, 900)
+    cy.visit("/recommendations#walker-smith")
+    expectColumns(2)
+    cy.window().then((page) => page.scrollBy({ top: 600, behavior: "instant" }))
+    cy.viewport(768, 900)
+    expectColumns(2)
+    cy.wait(500)
+    cy.get("#walker-smith").should(([card]) => expect(card.getBoundingClientRect().top).to.be.lessThan(0))
+  })
+
+  // The featured order is set after the browser has found the card in the prerendered order.
+  it("ends at the card of a shared featured-order link on a phone", () => {
+    cy.viewport(390, 844)
+    for (const id of ["walker-smith", "maxine-quan", "rick-cabrera"]) {
+      cy.visit("/privacy")
+      cy.visit(`/recommendations?priority=featured#${id}`, { onBeforeLoad: (page) => page.sessionStorage.clear() })
+      cy.get(".MuiCard-root h3").first().should("have.text", "Denise Architetto")
+      cy.document().its("fonts.status").should("equal", "loaded")
+      cy.wait(500)
+      cy.get(`#${id}`).should(([card]) => expect(card.getBoundingClientRect().top).to.be.within(63, 65))
+    }
+  })
 
   // Asked for: every published address reaches its own card, which gets a ring.
   it("rings the card that the address names, below the sticky header", () => {
