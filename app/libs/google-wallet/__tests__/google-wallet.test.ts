@@ -140,6 +140,11 @@ describe("publishing to Google", () => {
 
     expect(differences(annotated(wanted) as Fields, wanted)).toEqual([])
     expect(differences({ ...(annotated(wanted) as Fields), heroImage: { sourceUri: {} }, header: "other" }, wanted)).toEqual(["header", "heroImage"])
+    const nested = annotated(wanted) as any
+    nested.header.translatedValues = [{ language: "fr", value: "other" }]
+    nested.textModulesData[0].localizedBody = { defaultValue: { value: "other" } }
+    nested.barcode.alternateText = "other"
+    expect(differences(nested, wanted)).toEqual(["header.translatedValues", "textModulesData[0].localizedBody", "barcode.alternateText"])
   })
 
   // An answer other than "not found" must not be taken for a missing pass.

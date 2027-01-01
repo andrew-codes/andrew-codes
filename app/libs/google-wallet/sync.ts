@@ -68,11 +68,27 @@ const GOOGLE_OWN = ["kind", "version", "classReference", "hasUsers", "reviewStat
 
 const isEmpty = (value: unknown) => value === false || value === "" || (typeof value === "object" && value !== null && Object.keys(value).length === 0)
 
-// What is wrong with what Google gave back: a field of this site's that reads
-// otherwise, or one this site never set, such as an image.
+// Where what Google gave back reads otherwise than what this site set, or holds
+// something the site never set, at any depth: another language's words or a
+// barcode's caption would be shown too.
+const strays = (live: unknown, wanted: unknown, path: string): string[] => {
+  if (Array.isArray(wanted)) {
+    return Array.isArray(live) && live.length === wanted.length ? wanted.flatMap((item, at) => strays(live[at], item, `${path}[${at}]`)) : [path]
+  }
+  if (wanted === null || typeof wanted !== "object") return live === wanted ? [] : [path]
+  if (live === null || typeof live !== "object") return [path]
+  const [given, set] = [live as Record<string, unknown>, wanted as Record<string, unknown>]
+  return Object.keys({ ...set, ...given }).flatMap((field) => {
+    const at = path ? `${path}.${field}` : field
+    if (field in set) return strays(given[field], set[field], at)
+    // Google writes "kind" wherever it likes. It draws nothing.
+    return field === "kind" || isEmpty(given[field]) ? [] : [at]
+  })
+}
+
 const differences = (live: Record<string, unknown> | undefined, wanted: Resource) => {
   if (!live) return [`${wanted.id} is not there`]
-  return [...Object.keys(wanted).filter((field) => !holds(live[field], wanted[field])), ...Object.keys(live).filter((field) => !(field in wanted) && !GOOGLE_OWN.includes(field) && !isEmpty(live[field]))]
+  return strays(Object.fromEntries(Object.entries(live).filter(([field]) => !GOOGLE_OWN.includes(field))), wanted, "")
 }
 
 export { differences, readResource, setObjectText, syncResource }

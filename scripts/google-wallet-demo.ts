@@ -15,7 +15,7 @@
 // Keep the save link private: in Demo Mode only the issuer's testers can use it.
 import { existsSync } from "node:fs"
 import { open, realpath, stat, unlink } from "node:fs/promises"
-import { dirname, join, sep } from "node:path"
+import { basename, dirname, join, sep } from "node:path"
 import { parseArgs } from "node:util"
 import { buildSaveLink, requestAccessToken } from "../app/libs/google-wallet/auth.ts"
 import { buildClass, buildObject, DEMO_IDS } from "../app/libs/google-wallet/pass.ts"
@@ -33,7 +33,9 @@ const folder = await realpath(dirname(values.out))
 const isInWorkingCopy = (path: string): boolean => existsSync(join(path, ".git")) || (dirname(path) !== path && isInWorkingCopy(dirname(path)))
 if (isInWorkingCopy(folder) || `${folder}${sep}`.startsWith(`${await realpath(join(import.meta.dirname, ".."))}${sep}`)) throw new Error("--out must be outside any working copy.")
 if ((await stat(folder)).mode & 0o077) throw new Error("--out must be in a folder only you can open (mode 700).")
-const out = await open(values.out, "wx", 0o600)
+// By the folder that was checked, so that a link moved since cannot lead out.
+const path = join(folder, basename(values.out))
+const out = await open(path, "wx", 0o600)
 
 try {
   const account = { email: values.account, privateKey }
@@ -59,7 +61,7 @@ try {
     process.exitCode = 1
   }
 } catch (error) {
-  await unlink(values.out)
+  await unlink(path)
   throw error
 } finally {
   await out.close()
