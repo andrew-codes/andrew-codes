@@ -34,4 +34,10 @@ describe("Tags", () => {
     expect(html.split("<li")).toHaveLength(4)
     expect(html).not.toContain("∙")
   })
+
+  it("renders no divider for a single tag", () => {
+    const html = renderTags(["solo"])
+
+    expect(html).not.toContain("∙")
+  })
 })
