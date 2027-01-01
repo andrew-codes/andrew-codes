@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { describe, expect, it, vi } from "vitest"
+import { profile } from "../../data/profile"
 import HomeRoute from "../_index"
 
 vi.mock("react-router", async (importOriginal) => {
@@ -19,18 +20,27 @@ vi.mock("react-router", async (importOriginal) => {
   }
 })
 
+const renderPage = () =>
+  renderToStaticMarkup(
+    <MemoryRouter initialEntries={["/"]}>
+      <Routes>
+        <Route path="/" element={<HomeRoute />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+
 describe("home route", () => {
   it("renders without throwing, including the header and latest posts", () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter initialEntries={["/"]}>
-        <Routes>
-          <Route path="/" element={<HomeRoute />} />
-        </Routes>
-      </MemoryRouter>,
-    )
+    const html = renderPage()
 
     expect(html).toContain("Andrew Smith")
     expect(html).toContain("Latest Posts")
     expect(html).toContain("My Post")
+  })
+
+  // Source: the ask to take the profile picture off the top of the home page,
+  // because it takes up too much height.
+  it("does not show the profile picture", () => {
+    expect(renderPage()).not.toContain(profile.image)
   })
 })
