@@ -25,7 +25,7 @@ describe("crawler files", () => {
   })
 
   it("advertises the feed in the head of every page", () => {
-    for (const path of ["/", "/posts", "/posts/devtools", "/connect-with-me"]) {
+    for (const path of ["/", "/posts", "/posts/devtools", "/privacy"]) {
       cy.visit(path)
       cy.get('head link[rel="alternate"][type="application/atom+xml"]').should("have.attr", "href", "/feed.xml")
     }

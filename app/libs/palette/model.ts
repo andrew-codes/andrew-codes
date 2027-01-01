@@ -1,5 +1,5 @@
 // What the palette lists: the rows of each step, and the steps a row leads to.
-import { contactCard, getSocialLink } from "../../data/profile"
+import { contactCard, getSocialLink, profile } from "../../data/profile"
 import { tryFormatDate } from "../utils"
 import { resumeHref } from "../resume"
 import { find, score, toWords, type Fields } from "./search"
@@ -11,6 +11,8 @@ type Row = {
   title: string
   // Where choosing the row goes. A row with a `scope` and no `href` goes into that step instead.
   href?: string
+  // Where a row that goes into a step leads while the page's scripts have not run.
+  fallback?: string
   // A plain address the browser loads itself, not a page of this site.
   document?: boolean
   newTab?: boolean
@@ -36,7 +38,10 @@ type Group = { name: string; rows: Row[]; found?: number }
 
 type Step = { scope: string }
 
-type Context = { file: SearchFile | undefined; touch: boolean; shortcutName: string; siteUrl: string }
+// A page whose own kind of search comes first in the palette.
+type PageKind = "posts" | "recommendations"
+
+type Context = { file: SearchFile | undefined; touch: boolean; shortcutName: string; siteUrl: string; page?: PageKind }
 
 const row = (entry: Omit<Row, "fields"> & { keywords?: string; fields?: Fields }): Row => {
   const { keywords = "", fields, ...rest } = entry
@@ -57,7 +62,7 @@ const pages: Row[] = [
   row({ key: "p-posts", icon: "article", title: "Posts", href: "/posts", keywords: "blog articles writing read" }),
   row({ key: "p-recommendations", icon: "quote", title: "Recommendations", href: "/recommendations?priority=featured", keywords: "references testimonials" }),
   row({ key: "p-resume", icon: "resume", title: "Resume", ...resume, side: "PDF", keywords: "cv experience" }),
-  row({ key: "p-connect", icon: "connect", title: "Connect with me", href: "/connect-with-me", keywords: "contact hire" }),
+  row({ key: "p-connect", icon: "connect", title: "Connect with me", scope: "connect", fallback: "/connect", keywords: "contact hire linkedin github social email vcard" }),
 ]
 
 // Pages that the first step leaves out and search still finds.
@@ -69,24 +74,39 @@ const commands: Row[] = [
   row({ key: "c-recommendations", icon: "quote", title: "Search recommendations…", scope: "recommendations", shortcut: "@", keywords: "people references", sub: "Find a person, company or phrase" }),
   row({ key: "c-resume", icon: "work", title: "Search resume…", scope: "resume", keywords: "jobs skills experience cv", sub: "Find a job, skill or company" }),
   row({ key: "c-download", icon: "download", title: "Download resume", href: resumeHref, document: true, download: true, keywords: "cv save pdf", sub: "Save the PDF" }),
-  row({ key: "c-contact", icon: "at", title: "Contact and profiles…", scope: "contact", keywords: "linkedin github social email vcard", sub: "LinkedIn, GitHub and my contact card" }),
   row({ key: "c-help", icon: "help", title: "Help…", scope: "help", keywords: "keys shortcuts commands", sub: "Every command and key" }),
 ]
 
-const profileLink = (id: string, icon: string) => {
-  const { label, url } = getSocialLink(id)
-  return row({ key: `k-${id}`, icon, title: label, href: url, document: true, newTab: true, sub: "Opens in a new tab" })
+const profileRow = (id: "linkedin" | "github", sub: string) => {
+  const { label, handle, url } = getSocialLink(id)
+  return row({ key: `k-${id}`, icon: id, title: label, href: url, document: true, newTab: true, side: handle, sub, keywords: handle })
 }
 
-const contacts: Row[] = [
-  profileLink("linkedin", "linkedin"),
-  profileLink("github", "github"),
-  row({ key: "k-save", icon: "person", title: "Save my contact", href: contactCard.path, document: true, sub: "Adds Andrew to your phone's contacts" }),
-]
+const profiles: Row[] = [profileRow("linkedin", "Send me a connection request"), profileRow("github", "Follow my open source work")]
 
 // Also found by a search of the whole site, being a page of its own.
 const contactCardRow = row({ key: "k-card", icon: "qr", title: "Contact card", href: "/connect", sub: "A QR code to show or scan" })
-contacts.push(contactCardRow)
+
+const saveContactRow = row({ key: "k-save", icon: "person", title: "Save my contact", href: contactCard.path, document: true, sub: "Adds Andrew to your phone's contacts", keywords: "vcard phone" })
+
+const reachOut: Row[] = [
+  saveContactRow,
+  row({ key: "k-download", icon: "download", title: "Download resume", href: resumeHref, document: true, download: true, sub: "Save the PDF", keywords: "cv" }),
+  contactCardRow,
+]
+
+// Who Connect is about, shown beside its rows, and the same links again.
+const connectCard = {
+  name: profile.displayName,
+  title: profile.currentRole.title,
+  blurb: `${profile.bio} I like meeting people who care about building software well. Say hello, or follow along.`,
+  profiles,
+  ways: [
+    ["Message", row({ key: "w-message", title: "Connect on LinkedIn", href: getSocialLink("linkedin").url, document: true, newTab: true })],
+    ["Contact", saveContactRow],
+    ["Resume", row({ key: "w-resume", title: "Download the PDF", href: resumeHref, document: true, download: true })],
+  ] as const,
+}
 
 const posts = (count: number) => (count === 1 ? "1 post" : `${count} posts`)
 
@@ -206,26 +226,52 @@ const keyRows = (shortcutName: string): Row[] =>
 
 const SHOWN_PER_GROUP = 3
 
-const searchEverything = (query: string, file: SearchFile | undefined): Group[] => {
+// What a kind of page puts first: its group's name and the commands that search it.
+const pageActions: Record<PageKind, { name: string; keys: readonly string[] }> = {
+  posts: { name: "Posts", keys: ["c-posts", "c-topics"] },
+  recommendations: { name: "Recommendations", keys: ["c-recommendations"] },
+}
+
+const pageKind = (pathname: string): PageKind | undefined => {
+  if (/^\/(posts|tags)(\/|$)/.test(pathname)) return "posts"
+  if (/^\/recommendations(\/|$)/.test(pathname)) return "recommendations"
+  return undefined
+}
+
+const firstStep = (page: PageKind | undefined): Group[] => {
+  const own = page && pageActions[page]
+  const first = commands.filter((command) => own?.keys.includes(command.key))
+  return [
+    { name: own?.name ?? "", rows: first },
+    { name: "Menu", rows: pages },
+    { name: "Commands", rows: commands.filter((command) => !first.includes(command)) },
+  ]
+}
+
+const searchEverything = (query: string, file: SearchFile | undefined, page: PageKind | undefined): Group[] => {
   const words = toWords(query)
   const lists = [
     { scope: "", name: "Pages", rows: [...pages, ...morePages(file), contactCardRow] },
     { scope: "", name: "Commands", rows: commands },
     ...(file ? Object.entries(collections(file)).map(([scope, { name, rows }]) => ({ scope, name, rows: rows() })) : []),
   ]
-  return (
-    lists
-      .map((list) => ({ ...list, rows: find(list.rows, query) }))
-      .filter((list) => list.rows.length > 0)
-      // The group with the best single match leads, so Enter opens what the words name.
-      .sort((a, b) => score(b.rows[0].fields, words) - score(a.rows[0].fields, words))
-      .map(({ scope, name, rows }) => {
-        if (!scope) return { name, rows }
-        const shown = rows.slice(0, SHOWN_PER_GROUP)
-        if (rows.length > SHOWN_PER_GROUP) shown.push(row({ key: `more-${scope}`, icon: "search", title: `Show all ${rows.length} in ${name.toLowerCase()}`, scope, keepQuery: true }))
-        return { name, rows: shown, found: rows.length }
-      })
-  )
+  const startsName = (entry: Row) => entry.title.toLowerCase().startsWith(words.join(" "))
+  const matched = lists
+    .map((list) => ({ ...list, rows: find(list.rows, query) }))
+    .filter((list) => list.rows.length > 0)
+    // The group with the best single match leads, so Enter opens what the words name.
+    .sort((a, b) => score(b.rows[0].fields, words) - score(a.rows[0].fields, words))
+  // On a page with a kind of its own, that kind leads instead, unless the words start the name of a page or command.
+  const named = page && matched.find((list) => !list.scope && list.rows.some(startsName))
+  if (named) named.rows.sort((a, b) => Number(startsName(b)) - Number(startsName(a)))
+  const lead = named ?? matched.find((list) => page !== undefined && list.scope === page)
+
+  return (lead ? [lead, ...matched.filter((list) => list !== lead)] : matched).map(({ scope, name, rows }) => {
+    if (!scope) return { name, rows }
+    const shown = rows.slice(0, SHOWN_PER_GROUP)
+    if (rows.length > SHOWN_PER_GROUP) shown.push(row({ key: `more-${scope}`, icon: "search", title: `Show all ${rows.length} in ${name.toLowerCase()}`, scope, keepQuery: true }))
+    return { name, rows: shown, found: rows.length }
+  })
 }
 
 const listStep = (query: string, name: string, rows: readonly Row[]): Group => {
@@ -233,19 +279,14 @@ const listStep = (query: string, name: string, rows: readonly Row[]): Group => {
   return { name, rows: found, ...(toWords(query).length > 0 && { found: found.length }) }
 }
 
-const stepGroups = ({ scope }: Step, query: string, { file, touch, shortcutName, siteUrl }: Context): Group[] => {
+const stepGroups = ({ scope }: Step, query: string, { file, touch, shortcutName, siteUrl, page }: Context): Group[] => {
   const typed = toWords(query).length > 0
   const [kind, id] = scope.split(":")
   switch (kind) {
     case "":
-      return typed
-        ? searchEverything(query, file)
-        : [
-            { name: "Menu", rows: pages },
-            { name: "Commands", rows: commands },
-          ]
-    case "contact":
-      return [listStep(query, "Contact and profiles", contacts)]
+      return typed ? searchEverything(query, file, page) : firstStep(page)
+    case "connect":
+      return [listStep(query, "Profiles", profiles), listStep(query, "Reach out", reachOut)]
     case "help": {
       const help = listStep(
         query,
@@ -296,8 +337,8 @@ const describeStep = (scope: string, file: SearchFile | undefined): { label: str
       return { label: "Recommendations", placeholder: "Search people, companies, words" }
     case "resume":
       return { label: "Resume", placeholder: "Search jobs and skills" }
-    case "contact":
-      return { label: "Contact", placeholder: "Search contact links" }
+    case "connect":
+      return { label: "Connect", placeholder: "Filter links" }
     case "help":
       return { label: "Help", placeholder: "Search commands and keys" }
     case "topic":
@@ -331,5 +372,5 @@ const previewOf = (scope: string, file: SearchFile | undefined): Preview | undef
   return undefined
 }
 
-export { describeStep, groupsFor, needsFile, previewOf }
-export type { Context, Group, Preview, Row, Step }
+export { connectCard, describeStep, groupsFor, needsFile, pageKind, previewOf }
+export type { Context, Group, PageKind, Preview, Row, Step }

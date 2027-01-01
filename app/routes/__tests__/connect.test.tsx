@@ -1,8 +1,7 @@
 import QRCode from "qrcode"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { createRoutesStub } from "react-router"
-import CallToAction from "../../components/CallToAction"
+import { groupsFor } from "../../libs/palette/model"
 import { ConnectPageContent, loader, meta } from "../connect"
 
 // Intent: the QR code opens a card page where one button saves the contact,
@@ -43,12 +42,13 @@ describe("connect route", () => {
     expect(tags.map((tag) => attribute(tag, "aria-label"))).toEqual([undefined, "LinkedIn (opens in a new tab)", "GitHub (opens in a new tab)", "Resume (PDF, opens in a new tab)", undefined, "Privacy (opens in a new tab)"])
   })
 
-  it("opens the same resume as View Resume", async () => {
-    const Stub = createRoutesStub([{ path: "/", Component: () => <CallToAction variant="connect" /> }])
-    const viewResume = linkTags(renderToStaticMarkup(<Stub initialEntries={["/"]} />)).find((tag) => attribute(tag, "target") === "_blank")!
+  it("opens the same resume as Connect's Download resume", async () => {
+    const download = groupsFor({ scope: "connect" }, "", { file: undefined, touch: false, shortcutName: "", siteUrl: "https://andrew.codes" })
+      .flatMap((group) => group.rows)
+      .find((row) => row.download)!
     const resume = linkTags(await renderPage()).find((tag) => attribute(tag, "aria-label")?.startsWith("Resume"))!
 
-    expect(attribute(resume, "href")).toBe(attribute(viewResume, "href"))
+    expect(attribute(resume, "href")).toBe(download.href)
   })
 
   it("names the resume and the posts in the page description", () => {
@@ -69,11 +69,11 @@ describe("connect route", () => {
   })
 })
 
-describe("connect route (conference QR page) is unaffected by connect-with-me", () => {
-  it("does not render the call to action or link to connect-with-me", async () => {
+describe("connect route (conference QR page) is unaffected by Connect", () => {
+  it("does not render the call to action or ask for Connect", async () => {
     const html = await renderPage()
 
     expect(html).not.toContain("Connect / Resume")
-    expect(html).not.toContain("connect-with-me")
+    expect(html).not.toContain("#connect")
   })
 })

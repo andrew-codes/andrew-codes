@@ -2,27 +2,24 @@ import Button from "@mui/joy/Button"
 import Stack from "@mui/joy/Stack"
 import { Link as RemixLink } from "react-router"
 import { FC, MouseEventHandler } from "react"
-import { resumeHref } from "../libs/resume"
+import { connectLinkProps } from "./palette/controller"
 import MenuButton from "./palette/MenuButton"
 
-const CONNECT_PATH = "/connect-with-me"
+// Where Connect / Resume leads until the page's scripts run.
+const CONNECT_PATH = "/connect"
 
 // The buttons that end a page's header: Menu, and beside it from tablets up one
-// link. On /connect-with-me itself that link offers the resume instead of a link
-// back to the same page. Menu comes last, because the sticky header appears once
-// it has scrolled away.
+// link, which opens Connect. Menu comes last, because the sticky header appears
+// once it has scrolled away.
 const CallToAction: FC<{
-  variant?: "default" | "connect"
   primaryTitle?: string
   primaryAction?: string | MouseEventHandler
-}> = ({ variant = "default", primaryTitle, primaryAction }) => {
+}> = ({ primaryTitle, primaryAction }) => {
   const primaryProps = () => {
     if (primaryAction) {
       return typeof primaryAction === "string" ? { component: RemixLink, to: primaryAction, children: primaryTitle } : { onClick: primaryAction, children: primaryTitle }
     }
-    // A plain anchor, so the browser handles the PDF itself.
-    if (variant === "connect") return { component: "a", href: resumeHref, target: "_blank", rel: "noopener noreferrer", children: "View Resume" }
-    return { component: RemixLink, to: CONNECT_PATH, children: "Connect / Resume" }
+    return { component: "a", href: CONNECT_PATH, children: "Connect / Resume", ...connectLinkProps }
   }
 
   return (

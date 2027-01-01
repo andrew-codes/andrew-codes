@@ -31,7 +31,7 @@ const resolve = (url: string): string => {
 
 const withSlash = (url: string) => (url.endsWith("/") ? url : `${url}/`)
 
-describe("_redirects for old tag URLs", () => {
+describe("_redirects for old addresses", () => {
   it("is well formed: three fields, permanent, no duplicate sources", () => {
     for (const redirect of redirects) {
       expect(redirect.from).toMatch(/^\/\S+$/)
@@ -52,6 +52,10 @@ describe("_redirects for old tag URLs", () => {
     }
   })
 
+  it("opens Connect for both forms of the old Connect with me address", () => {
+    for (const requested of ["/connect-with-me", "/connect-with-me/"]) expect(resolve(requested)).toBe("/#connect")
+  })
+
   it("sends /tags/featured to the posts page, which has the Featured section", () => {
     expect(resolve("/tags/featured")).toBe("/posts")
     expect(resolve("/tags/featured/")).toBe("/posts")
@@ -59,7 +63,9 @@ describe("_redirects for old tag URLs", () => {
 
   it("never redirects to something that redirects again", () => {
     for (const redirect of redirects) {
-      expect(resolve(redirect.to)).toBe(redirect.to)
+      // The address asked for next is without the fragment, which stays in the browser.
+      const [path] = redirect.to.split("#")
+      expect(resolve(path)).toBe(path)
     }
   })
 

@@ -21,7 +21,7 @@ import { aggregateProjects, parsePostRelations, type Company, type PostRelations
 // own prerender. Fields are copied one by one from typed sources, so nothing
 // outside the allowlist (email, phone, address) can reach consumers.
 
-const STATIC_PATHS = ["/", "/posts", "/recommendations", "/connect", "/connect-with-me", "/privacy"] as const
+const STATIC_PATHS = ["/", "/posts", "/recommendations", "/connect", "/privacy"] as const
 
 // Resource routes (app/routes/*.ts) that emit crawler files rather than pages.
 const CRAWLER_PATHS = ["/robots.txt", "/sitemap.xml", feed.path] as const

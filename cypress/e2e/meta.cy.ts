@@ -52,7 +52,6 @@ describe("page metadata in the built HTML", () => {
       ["/posts/", `${ORIGIN}/posts/`, "Andrew Smith | Posts"],
       ["/recommendations/", `${ORIGIN}/recommendations/`, "Andrew Smith | Recommendations"],
       ["/connect/", `${ORIGIN}/connect/`, "Andrew Smith | Connect"],
-      ["/connect-with-me/", `${ORIGIN}/connect-with-me/`, "Andrew Smith | Connect with Me"],
       ["/privacy/", `${ORIGIN}/privacy/`, "Andrew Smith | Privacy"],
     ] as const
 

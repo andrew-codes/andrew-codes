@@ -63,7 +63,7 @@ describe("JSON-LD in the built HTML", () => {
   })
 
   it("does not add JSON-LD to pages that have no profile or article to describe", () => {
-    for (const path of ["/posts/", "/connect/", "/connect-with-me/"]) {
+    for (const path of ["/posts/", "/connect/", "/privacy/"]) {
       withJsonLd(path, (blocks) => expect(blocks, path).to.have.length(0))
     }
   })

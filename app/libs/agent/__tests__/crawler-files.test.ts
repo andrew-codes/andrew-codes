@@ -54,8 +54,8 @@ describe("getSitemapEntries", () => {
     expect(lastmodOf("/tags/nix")).toBe("2024-09-18")
   })
 
-  it("dates the home, recommendations, connect and privacy pages from their committed source dates", () => {
-    for (const path of ["/", "/recommendations", "/connect-with-me", "/privacy"]) expect(lastmodOf(path), path).toBe(pageLastmod[path].lastmod)
+  it("dates the home, recommendations and privacy pages from their committed source dates", () => {
+    for (const path of ["/", "/recommendations", "/privacy"]) expect(lastmodOf(path), path).toBe(pageLastmod[path].lastmod)
   })
 
   it("dates the home page by a newer post than its own source", () => {
@@ -76,7 +76,7 @@ describe("getSitemapEntries", () => {
 
   it("leaves out the QR connect card", () => {
     expect(entries.map((entry) => entry.loc)).not.toContain("https://andrew.codes/connect")
-    expect(entries.map((entry) => entry.loc)).toContain("https://andrew.codes/connect-with-me")
+    expect(entries.map((entry) => entry.loc)).not.toContain("https://andrew.codes/connect-with-me")
   })
 
   it("does not depend on the build time", () => {

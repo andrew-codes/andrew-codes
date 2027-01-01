@@ -7,7 +7,6 @@ export default [
   route("agent/recommendations.json", "routes/agent.recommendations.json.ts"),
   route("tags/:id", "routes/tags.$id.tsx"),
   route("connect", "routes/connect.tsx"),
-  route("connect-with-me", "routes/connect-with-me.tsx"),
   route("privacy", "routes/privacy.tsx"),
   route("search-index.json", "routes/search-index-json.ts"),
   route("robots.txt", "routes/robots.txt.ts"),

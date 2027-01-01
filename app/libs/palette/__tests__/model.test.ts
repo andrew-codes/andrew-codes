@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest"
 import { getPostMarkdown } from "../../agent/post-markdown.server"
 import { buildSearchFile } from "../../agent/search-file.server"
 import { getPrerenderPaths, getSiteGraph } from "../../agent/site-graph.server"
-import { groupsFor, type Context, type Group } from "../model"
+import { groupsFor, pageKind, type Context, type Group, type PageKind } from "../model"
 import type { SearchFile } from "../types"
 
 // Intent: the palette's main pages are there at once, one search covers the
@@ -32,6 +32,95 @@ describe("the palette's first step", () => {
   })
 })
 
+describe("Connect", () => {
+  it("lists profiles and ways to reach out, which its words filter", () => {
+    expect(step("connect").map((group) => [group.name, group.rows.map((row) => row.title)])).toEqual([
+      ["Profiles", ["LinkedIn", "GitHub"]],
+      ["Reach out", ["Save my contact", "Download resume", "Contact card"]],
+    ])
+    expect(names(step("connect", "git"))).toEqual(["Profiles"])
+  })
+})
+
+// Rules: on every page no row shows twice on Menu's first screen, and the page's
+// own group comes first. With words typed its kind leads, unless they start the
+// name of a page or command.
+describe("what a page puts first", () => {
+  const own: Record<PageKind, { group: string; commands: string[] }> = {
+    posts: { group: "Posts", commands: ["Search posts…", "Search by topic…"] },
+    recommendations: { group: "Recommendations", commands: ["Search recommendations…"] },
+  }
+
+  const kindOf = (path: string): PageKind | undefined => (/^\/(posts|tags)(\/|$)/.test(path) ? "posts" : path === "/recommendations" ? "recommendations" : undefined)
+  const on = (page: PageKind | undefined, query = "") => groupsFor({ scope: "" }, query, { ...context, page })
+
+  it.each([
+    ["/posts", "posts"],
+    ["/posts/devtools/", "posts"],
+    ["/tags/ai", "posts"],
+    ["/recommendations", "recommendations"],
+    ["/", undefined],
+    ["/connect", undefined],
+    ["/privacy", undefined],
+  ])("takes %s as a page of %s", (path, kind) => {
+    expect(pageKind(path)).toBe(kind)
+  })
+
+  it("puts its own searches first on every built page, and lists nothing twice", async () => {
+    const built = (await getPrerenderPaths(await getSiteGraph())).filter((path) => !/\.\w+$/.test(path))
+    expect(built.length).toBeGreaterThan(40)
+
+    for (const path of built) {
+      const groups = on(pageKind(path))
+      const listed = groups.flatMap((group) => group.rows.map((row) => row.title))
+      const kind = kindOf(path)
+
+      expect(new Set(listed).size, path).toBe(listed.length)
+      expect(listed.slice(0, kind ? own[kind].commands.length : 2), path).toEqual(kind ? own[kind].commands : ["Home", "Posts"])
+      expect(groups[0].name, path).toBe(kind ? own[kind].group : "Menu")
+    }
+  })
+
+  // The names a visitor can start to type, listed here so that a row Menu drops is missed.
+  const named = [
+    "Home",
+    "Posts",
+    "Recommendations",
+    "Resume",
+    "Connect with me",
+    "Privacy",
+    "Contact card",
+    "Search posts…",
+    "Search by topic…",
+    "Search recommendations…",
+    "Search resume…",
+    "Download resume",
+    "Help…",
+  ].map((name) => name.toLowerCase())
+  const startsAName = (words: string) => named.some((name) => name.startsWith(words))
+
+  // Words that the page's own kind is sure to hold.
+  const ownWords: Record<PageKind, () => string[]> = {
+    posts: () => [...file.posts.flatMap((post) => post.tags), ...file.posts.flatMap((post) => post.topics.map((slug) => file.topics.find((topic) => topic.slug === slug)!.label))],
+    recommendations: () => file.recommendations.flatMap((person) => [person.name, person.company]),
+  }
+
+  it.each(["posts", "recommendations"] as const)("leads typed results with %s, unless the words start a page or command", (kind) => {
+    for (const query of new Set(named.flatMap((name) => Array.from(name, (_, index) => name.slice(0, index + 1).trim())))) {
+      const [first] = on(kind, query)
+
+      expect(["Pages", "Commands"], query).toContain(first.name)
+      expect(first.rows[0].title.toLowerCase().startsWith(query), query).toBe(true)
+    }
+
+    const queries = new Set(ownWords[kind]().map((words) => words.toLowerCase().split(/\s+/).join(" ")))
+    expect(queries.size).toBeGreaterThan(10)
+    for (const query of queries) {
+      if (!startsAName(query)) expect(on(kind, query)[0]?.name, query).toBe(own[kind].group)
+    }
+  })
+})
+
 describe("searching the whole site", () => {
   it.each([
     ["CodeKata", "Posts", "Software Craftsmanship"],
@@ -43,7 +132,10 @@ describe("searching the whole site", () => {
     ["November", "Resume", "Principal Software Engineer, Atlassian"],
     ["Columbus GA", "Resume", "Columbus State University"],
     ["ansible", "Topics", "Ansible"],
-    ["linkedin", "Commands", "Contact and profiles…"],
+    ["linkedin", "Pages", "Connect with me"],
+    ["github", "Pages", "Connect with me"],
+    ["contact", "Pages", "Connect with me"],
+    ["vcard", "Pages", "Connect with me"],
   ])("finds %s among %s", (query, group, title) => {
     expect(titles(step("", query), group)).toContain(title)
   })

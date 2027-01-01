@@ -44,8 +44,8 @@ nothing it reads from the PDF, which carries a phone number; keep it that way.
 # Rendering Model
 
 This is a fully static-generated site: `react-router.config.ts` sets `ssr: false`
-and prerenders every route (`/`, `/posts`, `/recommendations`, `/connect`, `/connect-with-me`, `/privacy`, every
-post slug, every tag, plus `/robots.txt`, `/sitemap.xml`, `/feed.xml`, `/search-index.json`, `/agent/resume.json`, `/agent/posts.json`, `/agent/projects.json`, `/llms.txt`, `/llms-full.txt` and the `.md` markdown twins `/index.md`, `/posts.md`, `/posts/:id.md`, `/tags/:id.md`, `/recommendations.md` and `/resume.md`; `/connect`, `/connect-with-me` and `/privacy` have none) at *build time*. There is no per-request server render in production
+and prerenders every route (`/`, `/posts`, `/recommendations`, `/connect`, `/privacy`, every
+post slug, every tag, plus `/robots.txt`, `/sitemap.xml`, `/feed.xml`, `/search-index.json`, `/agent/resume.json`, `/agent/posts.json`, `/agent/projects.json`, `/llms.txt`, `/llms-full.txt` and the `.md` markdown twins `/index.md`, `/posts.md`, `/posts/:id.md`, `/tags/:id.md`, `/recommendations.md` and `/resume.md`; `/connect` and `/privacy` have none) at *build time*. There is no per-request server render in production
 - The contact file behind `/connect`'s Save my contact button is written after
   the prerender, by `buildEnd` in `react-router.config.ts`, so only a built site
   serves it, not `yarn start`.

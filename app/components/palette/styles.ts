@@ -196,7 +196,8 @@ const into = { ...plainButton, minWidth: 44, alignSelf: "center", mr: 0.75 } as 
 
 const note = { px: 2, py: 2, color: soft, m: 0 } as const
 
-const pane = {
+// A column beside the list, where there is room for one.
+const sidePane = {
   display: "none",
   width: "46%",
   flexShrink: 0,
@@ -205,9 +206,59 @@ const pane = {
   py: 2,
   borderLeft: line,
   fontSize: "0.9375rem",
+  [wide]: { display: "block" },
+} as const
+
+const pane = {
+  ...sidePane,
   "& p": { m: 0, mt: 1.25 },
   "& p:first-of-type": { mt: 0, fontSize: "1.125rem", fontWeight: 700 },
-  [wide]: { display: "block" },
+} as const
+
+const softText = { m: 0, color: soft, fontSize: "0.875rem" } as const
+
+const who = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2, overflowWrap: "anywhere" } as const
+const portrait = { borderRadius: "50%", objectFit: "cover", border: "2px solid #b85c38", p: "2px", flexShrink: 0, maxWidth: "100%" } as const
+const whoName = { m: 0, fontSize: "1.25rem", fontWeight: 700, color: "#f0ede4" } as const
+const blurb = { m: 0, mt: 1.5, lineHeight: 1.5, fontSize: "0.9375rem", overflowWrap: "anywhere" } as const
+
+const intro = { px: 2, pt: 1.5, pb: 1.5, borderBottom: line, [wide]: { display: "none" } } as const
+
+const connectPane = { ...sidePane, py: 2.5, overflowWrap: "anywhere" } as const
+
+// A row's handle in Connect. On a phone its line of text needs the room.
+const handle = { "@media (max-width: 599.95px)": { display: "none" } } as const
+
+const paneLabel = { m: 0, mt: 2, mb: 0.75, fontSize: "0.8125rem", fontWeight: 700, color: soft } as const
+
+const profileCard = {
+  display: "flex",
+  alignItems: "center",
+  gap: 1.5,
+  mt: 1,
+  px: 1.5,
+  py: 0.75,
+  minHeight: 44,
+  border: "1px solid rgba(158, 155, 145, 0.35)",
+  borderRadius: "8px",
+  color: "inherit",
+  textDecoration: "none",
+  "& > svg": { color: soft, fontSize: "1.25rem", flexShrink: 0 },
+  "&:hover": { borderColor: hot },
+  ...focusRing,
+} as const
+
+const ways = { display: "grid", gridTemplateColumns: "auto 1fr", alignItems: "center", columnGap: 2.5, rowGap: 0.75, m: 0 } as const
+
+const wayLink = {
+  color: "inherit",
+  textDecoration: "underline",
+  textDecorationColor: hot,
+  textUnderlineOffset: "3px",
+  "&:hover": { color: "#e9a386" },
+  ...focusRing,
+  "&:focus-visible": { outline: "3px solid #b85c38" },
+  [touchScreen]: { display: "inline-flex", alignItems: "center", minHeight: 44, minWidth: 44 },
 } as const
 
 const foot = {
@@ -244,4 +295,38 @@ const toast = {
 
 const hidden = { position: "absolute", top: 0, left: 0, width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" } as const
 
-export { box, chip, dialog, foot, groupName, hidden, input, into, kbd, list, middle, note, option, optionText, pane, plainButton, row, searchIcon, searchIconInStep, toast, top }
+export {
+  blurb,
+  box,
+  chip,
+  connectPane,
+  dialog,
+  foot,
+  groupName,
+  handle,
+  hidden,
+  input,
+  into,
+  intro,
+  kbd,
+  list,
+  middle,
+  note,
+  option,
+  optionText,
+  pane,
+  paneLabel,
+  plainButton,
+  portrait,
+  profileCard,
+  row,
+  searchIcon,
+  searchIconInStep,
+  softText,
+  toast,
+  top,
+  wayLink,
+  ways,
+  who,
+  whoName,
+}
