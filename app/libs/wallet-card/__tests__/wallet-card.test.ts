@@ -211,6 +211,7 @@ describe("the signed card the site serves", () => {
       expect.objectContaining({ label: github.label, ...link(github.url, github.action) }),
       expect.objectContaining({ label: "Blog", ...link("https://andrew.codes/posts/", "Read my posts") }),
       expect.objectContaining({ label: "Resume", ...link(new URL(profile.resumeUrl, profile.url).href, "View my resume") }),
+      { key: "updated", label: "Card updated", value: "January 2027" },
     ])
   })
 
