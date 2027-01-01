@@ -180,9 +180,9 @@ const tell = async (env: SignalEnv, live: string, sends: number, phone: Phone) =
 // checks have read it. Before the first check there is nothing to take it back
 // to. A card that cannot be read is noted as empty, which matches none.
 //
-// A phone that may have another card than the one being sent has to ask again
-// after its next signal. That writes once while it waits, however often either
-// card is asked for.
+// A phone that starts waiting has to ask again after its next signal: only an
+// ask for the card being sent still counts, when that is the one handed out.
+// That writes once while it waits, however often either card is asked for.
 //
 // A card other than the one a running check sends also marks that send, even
 // for a card noted before, so that its answer does not settle the phone. Anyone
@@ -195,7 +195,7 @@ const servedNotes = (database: WalletDatabase, deviceId: string, live = "") => [
     .prepare(
       `UPDATE registrations SET
          served = coalesce(served, CASE WHEN ${DIFFERS} THEN ?2 END),
-         receipt = CASE WHEN served IS NULL AND ${DIFFERS} AND (SELECT target FROM card_signal) IS NOT ?2 THEN NULL ELSE receipt END,
+         receipt = CASE WHEN served IS NULL AND ${DIFFERS} AND NOT (SELECT target IS ?2 AND (registrations.receipt IS ?2 OR registrations.receipt IS '${ASKED}' || ?2) FROM card_signal) THEN NULL ELSE receipt END,
          overtaken_in = CASE WHEN ${OVERTAKES} THEN (SELECT sends FROM card_signal) ELSE overtaken_in END
        WHERE device_id = ?1 AND (SELECT told FROM card_signal) IS NOT NULL
          AND ((served IS NULL AND ${DIFFERS}) OR (${OVERTAKES} AND overtaken_in IS NOT (SELECT sends FROM card_signal)))`,
@@ -326,8 +326,9 @@ const send = async (env: SignalEnv, signal: Signal) => {
   // Moved on before the repeats go out, so that a check that stops sends none a
   // second time.
   if (from !== null) {
+    // A card removed since the queue was read leaves no code behind.
     await database
-      .prepare("UPDATE card_signal SET repeat_from = ?1")
+      .prepare("UPDATE card_signal SET repeat_from = CASE WHEN ?1 IS NULL OR EXISTS (SELECT 1 FROM registrations WHERE push_token = ?1) THEN ?1 ELSE coalesce((SELECT max(push_token) FROM registrations WHERE push_token < ?1), '') END")
       .bind(phones.length < PHONES_PER_RUN ? null : (repeats.at(-1)?.turn ?? from))
       .run()
   }

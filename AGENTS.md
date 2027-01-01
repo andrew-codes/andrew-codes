@@ -64,8 +64,9 @@ post slug, every tag, plus `/robots.txt`, `/sitemap.xml`, `/feed.xml`, `/search-
     until another new card is confirmed.
     A signalled phone that has not asked what changed since is signalled again,
     at most three times within a day: in rounds that open 1 and 6 hours after
-    that card was first sent, and late in the day, early enough to reach every
-    phone.
+    that card was first sent, and late in the day. First signals go first, so
+    with very many phones an early round reaches only some of them; the late one
+    opens early enough to reach every phone.
     `/wallet/status` says `sent` once Apple took every signal and `done` once
     every phone has also asked for the card; Apple accepting a signal does not
     say it arrived. The `Wallet card` workflow fails when a merged card is

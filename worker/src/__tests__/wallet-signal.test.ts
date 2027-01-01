@@ -1374,6 +1374,72 @@ describe("until a phone asks for the card it was signalled about", () => {
     expect(signalled()).toEqual([tokenOf(1)])
   })
 
+  // One code polls a location with the old card and so no longer holds what the
+  // others do about the signal.
+  it("still waits for a phone to ask when its codes change after one of them was handed the old card", async () => {
+    await install(tokenOf(1), tokenOf(1))
+    await deploy(cards.next)
+    await checkTwice()
+    await askSite(whatChanged("phone-0"), serving(cards.today))
+    await phone("POST", "phone-alias", tokenOf(1))
+    for (const device of ["phone-0", "phone-1"]) await phone("DELETE", device, tokenOf(1))
+    await check()
+    expect(await state()).toBe("sent")
+    contacts = []
+
+    await hoursPass(1)
+    await check()
+
+    expect(signalled()).toEqual([tokenOf(1)])
+  })
+
+  // The phone asked for the next card. The one after is confirmed while the
+  // phone still waits for its turn, and then taken back.
+  it("asks a phone to ask again once the card it asked for before comes back", async () => {
+    await install(...tokens(41))
+    await worker.run("UPDATE registrations SET generation = CASE device_id WHEN 'phone-0' THEN '2' ELSE '1' || device_id END")
+    await deploy(cards.next)
+    for (let run = 0; run < 3; run++) await check()
+    await asks()
+    await deploy(cards.third)
+    await checkTwice()
+    await asks()
+    await deploy(cards.next)
+    for (let run = 0; run < 3; run++) await check()
+    await worker.run("UPDATE registrations SET receipt = 'asked ' || (SELECT target FROM card_signal) WHERE device_id <> 'phone-0'")
+
+    expect(await state()).toBe("sent")
+    await asks()
+    expect(await state()).toBe("done")
+  })
+
+  // The 40th phone by push token ends a round's first run.
+  it.each<[string, (device: string, token: string) => Promise<unknown>]>([
+    ["the card is removed", (device, token) => phone("DELETE", device, token)],
+    [
+      "the card is removed after the day ended",
+      async (device, token) => {
+        await hoursPass(30)
+        await check()
+        await phone("DELETE", device, token)
+      },
+    ],
+    ["its push token is replaced", (device) => phone("POST", device, tokenOf(45))],
+  ])("keeps no push token as a round's place once %s", async (_name, remove) => {
+    await install(...tokens(41))
+    await deploy(cards.next)
+    for (let run = 0; run < 3; run++) await check()
+    await hoursPass(1)
+    await check()
+    const place = async () => (await worker.run<{ repeat_from: string | null }>("SELECT repeat_from FROM card_signal"))[0].repeat_from
+    const last = tokens(41).sort()[39]
+    expect(await place()).toBe(last)
+
+    await remove(`phone-${tokens(41).indexOf(last)}`, last)
+
+    expect(await place()).toBe(tokens(41).sort()[38])
+  })
+
   it("sends no repeat to a phone that added the card it was sent about", async () => {
     await sendNext()
     await phone("POST", "late-phone", tokenOf(2))
