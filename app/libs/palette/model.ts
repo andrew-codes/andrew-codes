@@ -39,7 +39,7 @@ type Group = { name: string; rows: Row[]; found?: number }
 type Step = { scope: string }
 
 // A page whose own kind of search comes first in the palette.
-type PageKind = "posts" | "recommendations"
+type PageKind = "posts" | "recommendations" | "resume"
 
 type Context = { file: SearchFile | undefined; touch: boolean; shortcutName: string; siteUrl: string; page?: PageKind }
 
@@ -55,13 +55,11 @@ const row = (entry: Omit<Row, "fields"> & { keywords?: string; fields?: Fields }
   }
 }
 
-const resume = { document: true, newTab: true, href: resumeHref }
-
 const pages: Row[] = [
   row({ key: "p-home", icon: "home", title: "Home", href: "/", keywords: "start" }),
   row({ key: "p-posts", icon: "article", title: "Posts", href: "/posts", keywords: "blog articles writing read" }),
   row({ key: "p-recommendations", icon: "quote", title: "Recommendations", href: "/recommendations?priority=featured", keywords: "references testimonials" }),
-  row({ key: "p-resume", icon: "resume", title: "Resume", ...resume, side: "PDF", keywords: "cv experience" }),
+  row({ key: "p-resume", icon: "resume", title: "Resume", href: "/resume", keywords: "cv experience" }),
   row({ key: "p-connect", icon: "connect", title: "Connect with me", scope: "connect", fallback: "/connect", keywords: "contact hire linkedin github social email vcard" }),
 ]
 
@@ -92,6 +90,7 @@ const saveContactRow = row({ key: "k-save", icon: "person", title: "Save my cont
 const reachOut: Row[] = [
   saveContactRow,
   row({ key: "k-download", icon: "download", title: "Download resume", href: resumeHref, document: true, download: true, sub: "Save the PDF", keywords: "cv" }),
+  row({ key: "k-read", icon: "resume", title: "Read the resume", href: "/resume", sub: "Open the resume page of this site", keywords: "cv" }),
   contactCardRow,
 ]
 
@@ -178,7 +177,7 @@ const resumeRows = (file: SearchFile): Row[] =>
       key: `j-${index}`,
       icon: "work",
       title: entry.title,
-      ...resume,
+      href: `/resume#${entry.id}`,
       sub: entry.detail,
       body: entry.body,
       fields: [
@@ -230,17 +229,20 @@ const SHOWN_PER_GROUP = 3
 const pageActions: Record<PageKind, { name: string; keys: readonly string[] }> = {
   posts: { name: "Posts", keys: ["c-posts", "c-topics"] },
   recommendations: { name: "Recommendations", keys: ["c-recommendations"] },
+  resume: { name: "Resume", keys: ["c-download", "c-resume"] },
 }
 
 const pageKind = (pathname: string): PageKind | undefined => {
   if (/^\/(posts|tags)(\/|$)/.test(pathname)) return "posts"
   if (/^\/recommendations(\/|$)/.test(pathname)) return "recommendations"
+  if (/^\/resume(\/|$)/.test(pathname)) return "resume"
   return undefined
 }
 
 const firstStep = (page: PageKind | undefined): Group[] => {
   const own = page && pageActions[page]
-  const first = commands.filter((command) => own?.keys.includes(command.key))
+  // In the order the page lists them.
+  const first = own?.keys.map((key) => commands.find((command) => command.key === key)!) ?? []
   return [
     { name: own?.name ?? "", rows: first },
     { name: "Menu", rows: pages },

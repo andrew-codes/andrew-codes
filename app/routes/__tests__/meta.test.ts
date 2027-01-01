@@ -6,6 +6,7 @@ import { meta as postMeta } from "../posts.$id"
 import { meta as postsMeta } from "../posts"
 import { meta as privacyMeta } from "../privacy"
 import { meta as recommendationsMeta } from "../recommendations"
+import { meta as resumeMeta } from "../resume"
 import { meta as tagMeta } from "../tags.$id"
 
 const at = (meta: MetaDescriptor[], key: string, value: string) => meta.find((entry) => (entry as Record<string, unknown>)[key] === value) as Record<string, string> | undefined
@@ -20,6 +21,7 @@ describe("route meta", () => {
     ["home", homeMeta, "/"],
     ["posts", postsMeta, "/posts"],
     ["recommendations", recommendationsMeta, "/recommendations"],
+    ["resume", resumeMeta, "/resume"],
     ["connect", connectMeta, "/connect"],
     ["privacy", privacyMeta, "/privacy"],
   ])("%s has a description, canonical, matching og:url and og:type website", (_name, meta, path) => {
@@ -36,6 +38,7 @@ describe("route meta", () => {
     ["home", homeMeta, {}, "https://andrew.codes/index.md"],
     ["posts", postsMeta, {}, "https://andrew.codes/posts.md"],
     ["recommendations", recommendationsMeta, {}, "https://andrew.codes/recommendations.md"],
+    ["resume", resumeMeta, {}, "https://andrew.codes/resume.md"],
     ["a post", postMeta, { params: { id: "devtools" }, data: { slug: "devtools", frontmatter: { title: "Devtools" } } }, "https://andrew.codes/posts/devtools.md"],
     ["a tag", tagMeta, { params: { id: "voice assistant" } }, "https://andrew.codes/tags/voice%20assistant.md"],
   ])("links %s to its markdown twin", (_name, meta, args, href) => {

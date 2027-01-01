@@ -9,17 +9,20 @@ import MenuButton from "./palette/MenuButton"
 const CONNECT_PATH = "/connect"
 
 // The buttons that end a page's header: Menu, and beside it from tablets up one
-// link, which opens Connect. Menu comes last, because the sticky header appears
+// link, which opens Connect. With `connectOnly` that link is outlined, for a page
+// whose one filled button is elsewhere. Menu comes last, because the sticky header appears
 // once it has scrolled away.
 const CallToAction: FC<{
   primaryTitle?: string
   primaryAction?: string | MouseEventHandler
-}> = ({ primaryTitle, primaryAction }) => {
+  connectOnly?: boolean
+}> = ({ primaryTitle, primaryAction, connectOnly = false }) => {
   const primaryProps = () => {
     if (primaryAction) {
       return typeof primaryAction === "string" ? { component: RemixLink, to: primaryAction, children: primaryTitle } : { onClick: primaryAction, children: primaryTitle }
     }
-    return { component: "a", href: CONNECT_PATH, children: "Connect / Resume", ...connectLinkProps }
+    const look = connectOnly ? { children: "Connect with me", variant: "outlined", color: "neutral" } : { children: "Connect / Resume" }
+    return { component: "a", href: CONNECT_PATH, ...look, ...connectLinkProps }
   }
 
   return (

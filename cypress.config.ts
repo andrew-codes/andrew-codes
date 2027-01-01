@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
+import { createRequire } from "node:module"
 import { defineConfig } from "cypress"
 import { formatViolations, scanBuildDir } from "./app/libs/agent/privacy-scan"
 
@@ -6,6 +7,8 @@ export default defineConfig({
   e2e: {
     setupNodeEvents(on) {
       on("task", {
+        // The installed screen recorder of the analytics, which a test serves in place of the live service.
+        analyticsRecorder: () => readFileSync(createRequire(`${process.cwd()}/package.json`).resolve("posthog-js/dist/lazy-recorder.js"), "utf8"),
         // Scans the build output on disk (discovered by extension) for
         // contact details. See cypress/e2e/privacy.cy.ts.
         scanBuildForPrivacy(dir: string) {

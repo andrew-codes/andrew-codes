@@ -66,6 +66,7 @@ describe("markdown twins", () => {
       "/posts/devtools": "/posts/devtools.md",
       "/tags/home-assistant": "/tags/home-assistant.md",
       "/recommendations": "/recommendations.md",
+      "/resume": "/resume.md",
     }
     for (const [page, twin] of Object.entries(pages)) {
       cy.visit(page)

@@ -5,7 +5,7 @@ import { unified } from "unified"
 import { privacySummary, privacyTopics } from "../../data/privacy"
 import type { Resume } from "../../data/resume"
 import type { SearchFile, SearchResumeEntry } from "../palette/types"
-import { formatPeriod } from "./resume"
+import { buildResumeView } from "../resume-view"
 import type { SiteGraph } from "./site-graph.server"
 
 const parser = unified().use(remarkParse).use(remarkGfm)
@@ -42,18 +42,23 @@ const textOf = (node: Nodes): string => {
 
 const plainText = (markdown: string): string => textOf(parser.parse(markdown))
 
-const resumeEntries = (resume: Resume): SearchResumeEntry[] => [
-  { title: "Summary", detail: resume.summary, keywords: "", body: resume.summary },
-  ...resume.experience.map((job) => ({
-    title: `${job.title}, ${job.company.name}`,
-    detail: [formatPeriod(job), job.summary || job.technologies?.join(", ")].filter(Boolean).join(". "),
-    keywords: job.technologies?.join(", ") ?? "",
-    body: [job.summary, ...(job.highlights ?? [])].filter(Boolean).join("\n"),
-  })),
-  ...resume.talksAndOss.map(({ label }) => ({ title: label, detail: "", keywords: "", body: label })),
-  ...resume.skills.map(({ group, items }) => ({ title: group, detail: items.join(", "), keywords: items.join(", "), body: items.join(", ") })),
-  ...resume.education.map(({ school, degree, field, location }) => ({ title: school, detail: `${degree} in ${field}, ${location}`, keywords: "", body: `${degree} in ${field}, ${location}` })),
-]
+// The /resume page's own entries, so that `id` names each result's place on it.
+const resumeEntries = (resume: Resume): SearchResumeEntry[] => {
+  const view = buildResumeView(resume)
+  return [
+    ...view.summary.map(({ id, text }) => ({ id, title: "Summary", detail: text, keywords: "", body: text })),
+    ...view.experience.map((job) => ({
+      id: job.id,
+      title: `${job.title}, ${job.company}`,
+      detail: [[job.period, job.location].filter(Boolean).join(", "), job.summary || job.technologies].filter(Boolean).join(". "),
+      keywords: job.technologies,
+      body: [job.summary, ...job.highlights].filter(Boolean).join("\n"),
+    })),
+    ...view.community.map(({ id, label }) => ({ id, title: label, detail: "", keywords: "", body: label })),
+    ...view.skills.map(({ id, group, items }) => ({ id, title: group, detail: items, keywords: items, body: items })),
+    ...view.education.map(({ id, degree, school, location }) => ({ id, title: school, detail: `${degree}, ${location}`, keywords: "", body: `${degree}, ${location}` })),
+  ]
+}
 
 const buildSearchFile = async (graph: SiteGraph, getBody: (slug: string) => Promise<string>): Promise<SearchFile> => ({
   posts: await Promise.all(

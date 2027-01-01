@@ -10,7 +10,8 @@ const renderCta = (props: React.ComponentProps<typeof CallToAction>) => {
 }
 
 // Intent: under the name on a page, computers show Connect / Resume and Menu,
-// and phones only Menu.
+// and phones only Menu. The resume page is already the resume, so there the
+// first of the two says Connect with me.
 // Reads the text runs, leaving out the styles and the shortcut name inside a button.
 const text = (markup: string) => Array.from(markup.matchAll(/<(style|kbd)[^>]*>.*?<\/\1>|<[^>]*>|([^<]+)/g), (match) => match[2] ?? "").join("")
 const labels = (html: string) => Array.from(html.matchAll(/<(a|button) [^>]*>(.*?)<\/\1>/g), ([, , inner]) => text(inner))
@@ -28,6 +29,10 @@ describe("CallToAction", () => {
 
     expect(connect).toContain('aria-haspopup="dialog"')
     expect(connect).not.toContain("target=")
+  })
+
+  it("shows Connect with me alone beside Menu where the page already offers the resume", () => {
+    expect(labels(renderCta({ connectOnly: true }))).toEqual(["Connect with me", "Menu"])
   })
 
   it("renders a custom primary action as a link when given a path", () => {

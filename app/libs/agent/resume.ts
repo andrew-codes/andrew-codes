@@ -125,5 +125,5 @@ const buildPersonJsonLd = (graph: SiteGraph): PersonJsonLd => {
   }
 }
 
-export { buildExpertiseEvidence, buildPersonJsonLd, buildResumeDocument, formatPeriod, renderResumeMarkdown }
+export { buildExpertiseEvidence, buildPersonJsonLd, buildResumeDocument, formatMonth, formatPeriod, renderResumeMarkdown }
 export type { ExpertiseEvidence, PersonJsonLd, ResumeDocument }

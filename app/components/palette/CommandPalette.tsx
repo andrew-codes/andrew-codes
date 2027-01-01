@@ -29,13 +29,23 @@ const closePalette = () => {
 
 const isPlainClick = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
+const focusQuietly = (element: HTMLElement) => {
+  element.tabIndex = -1
+  element.dataset.quietFocus = ""
+  element.focus({ preventScroll: true })
+}
+
 // A new page is announced by its heading: the article's title on a post, else the page's first.
 const focusHeading = () => {
   const heading = document.querySelector<HTMLElement>("article h2") ?? document.querySelector<HTMLElement>("h1")
-  if (!heading) return
-  heading.tabIndex = -1
-  heading.dataset.quietFocus = ""
-  heading.focus({ preventScroll: true })
+  if (heading) focusQuietly(heading)
+}
+
+// A result can name one entry of a page, such as a role of the resume. That entry is what was chosen.
+const focusChosen = (hash: string) => {
+  if (!hash) return focusHeading()
+  const entry = document.getElementById(hash.slice(1))
+  if (entry?.matches("[data-entry]")) focusQuietly(entry)
 }
 
 const Marked = ({ text, words }: { text: string; words: string[] }) => <>{mark(text, words).map(({ text: part, hit }, index) => (hit ? <mark key={index}>{part}</mark> : part))}</>
@@ -594,7 +604,7 @@ const CommandPalette = () => {
       }
       getPalette()?.close()
       // A recommendation's whole text opens in a dialog of its own, which takes the focus.
-      if (toHeading.current && !location.hash) focusHeading()
+      if (toHeading.current) focusChosen(location.hash)
       toHeading.current = false
     })
     return () => clearTimeout(timer)
