@@ -81,8 +81,8 @@ post slug, every tag, plus `/robots.txt`, `/sitemap.xml`, `/feed.xml`, `/search-
   so that fewer processes hold the signing key. The key stays out of this
   repository. The script leaves a card that would show nothing new as it is.
   Once `app/libs/wallet-card/pass.ts` has a `Card updated: <month year>` line,
-  set its month to the current month in the same change whenever the card's
-  details change.
+  whenever the card's details change in the same change, set that value to the
+  current month and year alone, with no note after it.
 - Two certificates end in January 2028: the one that signs the card (Jan 29,
   `app/libs/wallet-card/certificates/`) and the one that sends the signals
   (Jan 30, held by Cloudflare, `wrangler.toml`). Renew both in December 2027,
