@@ -1,4 +1,3 @@
-import Avatar from "@mui/joy/Avatar"
 import Box from "@mui/joy/Box"
 import Divider from "@mui/joy/Divider"
 import Stack from "@mui/joy/Stack"
@@ -6,12 +5,11 @@ import Typography from "@mui/joy/Typography"
 import { FC, PropsWithChildren } from "react"
 import { profile } from "../data/profile"
 
-type Portrait = { src: string; alt: string }
+// One factor for the name, title and company, so that they keep their proportions when it changes.
+const SCALE = 5 / 6
+const scaled = (rem: number) => `${rem * SCALE}rem`
 
-// `portrait` renders a prominent profile photo above the heading. It is a real
-// <img> in the prerendered HTML (eager, high priority) so search engines see
-// it as the page's primary image.
-const PageHeader: FC<PropsWithChildren<{ portrait?: Portrait }>> = ({ children, portrait }) => {
+const PageHeader: FC<PropsWithChildren> = ({ children }) => {
   return (
     <>
       <Stack
@@ -21,30 +19,14 @@ const PageHeader: FC<PropsWithChildren<{ portrait?: Portrait }>> = ({ children, 
         }}
         spacing={3}
       >
-        {portrait && (
-          <Avatar
-            alt={portrait.alt}
-            src={portrait.src}
-            variant="plain"
-            slotProps={{ img: { width: 768, height: 768, loading: "eager", fetchPriority: "high" } }}
-            sx={(theme) => ({
-              width: 160,
-              height: 160,
-              alignSelf: "center",
-              [theme.breakpoints.up("sm")]: {
-                width: 200,
-                height: 200,
-              },
-            })}
-          />
-        )}
         <Box>
           <Typography
             level="h1"
             fontWeight={900}
             sx={(theme) => ({
+              fontSize: scaled(2.25),
               [theme.breakpoints.up("sm")]: {
-                fontSize: "4rem",
+                fontSize: scaled(4),
               },
             })}
           >
@@ -55,15 +37,15 @@ const PageHeader: FC<PropsWithChildren<{ portrait?: Portrait }>> = ({ children, 
             <Typography
               level="body-lg"
               sx={(theme) => ({
-                fontSize: "1.5rem",
+                fontSize: scaled(1.5),
                 // The text can use the divider's margins, up to the full header width. It wraps only past that, for example with enlarged text.
                 flexShrink: 0,
                 maxWidth: "calc(100% + 8rem)",
                 whiteSpace: "normal",
                 [theme.breakpoints.up("sm")]: {
-                  fontSize: "2.25rem",
-                  lineHeight: "3rem",
-                  marginTop: `calc(-1 * ${theme.spacing(1)})`,
+                  fontSize: scaled(2.25),
+                  lineHeight: scaled(3),
+                  marginTop: `calc(-${SCALE} * ${theme.spacing(1)})`,
                 },
               })}
             >
@@ -73,8 +55,9 @@ const PageHeader: FC<PropsWithChildren<{ portrait?: Portrait }>> = ({ children, 
           <Typography
             level="body-lg"
             sx={(theme) => ({
+              fontSize: scaled(1.125),
               [theme.breakpoints.up("sm")]: {
-                fontSize: "1.5rem",
+                fontSize: scaled(1.5),
               },
             })}
           >

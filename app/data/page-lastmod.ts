@@ -16,19 +16,19 @@ type PageLastmod = {
 
 const pageLastmod: Readonly<Record<string, PageLastmod>> = {
   "/": {
-    lastmod: "2026-12-31",
-    sources: ["app/routes/_index.tsx", "app/data/profile.ts", "app/data/recommendations.ts", "app/public/images/andrew-smith.webp", "app/components/PageHeader.tsx"],
-    hash: "ba5e12cd6264549aec96a2e1d5ad5e89c51401998d6fad498399a1f8a7bfca82",
+    lastmod: "2027-01-01",
+    sources: ["app/routes/_index.tsx", "app/data/profile.ts", "app/data/recommendations.ts", "app/components/PageHeader.tsx"],
+    hash: "19daaab782eb387f6424c7a5684bb15cc49e1fcab059fed61c77324fe7e8132b",
   },
   "/recommendations": {
     lastmod: "2026-12-31",
     sources: ["app/routes/recommendations.tsx", "app/data/recommendations.ts", "app/data/profile.ts", "app/components/PageHeader.tsx"],
-    hash: "cd10aaad9929f1353a5ca30462db15576c417285fb12e0b9ac5dc43ce4f92744",
+    hash: "5990e882c77f9c7b82ebd7b75303b43b6b7f03e5ae02af2f5d78938dae2ce755",
   },
   "/connect-with-me": {
     lastmod: "2026-12-31",
     sources: ["app/routes/connect-with-me.tsx", "app/data/profile.ts", "app/components/PageHeader.tsx", "app/components/AddToWalletBadge.tsx", "app/components/add-to-apple-wallet.svg", "app/data/wallet-card.ts"],
-    hash: "5370527e67de99a7e680beadf56bf7803e6de5016464d89d33dafe1cf3b85d6a",
+    hash: "bcbe0abf7e66bbc3d784c2507d4b999a1154b97c77cf20fd504d3421e7014bb0",
   },
   "/privacy": {
     lastmod: "2026-12-31",
