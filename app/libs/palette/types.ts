@@ -20,6 +20,8 @@ type SearchTopic = { slug: string; label: string }
 type SearchRecommendation = { id: string; name: string; title: string; company: string; paragraphs: string[] }
 
 type SearchResumeEntry = {
+  // Where on the /resume page it is.
+  id: string
   title: string
   // The line under the title: years and summary, or a list.
   detail: string

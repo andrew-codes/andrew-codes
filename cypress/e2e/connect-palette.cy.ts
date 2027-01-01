@@ -13,7 +13,7 @@ describe("Connect in Menu", () => {
     palette()
       .find('[role="option"]')
       .then(($rows) => Array.from($rows, (row) => row.querySelector("span > span")!.textContent))
-  const rows = ["LinkedIn", "GitHub", "Save my contact", "Download resume", "Contact card"]
+  const rows = ["LinkedIn", "GitHub", "Save my contact", "Download resume", "Read the resume", "Contact card"]
 
   // PostHog sends JSON as it is, gzipped, or as a base64 form field. Cypress
   // parses the first where the request says it is JSON.
@@ -37,7 +37,7 @@ describe("Connect in Menu", () => {
     chip().should("be.visible")
     box().should("have.attr", "placeholder", "Filter links")
     titles().should("deep.eq", rows)
-    palette().find('[role="status"]').should("have.text", "Connect, 5 choices")
+    palette().find('[role="status"]').should("have.text", "Connect, 6 choices")
     pane().should("be.visible").and("contain.text", "Andrew Smith").and("contain.text", "Principal Software Engineer")
     pane().find('img[src="/images/andrew-smith.webp"]').should("be.visible")
     intro().should("not.be.visible")
@@ -101,8 +101,8 @@ describe("Connect in Menu", () => {
       },
     })
 
-    palette().find('[role="status"]').should("have.text", "Connect, 5 choices")
-    cy.wrap(said).should("deep.eq", ["", "Connect, 5 choices"])
+    palette().find('[role="status"]').should("have.text", "Connect, 6 choices")
+    cy.wrap(said).should("deep.eq", ["", "Connect, 6 choices"])
   })
 
   it("steps into Connect when #connect is asked for while Menu is open", () => {

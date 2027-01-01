@@ -36,7 +36,7 @@ describe("Connect", () => {
   it("lists profiles and ways to reach out, which its words filter", () => {
     expect(step("connect").map((group) => [group.name, group.rows.map((row) => row.title)])).toEqual([
       ["Profiles", ["LinkedIn", "GitHub"]],
-      ["Reach out", ["Save my contact", "Download resume", "Contact card"]],
+      ["Reach out", ["Save my contact", "Download resume", "Read the resume", "Contact card"]],
     ])
     expect(names(step("connect", "git"))).toEqual(["Profiles"])
   })
@@ -49,9 +49,10 @@ describe("what a page puts first", () => {
   const own: Record<PageKind, { group: string; commands: string[] }> = {
     posts: { group: "Posts", commands: ["Search posts…", "Search by topic…"] },
     recommendations: { group: "Recommendations", commands: ["Search recommendations…"] },
+    resume: { group: "Resume", commands: ["Download resume", "Search resume…"] },
   }
 
-  const kindOf = (path: string): PageKind | undefined => (/^\/(posts|tags)(\/|$)/.test(path) ? "posts" : path === "/recommendations" ? "recommendations" : undefined)
+  const kindOf = (path: string): PageKind | undefined => (/^\/(posts|tags)(\/|$)/.test(path) ? "posts" : path === "/recommendations" ? "recommendations" : path === "/resume" ? "resume" : undefined)
   const on = (page: PageKind | undefined, query = "") => groupsFor({ scope: "" }, query, { ...context, page })
 
   it.each([
@@ -59,6 +60,8 @@ describe("what a page puts first", () => {
     ["/posts/devtools/", "posts"],
     ["/tags/ai", "posts"],
     ["/recommendations", "recommendations"],
+    ["/resume", "resume"],
+    ["/resume/", "resume"],
     ["/", undefined],
     ["/connect", undefined],
     ["/privacy", undefined],
@@ -103,9 +106,10 @@ describe("what a page puts first", () => {
   const ownWords: Record<PageKind, () => string[]> = {
     posts: () => [...file.posts.flatMap((post) => post.tags), ...file.posts.flatMap((post) => post.topics.map((slug) => file.topics.find((topic) => topic.slug === slug)!.label))],
     recommendations: () => file.recommendations.flatMap((person) => [person.name, person.company]),
+    resume: () => file.resume.map((entry) => entry.title),
   }
 
-  it.each(["posts", "recommendations"] as const)("leads typed results with %s, unless the words start a page or command", (kind) => {
+  it.each(["posts", "recommendations", "resume"] as const)("leads typed results with %s, unless the words start a page or command", (kind) => {
     for (const query of new Set(named.flatMap((name) => Array.from(name, (_, index) => name.slice(0, index + 1).trim())))) {
       const [first] = on(kind, query)
 
@@ -142,6 +146,17 @@ describe("searching the whole site", () => {
 
   it("finds nothing for a word the site does not have", () => {
     expect(step("", "xylophone")).toEqual([])
+  })
+})
+
+describe("the resume page", () => {
+  it("is where Resume in Menu and a result of Search resume lead, in the same tab", () => {
+    const [menuRow] = step("")[0].rows.filter((row) => row.title === "Resume")
+    const results = step("resume")[0].rows
+
+    expect(menuRow).toMatchObject({ href: "/resume" })
+    expect(results.map((row) => row.href)).toEqual(file.resume.map((entry) => `/resume#${entry.id}`))
+    for (const row of [menuRow, ...results]) expect([row.newTab, row.document], row.title).toEqual([undefined, undefined])
   })
 })
 

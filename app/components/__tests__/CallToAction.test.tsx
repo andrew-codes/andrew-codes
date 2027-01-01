@@ -30,6 +30,10 @@ describe("CallToAction", () => {
     expect(connect).not.toContain("target=")
   })
 
+  it("shows Connect with me alone beside Menu where the page already offers the resume", () => {
+    expect(labels(renderCta({ connectOnly: true }))).toEqual(["Connect with me", "Menu"])
+  })
+
   it("renders a custom primary action as a link when given a path", () => {
     const html = renderCta({ primaryTitle: "Primary", primaryAction: "/primary" })
 

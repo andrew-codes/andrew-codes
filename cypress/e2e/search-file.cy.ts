@@ -122,7 +122,10 @@ describe("search file", () => {
         }
       })
 
-      cy.request("/resume.md").then(({ body }) => expect(file.resume).to.deep.eq(resumeEntries(body)))
+      cy.request("/resume.md").then(({ body }) => expect(file.resume.map(({ id: _id, ...shown }) => shown)).to.deep.eq(resumeEntries(body)))
+      pageAt("/resume").then((page) => {
+        for (const { id, title } of file.resume) expect(page.getElementById(id), title).to.not.eq(null)
+      })
 
       pageAt("/privacy").then((page) => expectLines([file.privacy], page.body.textContent!, "/privacy"))
     })
