@@ -539,6 +539,8 @@ describe("after a deploy that changes what the card shows", () => {
         expect((await askSite(registrationOf("phone-0"), serving(cards.third), register(tokenOf(1)))).status).toBe(429)
       },
     ],
+    // It had asked what changed before the deploy that the download gets.
+    ["downloaded what it had asked about", () => download(serving(cards.third))],
   ])("signals a phone again that fetched a newer card after the check had read the queue, as it %s", async (_name, fetchNewer) => {
     await install(tokenOf(1))
     await deploy(cards.next)
