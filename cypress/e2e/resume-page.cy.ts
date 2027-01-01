@@ -185,7 +185,8 @@ describe("resume page", () => {
     })
 
     search().type("zzqxvunmatched{enter}")
-    status().should("contain.text", "zzqxvunmatched").click()
+    // It repeats the words, so it is left out of what analytics records of the screen, which this run cannot see.
+    status().should("contain.text", "zzqxvunmatched").and("have.class", "ph-no-capture").click()
     cy.get('button[aria-label="Clear search"]').click()
     // A click that analytics does record, made after the typing: its event shows that reports were read.
     cy.get("[data-page-menu]").click()
