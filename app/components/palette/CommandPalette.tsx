@@ -9,6 +9,7 @@ import { contactCard, profile } from "../../data/profile"
 import { walletCard } from "../../data/wallet-card"
 import { describeStep, groupsFor, listsWallet, needsFile, pageKind, previewOf, type PageKind, type Row } from "../../libs/palette/model"
 import { mark, snippet, toWords } from "../../libs/palette/search"
+import focusRecommendation from "../../libs/recommendations/focus"
 import { postAddress, type SharedPost } from "../../libs/share"
 import { removeTrailingSlash } from "../../libs/utils"
 import { walletDevice } from "../../libs/wallet-device"
@@ -49,6 +50,7 @@ const focusChosen = (hash: string) => {
   if (!hash) return focusHeading()
   const entry = document.getElementById(hash.slice(1))
   if (entry?.matches("[data-entry]")) focusQuietly(entry)
+  else focusRecommendation(hash)
 }
 
 const Marked = ({ text, words }: { text: string; words: string[] }) => <>{mark(text, words).map(({ text: part, hit }, index) => (hit ? <mark key={index}>{part}</mark> : part))}</>
@@ -639,7 +641,6 @@ const CommandPalette = () => {
         return
       }
       getPalette()?.close()
-      // A recommendation's whole text opens in a dialog of its own, which takes the focus.
       if (toHeading.current) focusChosen(location.hash)
       toHeading.current = false
     })

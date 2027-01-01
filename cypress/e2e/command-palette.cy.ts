@@ -94,7 +94,7 @@ describe("command palette", () => {
     groups().should("contain.text", "Recommendations")
   })
 
-  it("is driven by the mouse, down to a recommendation's whole text", () => {
+  it("is driven by the mouse, down to a recommendation's card", () => {
     open()
     options().contains("Search recommendations…").trigger("pointermove", { pointerType: "mouse" })
     selected().should("contain.text", "Search recommendations…")
@@ -103,7 +103,8 @@ describe("command palette", () => {
     options().contains("Open recommendation").click()
     cy.location("hash", { timeout: 20000 }).should("eq", "#walker-smith")
     palette().should("not.be.visible")
-    cy.get('[role="dialog"]').should("be.visible").and("contain.text", "Walker Smith")
+    cy.focused().should("have.text", "Walker Smith").and("match", "h3")
+    cy.get('[id="walker-smith"]').should("have.css", "outline-style", "solid")
   })
 
   // Intent: a device with a touch screen may have a keyboard too. A tap opens
@@ -209,7 +210,9 @@ describe("command palette", () => {
   })
 
   it("leaves a second dialog alone", () => {
-    cy.visit("/recommendations?open=walker-smith#walker-smith")
+    cy.viewport(1280, 900)
+    cy.visit("/posts/devtools-declared")
+    cy.get("article img").first().should("have.css", "cursor", "zoom-in").click()
     cy.get('[role="dialog"]').should("be.visible")
     cy.get("body").type("{ctrl}k")
     cy.wait(200)

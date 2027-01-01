@@ -4,7 +4,7 @@ import { recommendations } from "../../data/recommendations"
 import RecommendationCard from "../RecommendationCard"
 
 describe("RecommendationCard", () => {
-  it("renders the author, employer, first paragraph and anchor id from the data", () => {
+  it("renders the author, employer, every paragraph and anchor id from the data", () => {
     const [denise] = recommendations
     const html = renderToStaticMarkup(<RecommendationCard recommendation={denise} />)
 
@@ -13,7 +13,6 @@ describe("RecommendationCard", () => {
     expect(html).toContain("Principal Group Engineering Manager (Director)")
     expect(html).toContain("Microsoft")
     expect(html).toContain('src="/images/denise.jpeg"')
-    expect(html).toContain(denise.paragraphs[0].split(" ").slice(0, 6).join(" "))
-    expect(html).toContain("Read more")
+    denise.paragraphs.forEach((paragraph) => expect(html).toContain(paragraph.split(/["'&<>]/)[0].slice(0, 60)))
   })
 })

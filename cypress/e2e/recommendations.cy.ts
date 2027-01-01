@@ -1,5 +1,24 @@
 import { recommendations } from "../../app/data/recommendations"
 import { namesOf } from "../support/accessibility"
+import { textLines } from "../support/text"
+
+// Reading the cards in code order: each lies directly under the one before on its side.
+const expectColumns = (columns: number) =>
+  cy.get(".MuiCard-root[data-recommendation]").should(($cards) => {
+    const list = $cards[0].parentElement!.getBoundingClientRect()
+    const boxes = $cards.toArray().map((card) => card.getBoundingClientRect())
+    const bottoms = [0, 0].map(() => list.top - 16)
+    boxes.forEach((box, index) => {
+      const wide = columns === 1 || (index === boxes.length - 1 && boxes.length % 2 === 1)
+      const side = wide ? 0 : index % 2
+      const under = wide ? Math.max(...bottoms) : bottoms[side]
+      expect(box.top, `top of card ${index + 1}`).to.be.closeTo(under + 16, 1)
+      expect(box.left, `left of card ${index + 1}`).to.be.closeTo(side === 0 ? list.left : list.left + (list.width + 16) / 2, 1)
+      expect(box.width, `width of card ${index + 1}`).to.be.closeTo(wide ? list.width : (list.width - 16) / 2, 1)
+      for (const taken of wide ? [0, 1] : [side]) bottoms[taken] = box.bottom
+    })
+    expect(list.bottom, "bottom of the list").to.be.closeTo(Math.max(...bottoms), 1)
+  })
 
 describe("recommendations page", () => {
   it("lists all 10 recommendations, each with a photo, name, employer, title, and summary", () => {
@@ -29,23 +48,85 @@ describe("recommendations page", () => {
     cy.get(".MuiCard-root h3").first().should("have.text", "Denise Architetto")
   })
 
-  it("opens the full recommendation from Read more", () => {
+  it("shows every paragraph of every recommendation, with nothing to press for more", () => {
     cy.visit("/recommendations")
 
-    cy.contains(".MuiCard-root", "Russell Thatcher").contains("button", "Read more").click()
-    cy.get('[role="dialog"]').should("contain.text", "Russell Thatcher").and("contain.text", "top tier consultant")
-    namesOf("dialog").should("deep.equal", ["Russell Thatcher"])
+    recommendations.forEach(({ id, paragraphs }) => {
+      paragraphs.forEach((paragraph) => cy.get(`[id="${id}"]`).should("contain.text", paragraph))
+    })
+    cy.get(".MuiCard-root button").should("not.exist")
   })
 
-  // The button shows only an icon, so a screen reader has nothing else to call it by.
-  it("names the button that closes a full recommendation", () => {
-    cy.visit("/recommendations")
+  // Asked for: two close columns, odd cards left and even cards right, each
+  // directly under the last, one column on a narrow window.
+  ;[
+    { path: "/recommendations", width: 1440, columns: 2 },
+    { path: "/recommendations?priority=featured", width: 768, columns: 2 },
+    { path: "/", width: 1440, columns: 2 },
+    { path: "/recommendations", width: 700, columns: 1 },
+    { path: "/", width: 390, columns: 1 },
+  ].forEach(({ path, width, columns }) => {
+    it(`lays the cards of ${path} in ${columns} column(s) in a ${width}px window`, () => {
+      cy.viewport(width, 900)
+      cy.visit(path)
+      expectColumns(columns)
+    })
+  })
 
-    cy.contains(".MuiCard-root", "Russell Thatcher").contains("button", "Read more").click()
-    cy.get('[role="dialog"] button').should("be.visible")
-    namesOf("button").should("deep.equal", ["Close"])
-    cy.get('[role="dialog"] button').click()
-    cy.get('[role="dialog"]').should("not.exist")
+  it("places the cards again when the window narrows and widens", () => {
+    cy.viewport(1440, 900)
+    cy.visit("/recommendations")
+    expectColumns(2)
+    cy.viewport(500, 900)
+    expectColumns(1)
+    cy.viewport(1000, 900)
+    expectColumns(2)
+  })
+
+  // Asked for: every published address reaches its own card, which gets a ring.
+  it("rings the card that the address names, below the sticky header", () => {
+    cy.viewport(1440, 900)
+    for (const order of ["", "?priority=featured"]) {
+      cy.visit(`/recommendations${order}`)
+      expectColumns(2)
+      recommendations.forEach(({ id }) => {
+        cy.window().then((page) => {
+          page.location.hash = id
+        })
+        cy.get("[data-linked]").should("have.length", 1).and("have.attr", "id", id).and("have.css", "outline-style", "solid")
+        cy.get("[data-linked]").should(([card]) => {
+          const page = card.ownerDocument.documentElement
+          const { top, bottom } = card.getBoundingClientRect()
+          // The last cards cannot be scrolled up that far.
+          if (card.ownerDocument.defaultView!.scrollY + page.clientHeight < page.scrollHeight - 2) expect(top).to.be.within(63, 65)
+          else expect(bottom).to.be.at.most(page.clientHeight)
+        })
+      })
+    }
+  })
+
+  it("ends at the card of a shared link, and of an old link that opened it", () => {
+    cy.viewport(1440, 900)
+    for (const address of ["/recommendations#maxine-quan", "/recommendations?open=arun-arivarasan#arun-arivarasan"]) {
+      cy.visit(address)
+      cy.document().its("fonts.status").should("equal", "loaded")
+      cy.get("[data-linked]").should("have.attr", "id", address.split("#")[1])
+      cy.get("[data-linked]").should(([card]) => expect(card.getBoundingClientRect().top).to.be.within(63, 65))
+      cy.get('[role="dialog"]').should("not.exist")
+    }
+  })
+
+  it("keeps the author below the sticky header while their text scrolls, unless the window is low", () => {
+    const authorTop = (expected: (top: number) => void) =>
+      cy.get('[id="darnell-brown"] [data-author]').should(([author]) => expected(author.getBoundingClientRect().top))
+    for (const { height, stays } of [{ height: 700, stays: true }, { height: 400, stays: false }]) {
+      cy.viewport(390, height)
+      cy.visit("/recommendations")
+      cy.get('[id="darnell-brown"]').then(([card]) => {
+        card.ownerDocument.defaultView!.scrollBy({ top: card.getBoundingClientRect().top + 300, behavior: "instant" })
+      })
+      authorTop((top) => (stays ? expect(top).to.be.within(55, 57) : expect(top).to.be.lessThan(0)))
+    }
   })
 
   it("publishes one Review per recommendation as JSON-LD", () => {
@@ -85,15 +166,6 @@ describe("LinkedIn profile of each author", () => {
     })
   })
 
-  it("is linked once from the full recommendation", () => {
-    const [{ id, author }] = profiled
-    cy.visit("/recommendations")
-
-    cy.get(`[id="${id}"]`).contains("button", "Read more").click()
-    cy.get(`[role="dialog"] ${profileLink}`).should("have.length", 1).and("be.visible").and("have.attr", "href", author.linkedIn)
-    namesOf("link", '[role="dialog"]').should("deep.equal", [`${author.name} on LinkedIn (opens in a new tab)`])
-  })
-
   describe("on a phone", () => {
     const setTouch = (enabled: boolean) => cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setTouchEmulationEnabled", params: { enabled } }))
     const setCacheDisabled = (cacheDisabled: boolean) => cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Network.setCacheDisabled", params: { cacheDisabled } }))
@@ -107,7 +179,7 @@ describe("LinkedIn profile of each author", () => {
       setCacheDisabled(false)
     })
 
-    it("can be pressed anywhere in a 44px square, away from the text and Read more", () => {
+    it("can be pressed anywhere in a 44px square, away from the text", () => {
       cy.visit("/recommendations")
       cy.window().should((win) => expect(win.matchMedia("(pointer: coarse)").matches, "touch screen").to.equal(true))
 
@@ -126,9 +198,12 @@ describe("LinkedIn profile of each author", () => {
               const pressed = link.ownerDocument.elementFromPoint(middle.x + x, middle.y + y)
               expect(link.contains(pressed), `${x}, ${y} from the middle of the link of ${id} presses the link`).to.equal(true)
             }
-            // Chrome follows a link up to 16px away from the middle of a fingertip.
-            for (const beside of $card.find<HTMLElement>('h3, .MuiTypography-body-sm, .MuiTypography-body-md, button:contains("Read more")')) {
-              expect(beside.getBoundingClientRect().left - box.right, `gap between the link and "${beside.textContent!.slice(0, 20)}" of ${id}`).to.be.at.least(16)
+            // The square is as far as it can be pressed, so no words may lie under it.
+            for (const words of $card.find<HTMLElement>("h3, .MuiChip-root, .MuiTypography-body-sm, .MuiTypography-body-md")) {
+              for (const line of textLines(words)) {
+                const under = line.left < box.right && line.right > box.left && line.top < box.bottom && line.bottom > box.top
+                expect(under, `"${words.textContent!.slice(0, 20)}" under the link of ${id}`).to.equal(false)
+              }
             }
           })
       })
@@ -145,12 +220,11 @@ describe("LinkedIn profile of each author", () => {
         cy.get(".MuiCard-root h3").should("have.length", recommendations.length)
         cy.get(`.MuiCard-root ${profileLink}`).should("have.length", links)
         cy.document().its("fonts.status").should("equal", "loaded")
-        cy.get(`[id="${id}"]`).contains("button", "Read more").click()
-        cy.get('[role="dialog"]').should("be.visible")
-        return cy.get<HTMLElement>('.MuiCard-root, [role="dialog"]').then(($boxes) =>
+        cy.get(`[id="${id}"]`).should("be.visible")
+        return cy.get<HTMLElement>(".MuiCard-root").then(($boxes) =>
           $boxes.toArray().map((box) => {
             const { top, height } = box.getBoundingClientRect()
-            return `${box.role ?? "card"} of ${box.querySelector("h3")!.textContent}: ${height}px tall, text at ${box.querySelector(".MuiTypography-body-md")!.getBoundingClientRect().top - top}px`
+            return `card of ${box.querySelector("h3")!.textContent}: ${height}px tall, text at ${box.querySelector(".MuiTypography-body-md")!.getBoundingClientRect().top - top}px`
           }),
         )
       }
