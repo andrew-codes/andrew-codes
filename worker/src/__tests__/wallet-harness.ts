@@ -28,6 +28,11 @@ const readMigrations = async () => {
   return (await Promise.all(files.map(async (file) => unstable_splitSqlQuery(await readFile(join(migrations, file), "utf8"))))).flat()
 }
 
+// The local server hands over a copy of each answer, and its body is thrown away
+// once Node has collected the original, even with the copy still unread. Reading
+// it at once leaves no time for that.
+const readAtOnce = async (answer: Response) => new Response(answer.body && (await answer.arrayBuffer()), answer)
+
 // "apple" names a Worker that answers in place of the certificate binding.
 const startWalletWorker = async ({ apple }: { apple?: string } = {}) => {
   const assets = await mkdtemp(join(tmpdir(), "wallet-assets-"))
@@ -54,11 +59,11 @@ const startWalletWorker = async ({ apple }: { apple?: string } = {}) => {
   const { url } = await server.listen()
   const readEnv = async (): Promise<WalletEnv> => {
     const env = await server.getWorker<WalletEnv>().getEnv()
-    const { WALLET_DB } = env
+    const { ASSETS, WALLET_DB } = env
     // The local server forgets a statement once Node has collected it here, even
     // one still on its way in a batch. Naming them after the answer keeps them.
     const batch = async <Row>(statements: ReturnType<typeof WALLET_DB.prepare>[]) => (await WALLET_DB.batch<Row>(statements)).slice(0, statements.length)
-    return { ...env, WALLET_DB: { prepare: (sql) => WALLET_DB.prepare(sql), batch } }
+    return { ...env, ASSETS: { fetch: async (request) => readAtOnce(await ASSETS.fetch(request)) }, WALLET_DB: { prepare: (sql) => WALLET_DB.prepare(sql), batch } }
   }
   let env = await readEnv()
   const run = async <Row>(sql: string, ...values: unknown[]) => {
@@ -71,7 +76,7 @@ const startWalletWorker = async ({ apple }: { apple?: string } = {}) => {
 
   return {
     // Reached through the running Worker, as a phone reaches it.
-    fetch: (path: string, init?: RequestInit) => server.fetch(path, init as never) as unknown as Promise<Response>,
+    fetch: async (path: string, init?: RequestInit) => readAtOnce((await server.fetch(path, init as never)) as unknown as Response),
     url: () => url.href,
     // For calling the handler itself with other limits or another address.
     env: () => env,

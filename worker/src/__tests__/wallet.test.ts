@@ -1,3 +1,6 @@
+import { setTimeout as sleep } from "node:timers/promises"
+import { setFlagsFromString } from "node:v8"
+import { runInNewContext } from "node:vm"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { walletCard } from "../../../app/data/wallet-card"
 import { handleWallet } from "../wallet"
@@ -183,5 +186,31 @@ describe("no published card", () => {
     expect((await listChanges("1767139200")).status).toBe(204)
     expect((await worker.fetch(registrationPath(), { method: "DELETE", headers: authorized })).status).toBe(200)
     expect(await worker.registrations()).toEqual([])
+  })
+})
+
+// These tests fail by chance when the harness hands out an answer that Node's
+// garbage collector can still empty.
+describe("the local Worker", () => {
+  beforeAll(() => worker.publish("the card"))
+
+  // What a collection empties is emptied a moment after it.
+  const collectGarbage = async () => {
+    setFlagsFromString("--expose-gc")
+    const collect = runInNewContext("gc")
+    for (let time = 0; time < 3; time++) {
+      collect()
+      await sleep(10)
+    }
+  }
+
+  it.each([
+    ["the site", () => fetchCard()],
+    ["the assets binding", () => worker.env().ASSETS.fetch(new Request(`https://andrew.codes${walletCard.path}`))],
+  ])("gives an answer from %s that can still be read after a garbage collection", async (_name, ask) => {
+    const answer = await ask()
+    await collectGarbage()
+
+    expect(await answer.text()).toBe("the card")
   })
 })
