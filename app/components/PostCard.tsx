@@ -84,7 +84,7 @@ const PostCard: FC<{ post: MdxListItem; fill?: boolean; hidden?: boolean }> = ({
             {post.readTime.text}
           </Typography>
         )}
-        <Button component={RemixLink} to={`/posts/${post.slug}`} variant="plain" color="primary" size="sm" sx={{ ml: "auto", position: "relative", zIndex: 1, "&:hover": { backgroundColor: "rgba(201, 122, 88, 0.12)" } }}>
+        <Button component={RemixLink} to={`/posts/${post.slug}`} variant="plain" color="primary" size="sm" sx={{ ml: "auto", position: "relative", zIndex: 1 }}>
           {/* Text and not an aria-label, because Lighthouse judges a link by its text alone. */}
           Read more <span style={visuallyHidden}>about {post.frontmatter.title}</span>
         </Button>

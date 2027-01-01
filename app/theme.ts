@@ -10,10 +10,6 @@ const raisedShadow = "0 -1px 0 rgba(240, 237, 228, 0.27), 0 0 0 1px rgba(158, 15
 
 // Post cards and recommendations ask for depth with this class. Other cards, such as around a post's text or a contact link, stay flat.
 const cardWithDepth = "card-depth"
-
-// Also for a press without hover, as on a touch screen, where the theme's own pressed fill is a light blue.
-const pressedPlainButton = { color: "#d08e70", backgroundColor: "rgba(201, 122, 88, 0.16)" }
-
 const cardDepth = {
   // Keeps what is stacked inside a card from cutting through a neighbor's shadow.
   isolation: "isolate",
@@ -26,7 +22,6 @@ const cardDepth = {
   },
   // The theme's tint behind a plain button leaves its usual color too faint on a card.
   "& .MuiButton-variantPlain:hover": { color: "#d08e70" },
-  "& .MuiButton-variantPlain:active": pressedPlainButton,
 } as const
 
 const theme = extendTheme({
@@ -166,6 +161,8 @@ const theme = extendTheme({
           // neutral outlined: solid bg with dark text on hover, and on a press without hover, such as with Space (e.g. header CTA buttons)
           ...(ownerState.color === "neutral" &&
             ownerState.variant === "outlined" && {
+              // Text and fill trade light for dark, so they switch at once: halfway through a fade both are the same grey.
+              transitionProperty: "box-shadow,border-color",
               "&:active": { boxShadow: "none" },
               "&:hover, &:active": {
                 backgroundColor: "#ffffff",
@@ -178,7 +175,8 @@ const theme = extendTheme({
               backgroundColor: "rgba(201, 122, 88, 0.12)",
               color: "#c97a58",
             },
-            "&:active": pressedPlainButton,
+            // Also for a press without hover, as on a touch screen, where Joy's own pressed fill is a light blue.
+            "&:active": { color: "#d08e70", backgroundColor: "rgba(201, 122, 88, 0.16)" },
           }),
         }),
       },
