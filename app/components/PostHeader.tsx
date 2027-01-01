@@ -13,17 +13,9 @@ const PostHeader: FC<{ title?: string; date?: string; readTime?: string; tags?: 
     <Typography level="h2" sx={{ fontSize: { xs: "1.75rem", sm: "2rem" }, lineHeight: 1.25, textWrap: "balance", [enlargedText]: { alignSelf: "center", width: "min-content", minWidth: "100%", maxWidth: "calc(100% + 48px)" }, "@media print": { color: "#1a1917" } }}>
       {title}
     </Typography>
-    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem", mt: "0.5rem", fontSize: "0.9375rem", color: "#b8b5aa", "@media print": { color: "#4a4943" } }}>
-      {!!date && (
-        <Box component="time" dateTime={toIsoDate(date)} sx={{ mr: "0.375rem" }}>
-          {tryFormatDate(date, { month: "long", year: "numeric" })}
-        </Box>
-      )}
-      {!!readTime && (
-        <Box component="span" sx={{ mr: "0.5rem" }}>
-          {readTime}
-        </Box>
-      )}
+    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem", mt: "0.5rem", fontSize: "0.9375rem", color: "#b8b5aa", "& > time": { mr: "0.375rem" }, "& > span": { mr: "0.5rem" }, "@media print": { color: "#4a4943" } }}>
+      {!!date && <time dateTime={toIsoDate(date)}>{tryFormatDate(date, { month: "long", year: "numeric" })}</time>}
+      {!!readTime && <span>{readTime}</span>}
       {tags.length > 0 && <Tags tags={tags} />}
     </Box>
   </Box>
