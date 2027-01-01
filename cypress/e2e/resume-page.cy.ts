@@ -5,9 +5,9 @@ import { enlargeText } from "../support/text"
 // Intent: "I want users to be able ot read it online without opening it as a
 // PDF", with a way to download and search it that also shows outside the
 // command palette, and both first in the palette on that page.
-// An analytics request's address or body as text: plain, gzipped, or base64 in a form field.
-const readable = async (sent: string | ArrayBuffer) => {
-  const bytes = typeof sent === "string" ? new TextEncoder().encode(sent) : new Uint8Array(sent)
+// An analytics request's body as text: plain, gzipped, or base64 in a form field.
+const readable = async (body: BodyInit) => {
+  const bytes = new Uint8Array(await new Response(body).arrayBuffer())
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text()
   const text = new TextDecoder().decode(bytes)
   if (!text.startsWith("data=")) return text
@@ -169,18 +169,44 @@ describe("resume page", () => {
   it("sends none of the words typed in its search to analytics", () => {
     const sent: string[] = []
     // Answered here, as the whole suite's analytics requests are, so that nothing reaches the live service.
-    cy.intercept("/afph/**", async (request) => {
-      sent.push(await readable(request.url), await readable(request.body))
-      // The live service's settings turn on the capture of clicks, which reads the text clicked.
+    // The live service's settings turn on the capture of clicks, which reads the text clicked.
+    cy.intercept("/afph/**", (request) => {
       const settings = /\/(flags\/|config(\?|$))/.test(request.url)
       request.reply({ statusCode: settings ? 200 : 404, headers: { "server-timing": "cypress" }, body: settings ? { autocapture_opt_out: false, featureFlags: {}, supportedCompression: [] } : "" })
     })
-    // Analytics drops everything a test browser does, so the page is shown an ordinary one.
     cy.visit("/resume", {
       onBeforeLoad: (win) => {
+        // Analytics drops everything a test browser does, so the page is shown an ordinary one.
         Object.defineProperty(win.navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15" })
         Object.defineProperty(win.navigator, "userAgentData", { value: undefined })
         Object.defineProperty(win.navigator, "webdriver", { value: false })
+
+        // Read as the page sends it, by each of the three ways it can: a test proxy does not see every body.
+        const keep = (url: unknown, body?: unknown) => {
+          if (!String(url).includes("/afph/")) return
+          sent.push(String(url))
+          if (body) readable(body as BodyInit).then((text) => sent.push(text))
+        }
+        const { fetch, XMLHttpRequest } = win
+        win.fetch = (input, init) => {
+          keep(input instanceof win.Request ? input.url : input, init?.body)
+          return fetch.call(win, input, init)
+        }
+        const { open, send } = XMLHttpRequest.prototype
+        const urls = new WeakMap<XMLHttpRequest, string>()
+        XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, ...args: Parameters<typeof open>) {
+          urls.set(this, String(args[1]))
+          return open.apply(this, args)
+        } as typeof open
+        XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, body) {
+          keep(urls.get(this), body)
+          return send.call(this, body)
+        }
+        const beacon = win.navigator.sendBeacon.bind(win.navigator)
+        win.navigator.sendBeacon = (url, body) => {
+          keep(url, body)
+          return beacon(url, body)
+        }
       },
     })
 
@@ -192,7 +218,7 @@ describe("resume page", () => {
     cy.get("body").type("{esc}")
     cy.get('button[aria-label="Clear search"]').click()
 
-    cy.wrap(sent, { timeout: 10000 }).should((requests) => expect(requests.join("\n"), "the click was reported").to.contain("$autocapture"))
+    cy.wrap(sent, { timeout: 10000 }).should((requests) => expect(requests.join("\n"), "the click was reported").to.contain('"event":"$autocapture"'))
     cy.wait(4000)
     cy.then(() => expect(sent.join("\n")).to.not.contain("zzqxv"))
   })
