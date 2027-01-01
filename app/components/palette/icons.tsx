@@ -1,4 +1,5 @@
 import ArticleIcon from "@mui/icons-material/Article"
+import AccountBalanceWalletIcon from "@mui/icons-material/AccountBalanceWalletOutlined"
 import AlternateEmailIcon from "@mui/icons-material/AlternateEmail"
 import ContentCopyIcon from "@mui/icons-material/ContentCopy"
 import DescriptionIcon from "@mui/icons-material/Description"
@@ -46,6 +47,7 @@ const icons: Record<string, ComponentType<{ "aria-hidden"?: boolean }>> = {
   share: ShareIcon,
   tag: TagIcon,
   threads: FaThreads,
+  wallet: AccountBalanceWalletIcon,
   work: WorkIcon,
   x: FaXTwitter,
 }

@@ -41,6 +41,21 @@ describe("Connect", () => {
     ])
     expect(names(step("connect", "git"))).toEqual(["Profiles"])
   })
+
+  it("lists the Wallet card after Save my contact on a device that can add it, and finds it by its words", () => {
+    for (const wallet of ["iphone", "mac"] as const) {
+      const on = (scope: string, query = "") => groupsFor({ scope }, query, { ...context, wallet })
+
+      expect(titles(on("connect"), "Reach out")).toEqual(["Save my contact", "Add my card to Apple Wallet", "Download resume", "Read the resume", "Contact card"])
+      for (const word of ["wallet", "apple", "business", "card", "digital", "pass", "phone", "iphone"]) {
+        expect(titles(on("connect", word), "Reach out"), word).toContain("Add my card to Apple Wallet")
+        expect(titles(on("", word), "Commands"), word).toContain("Add my card to Apple Wallet")
+      }
+      expect(titles(on("", "Wallet"), "Pages")).toContain("Privacy")
+      expect(names(on("connect", "git"))).toEqual(["Profiles"])
+    }
+    expect(titles(step("", "Wallet"), "Commands")).toBeUndefined()
+  })
 })
 
 // Rules: on every page no row shows twice on Menu's first screen, and the page's
