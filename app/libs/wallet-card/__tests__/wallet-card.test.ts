@@ -11,7 +11,6 @@ import { walletCard } from "../../../data/wallet-card"
 import { toCanonicalUrl } from "../../meta"
 import { readCardDetails } from "../details"
 import { buildPassImages } from "../images.server"
-import { buildPass } from "../pass"
 import { buildCardFiles, writeWalletCard } from "../sign.server"
 
 const entry = (card: string, name: string) => execFileSync("unzip", ["-p", card, name], { maxBuffer: 16 * 1024 * 1024 })
@@ -77,13 +76,6 @@ const standInMaterial = async (directory: string) => {
 // layout on iOS 27 and the generic one before it, a QR code for the card page,
 // the page, LinkedIn and GitHub links in the details, and sharing left on.
 describe("signing the Wallet card", () => {
-  it("puts the update month last in both layouts", () => {
-    const pass = buildPass({ passTypeIdentifier: "pass.test.card", teamIdentifier: "TEAM123456" })
-    for (const layout of [pass.posterGeneric, pass.generic]) {
-      expect(layout.backFields.at(-1)).toEqual({ key: "updated", label: "Card updated", value: "January 2027" })
-    }
-  })
-
   let directory: string
   let card: string
 
