@@ -3,6 +3,7 @@
 // left alone when none do. The id never changes, so saved copies follow.
 // https://developers.google.com/wallet/generic/use-cases/updates
 
+type Kind = "genericClass" | "genericObject"
 type Resource = { id: string; [field: string]: unknown }
 type Synced = { outcome: "created" | "unchanged" } | { outcome: "patched"; fields: string[] }
 
@@ -18,27 +19,61 @@ const holds = (live: unknown, wanted: unknown): boolean => {
   return live === wanted
 }
 
-const syncResource = async (kind: "genericClass" | "genericObject", wanted: Resource, token: string, request: typeof fetch = fetch): Promise<Synced> => {
+const client = (kind: Kind, id: string, token: string, request: typeof fetch) => {
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
-  const address = `${API}/${kind}/${encodeURIComponent(wanted.id)}`
+  const address = `${API}/${kind}/${encodeURIComponent(id)}`
   const call = async (url: string, method: string, body?: object) => {
     const response = await request(url, { method, headers, ...(body && { body: JSON.stringify(body) }) })
     // Only "not there yet" is an answer to go on from.
     if (!response.ok && !(method === "GET" && response.status === 404)) throw new Error(`${method} ${kind} answered ${response.status}: ${await response.text()}`)
     return response
   }
+  // Nothing when Google has no such resource.
+  const read = async () => {
+    const found = await call(address, "GET")
+    return found.status === 404 ? undefined : ((await found.json()) as Record<string, unknown>)
+  }
+  return { read, create: (body: object) => call(`${API}/${kind}`, "POST", body), patch: (body: object) => call(address, "PATCH", body) }
+}
 
-  const found = await call(address, "GET")
-  if (found.status === 404) {
-    await call(`${API}/${kind}`, "POST", wanted)
+const readResource = (kind: Kind, id: string, token: string, request: typeof fetch = fetch) => client(kind, id, token, request).read()
+
+const syncResource = async (kind: Kind, wanted: Resource, token: string, request: typeof fetch = fetch): Promise<Synced> => {
+  const { read, create, patch } = client(kind, wanted.id, token, request)
+  const live = await read()
+  if (!live) {
+    await create(wanted)
     return { outcome: "created" }
   }
-  const live = (await found.json()) as Record<string, unknown>
   const changed = Object.entries(wanted).filter(([field, value]) => !holds(live[field], value))
   if (changed.length === 0) return { outcome: "unchanged" }
-  await call(address, "PATCH", Object.fromEntries(changed))
+  await patch(Object.fromEntries(changed))
   return { outcome: "patched", fields: changed.map(([field]) => field) }
 }
 
-export { syncResource }
+// Puts other words in one labelled field of an object that is already there, and
+// writes nothing else: no other field, no class, and it creates nothing.
+const setObjectText = async (id: string, moduleId: string, body: string, token: string, request: typeof fetch = fetch): Promise<Synced> => {
+  const { read, patch } = client("genericObject", id, token, request)
+  const modules = (await read())?.textModulesData as { id: string; body: string }[] | undefined
+  const target = modules?.find((module) => module.id === moduleId)
+  if (!modules || !target) throw new Error(`Google has no object with the field "${moduleId}". Run without --updated first.`)
+  if (target.body === body) return { outcome: "unchanged" }
+  await patch({ textModulesData: modules.map((module) => (module === target ? { ...module, body } : module)) })
+  return { outcome: "patched", fields: ["textModulesData"] }
+}
+
+// Fields Google sets itself. None of them draws anything on a pass.
+const GOOGLE_OWN = ["kind", "version", "classReference", "hasUsers", "reviewStatus"]
+
+const isEmpty = (value: unknown) => value === false || value === "" || (typeof value === "object" && value !== null && Object.keys(value).length === 0)
+
+// What is wrong with what Google gave back: a field of this site's that reads
+// otherwise, or one this site never set, such as an image.
+const differences = (live: Record<string, unknown> | undefined, wanted: Resource) => {
+  if (!live) return [`${wanted.id} is not there`]
+  return [...Object.keys(wanted).filter((field) => !holds(live[field], wanted[field])), ...Object.keys(live).filter((field) => !(field in wanted) && !GOOGLE_OWN.includes(field) && !isEmpty(live[field]))]
+}
+
+export { differences, readResource, setObjectText, syncResource }
 export type { Synced }

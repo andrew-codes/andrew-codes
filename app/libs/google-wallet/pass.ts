@@ -29,7 +29,7 @@ const buildClass = ({ classId }: PassIds) => ({
   classTemplateInfo: { cardTemplateOverride: { cardRowTemplateInfos: [row("title"), row("company")] } },
 })
 
-const buildObject = ({ classId, objectId }: PassIds, { updated }: { updated?: string } = {}) => {
+const buildObject = ({ classId, objectId }: PassIds) => {
   const card = businessCard()
   // No resume: the only one the site has now is the PDF with private contact
   // details.
@@ -43,7 +43,7 @@ const buildObject = ({ classId, objectId }: PassIds, { updated }: { updated?: st
     state: "ACTIVE",
     cardTitle: words("andrew.codes"),
     header: words(card.name),
-    textModulesData: [detail("title", "Title", card.title), detail("company", "Company", card.company), detail("updated", "Card updated", updated ?? card.updated)],
+    textModulesData: [detail("title", "Title", card.title), detail("company", "Company", card.company), detail("updated", "Card updated", card.updated)],
     linksModuleData: { uris: [website, linkedin, github, posts].map(({ key, url, words }) => ({ id: key, uri: url, description: words })) },
     barcode: { type: "QR_CODE", value: card.pageUrl },
     hexBackgroundColor: BACKGROUND,

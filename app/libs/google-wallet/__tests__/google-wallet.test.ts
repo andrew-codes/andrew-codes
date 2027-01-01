@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest"
 import { getSocialLink, profile } from "../../../data/profile"
 import { buildSaveLink } from "../auth"
 import { buildClass, buildObject, DEMO_IDS } from "../pass"
-import { syncResource } from "../sync"
+import { differences, setObjectText, syncResource } from "../sync"
 
 describe("the Google Wallet pass", () => {
   // Intent: the approved card has no photo, and no private contact details.
@@ -120,6 +120,28 @@ describe("publishing to Google", () => {
     expect(new Set(store.reads)).toEqual(new Set([`${API}/genericObject/${DEMO_IDS.objectId}`]))
   })
 
+  // Intent: showing a saved copy change writes that field and nothing else.
+  it("changes only the named text of the object that is there", async () => {
+    const wanted = buildObject(DEMO_IDS)
+    const { store, request } = google(annotated({ ...wanted, header: "left as it is" }) as Fields)
+
+    await setObjectText(DEMO_IDS.objectId, "updated", "Demo update check", "token", request)
+
+    expect(store.writes).toEqual([{ method: "PATCH", url: `${API}/genericObject/${DEMO_IDS.objectId}`, body: { textModulesData: expect.any(Array) } }])
+    expect((store.live!.textModulesData as { body: string }[]).map((module) => module.body)).toEqual([profile.currentRole.title, profile.currentRole.company, "Demo update check"])
+    const missing = google()
+    await expect(setObjectText(DEMO_IDS.objectId, "updated", "x", "token", missing.request)).rejects.toThrow("no object")
+    expect(missing.store.writes).toEqual([])
+  })
+
+  // A publish that reports no change says nothing of fields this site never set.
+  it("reads back an image or changed text that the site did not publish", () => {
+    const wanted = buildObject(DEMO_IDS)
+
+    expect(differences(annotated(wanted) as Fields, wanted)).toEqual([])
+    expect(differences({ ...(annotated(wanted) as Fields), heroImage: { sourceUri: {} }, header: "other" }, wanted)).toEqual(["header", "heroImage"])
+  })
+
   // An answer other than "not found" must not be taken for a missing pass.
   it("writes nothing when Google refuses the read", async () => {
     const methods: string[] = []
@@ -149,6 +171,15 @@ describe("the demo script's output file", () => {
       writeFileSync(join(folder, "link.json"), "kept")
       expect(run(join(folder, "link.json")).stderr).toContain("EEXIST")
       expect(readFileSync(join(folder, "link.json"), "utf8")).toBe("kept")
+
+      // Owner-only, but inside the working copy, which the build may publish.
+      const published = mkdtempSync(join("app/public", "google-wallet-demo-test-"))
+      try {
+        expect(run(join(published, "link.json")).stderr).toContain("outside any working copy")
+        expect(existsSync(join(published, "link.json"))).toBe(false)
+      } finally {
+        rmSync(published, { recursive: true, force: true })
+      }
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }
