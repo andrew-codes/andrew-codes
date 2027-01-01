@@ -6,7 +6,9 @@ import type { WalletDatabase, WalletEnv } from "./wallet"
 // shows something new. A schedule runs it (wrangler.toml); no request can. It
 // compares what is live with what each phone was told, so a repeated or failed
 // deploy, or a card only signed again, signals nobody, and a run that stops
-// half way leaves the rest for the next one.
+// half way leaves the rest for the next one. Apple may accept a signal that
+// never reaches the phone, so a phone that has not asked what changed since is
+// signalled again a few times.
 // https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns
 
 type SignalEnv = Pick<WalletEnv, "ASSETS" | "WALLET_DB"> & {
@@ -26,9 +28,13 @@ const ANSWER_TIMEOUT_MS = 30_000
 // https://developers.cloudflare.com/workers/platform/limits/#duration
 const BUSY_SECONDS = 20 * 60
 // At the 2,000 registrations the site stores, queuing and then telling every
-// one of them four times a day is 16,000 of the 100,000 rows it may write.
+// one of them four times a day is 16,000 of the 100,000 rows it may write. The
+// repeats of a new card add three more such times.
 const RECALL_EVERY_SECONDS = 6 * 60 * 60
 const GIVE_UP_AFTER_SECONDS = 24 * 60 * 60
+// When a phone that has not asked is signalled again, after the card was first
+// sent. Then no more.
+const REPEAT_AFTER_SECONDS = [1, 6, 24].map((hours) => hours * 60 * 60)
 // How long Apple holds a signal for a phone that is off. It allows no more.
 const KEEP_FOR_SECONDS = 30 * 24 * 60 * 60
 
@@ -39,7 +45,7 @@ const KEEP_FOR_SECONDS = 30 * 24 * 60 * 60
 // https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns
 const GONE = ["410 Unregistered", "410 ExpiredToken", "400 BadDeviceToken", "400 DeviceTokenNotForTopic"]
 
-type Signal = { seen: string | null; told: string | null; target: string | null; handed: string | null; may_recall: number; since: number | null; failed: number; last_tried: string }
+type Signal = { seen: string | null; told: string | null; target: string | null; handed: string | null; may_recall: number; age: number | null; repeats: number; since: number | null; failed: number; last_tried: string }
 type Phone = { push_token: string; turn: string; generations: string }
 
 // Nothing when a card's bytes are not a card that can be read.
@@ -63,13 +69,23 @@ const readLiveDetails = async (env: Pick<WalletEnv, "ASSETS">) => {
 
 const readSignal = (database: WalletDatabase) => database.prepare("SELECT seen, told, target, handed, since, failed FROM card_signal").first<Signal>()
 
-// Done, waiting or failed, for the live card. It gives no number of phones.
+// Looks three times in the index of what phones asked for, so that this public
+// address reads a few rows however many phones there are.
+const HAS_UNASKED = "SELECT EXISTS (SELECT 1 FROM registrations WHERE asked IS NULL) OR EXISTS (SELECT 1 FROM registrations WHERE asked < ?1) OR EXISTS (SELECT 1 FROM registrations WHERE asked > ?1) AS found"
+
+// For the live card: done once every phone has asked for it, sent while Apple
+// took every signal and a phone has not, waiting or failed before that. It gives
+// no number of phones.
 const readStatus = async (env: Pick<WalletEnv, "ASSETS" | "WALLET_DB">) => {
   const [live = null, signal] = await Promise.all([readLiveDetails(env), readSignal(env.WALLET_DB)])
   const isAimedAtLive = live !== null && signal?.target === live
   // A downloaded card that is not the live one has still to be acted on.
   const isSettled = signal?.since === null && (signal.handed === null || signal.handed === live)
-  const state = isAimedAtLive && signal.failed ? "failed" : isAimedAtLive && signal.told === live && isSettled ? "done" : "waiting"
+  let state = isAimedAtLive && signal.failed ? "failed" : "waiting"
+  if (state === "waiting" && isAimedAtLive && signal.told === live && isSettled) {
+    const unasked = await env.WALLET_DB.prepare(HAS_UNASKED).bind(live).first<{ found: number }>()
+    state = unasked?.found ? "sent" : "done"
+  }
   return { live, told: signal?.told ?? null, state }
 }
 
@@ -96,6 +112,10 @@ const signalPhone = async (env: SignalEnv, token: string) => {
   }
   return "kept"
 }
+
+// Records that a phone asked what changed while the card being sent was live.
+// Anyone can repeat the request, so it writes once for each card.
+const noteAsked = (database: WalletDatabase, deviceId: string, live: string) => database.prepare("UPDATE registrations SET asked = ?2 WHERE device_id = ?1 AND asked IS NOT ?2 AND (SELECT target FROM card_signal) = ?2").bind(deviceId, live).run()
 
 // Only the rows read before asking: a phone that registers meanwhile is new.
 const OF_THIS_ATTEMPT = "push_token = ?1 AND generation IN (SELECT value FROM json_each(?2))"
@@ -181,7 +201,7 @@ const send = async (env: SignalEnv, signal: Signal) => {
   }
 
   const isNewTarget = live !== signal.target
-  if (isNewTarget) await database.prepare("UPDATE card_signal SET target = ?1, since = unixepoch(), failed = 0, recalled = NULL").bind(live).run()
+  if (isNewTarget) await database.prepare("UPDATE card_signal SET target = ?1, since = unixepoch(), failed = 0, recalled = NULL, sent_at = unixepoch(), repeats = 0").bind(live).run()
 
   // A downloaded card that is no longer live may be on any phone, so each one
   // waits. The phones are marked first, so that a check stopped in between does
@@ -195,7 +215,19 @@ const send = async (env: SignalEnv, signal: Signal) => {
     await database.prepare("UPDATE card_signal SET handed = NULL, recalled = unixepoch(), since = coalesce(since, unixepoch()) WHERE handed IS ?1").bind(signal.handed).run()
   }
 
-  if (!isNewTarget && !isWithdrawn && (signal.failed || (signal.since === null && signal.told === live))) return
+  // A phone that was told and has not asked for the card may never have had its
+  // signal, so it waits again, as one that may hold another card. One that Apple
+  // has not taken a signal for waits already. The phones are marked
+  // first, so that a check stopped in between does it again. Repeats that fell
+  // due together go out as one.
+  const due = isNewTarget || signal.age === null ? 0 : REPEAT_AFTER_SECONDS.filter((after) => signal.age! >= after).length
+  const isRepeat = !signal.failed && due > signal.repeats
+  if (isRepeat) {
+    await database.prepare("UPDATE registrations SET served = '' WHERE served IS NULL AND asked IS NOT ?1 AND (SELECT coalesce(registrations.told, card_signal.told) FROM card_signal) IS ?1").bind(live).run()
+    await database.prepare("UPDATE card_signal SET repeats = ?1, since = coalesce(since, unixepoch())").bind(due).run()
+  }
+
+  if (!isNewTarget && !isWithdrawn && !isRepeat && (signal.failed || (signal.since === null && signal.told === live))) return
 
   // Counted before the queue is read, so that a card handed out from here on
   // marks this send.
@@ -221,6 +253,12 @@ const send = async (env: SignalEnv, signal: Signal) => {
       await database.prepare("UPDATE card_signal SET failed = 1").run()
       return
     }
+    // A phone counts as having asked only if it asks after its latest signal.
+    // The + keeps this to the rows of these push tokens.
+    await database
+      .prepare("UPDATE registrations SET asked = NULL WHERE push_token IN (SELECT value FROM json_each(?1)) AND +asked IS NOT NULL")
+      .bind(JSON.stringify(phones.map((phone) => phone.push_token)))
+      .run()
     for (let next = 0; next < phones.length; next += AT_ONCE) {
       const group = phones.slice(next, next + AT_ONCE)
       // Every send ends before this check can, so that none runs beside the next.
@@ -239,7 +277,7 @@ const send = async (env: SignalEnv, signal: Signal) => {
 
 const signalWalletCards = async (env: SignalEnv) => {
   const database = env.WALLET_DB
-  const signal = await database.prepare("UPDATE card_signal SET busy_until = unixepoch() + ?1 WHERE busy_until <= unixepoch() RETURNING seen, told, target, handed, recalled IS NULL OR recalled <= unixepoch() - ?2 AS may_recall, since, failed, last_tried, busy_until").bind(BUSY_SECONDS, RECALL_EVERY_SECONDS).first<Signal & { busy_until: number }>()
+  const signal = await database.prepare("UPDATE card_signal SET busy_until = unixepoch() + ?1 WHERE busy_until <= unixepoch() RETURNING seen, told, target, handed, recalled IS NULL OR recalled <= unixepoch() - ?2 AS may_recall, unixepoch() - sent_at AS age, repeats, since, failed, last_tried, busy_until").bind(BUSY_SECONDS, RECALL_EVERY_SECONDS).first<Signal & { busy_until: number }>()
   if (!signal) return
   try {
     await send(env, signal)
@@ -249,5 +287,5 @@ const signalWalletCards = async (env: SignalEnv) => {
   }
 }
 
-export { noteDownload, readLiveDetails, readStatus, servedNotes, signalWalletCards }
+export { noteAsked, noteDownload, readDetails, readLiveDetails, readStatus, servedNotes, signalWalletCards }
 export type { SignalEnv }

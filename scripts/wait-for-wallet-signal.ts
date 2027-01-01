@@ -1,5 +1,6 @@
-// Fails unless the live site says that every phone was told about the Apple
-// Wallet card committed here. GitHub runs it after a merge changes the card
+// Fails unless the live site says that Apple took a signal for every phone about
+// the Apple Wallet card committed here. A phone may not have asked for it yet,
+// which the log says. GitHub runs it after a merge changes the card
 // (.github/workflows/wallet-card.yml), so that a signal that never goes out is
 // noticed. It needs no secret and no installed package. From the repository root:
 //
@@ -41,7 +42,10 @@ const look = async () => {
 for (;;) {
   const { live, told, state, said } = await look()
   console.log(said)
-  if (told === wanted && state === "done") break
+  if (told === wanted && (state === "done" || state === "sent")) {
+    console.log(state === "done" ? "Passed as done: every phone has asked for the card." : "Passed as sent: Apple took every signal, and not every phone has asked for the card yet.")
+    break
+  }
   const hasFailed = live === wanted && state === "failed"
   if (hasFailed || Date.now() >= deadline) {
     console.error(`${hasFailed ? "Sending gave up" : "Time ran out"} before every phone was told about the card ${wanted.slice(0, 16)}.`)

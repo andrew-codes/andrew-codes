@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { walletCard } from "../../../app/data/wallet-card"
 import { handleWallet, type WalletDatabase } from "../wallet"
-import { signalWalletCards, type SignalEnv } from "../wallet-signal"
+import { readStatus, signalWalletCards, type SignalEnv } from "../wallet-signal"
 import { startWalletWorker, type WalletWorker } from "./wallet-harness"
 
 // Intent: "Deploying a new card with updates should auto trigger updating
@@ -216,7 +216,7 @@ const install = async (...pushTokens: string[]) => {
 
 beforeEach(async () => {
   await deploy(cards.today)
-  await worker.run("UPDATE card_signal SET seen = NULL, told = NULL, target = NULL, handed = NULL, recalled = NULL, since = NULL, failed = 0, busy_until = 0")
+  await worker.run("UPDATE card_signal SET seen = NULL, told = NULL, target = NULL, handed = NULL, recalled = NULL, since = NULL, failed = 0, busy_until = 0, sent_at = NULL, repeats = 0")
   await worker.setState([], { day: "", written: 0 })
   contacts = []
   answers = new Map()
@@ -241,7 +241,7 @@ describe("after a deploy that changes what the card shows", () => {
       expect(contact).toMatchObject({ method: "POST", body: "{}", headers: { "apns-topic": "pass.codes.andrew.card", "apns-push-type": "background", "apns-priority": "5" } })
       expect(contact.url).toMatch(/^https:\/\/api\.push\.apple\.com\/3\/device\/[\da-f]{64}$/)
     }
-    expect(await status()).toEqual({ live: detailsOf(cards.next), told: detailsOf(cards.next), state: "done" })
+    expect(await status()).toEqual({ live: detailsOf(cards.next), told: detailsOf(cards.next), state: "sent" })
 
     await checkTwice()
     await deploy(cards.next)
@@ -270,7 +270,7 @@ describe("after a deploy that changes what the card shows", () => {
     answers = new Map()
     await check()
     expect(signalled()).toEqual([...kept].sort())
-    expect((await status()).state).toBe("done")
+    expect((await status()).state).toBe("sent")
   })
 
   it("signals at most 40 phones a check, and refused phones do not keep the others waiting", async () => {
@@ -329,7 +329,7 @@ describe("after a deploy that changes what the card shows", () => {
     await deploy(cards.third)
     await checkTwice()
     expect(contacts).toHaveLength(3)
-    expect((await status()).state).toBe("done")
+    expect((await status()).state).toBe("sent")
   })
 
   // Intent: a phone that signs up while a change is on its way may hold either card.
@@ -351,7 +351,7 @@ describe("after a deploy that changes what the card shows", () => {
     await checkTwice()
 
     expect(signalled()).toEqual(after === "next" ? [late] : [first, late])
-    expect((await status()).state).toBe("done")
+    expect((await status()).state).toBe("sent")
   })
 
   // Intent: a phone is marked only for what Apple accepted for the registration
@@ -366,7 +366,7 @@ describe("after a deploy that changes what the card shows", () => {
     await check()
 
     expect(signalled()).toEqual([tokenOf(1), tokenOf(1)])
-    expect((await status()).state).toBe("done")
+    expect((await status()).state).toBe("sent")
   })
 
   it("leaves a phone that was told alone when it adds its card again while others wait", async () => {
@@ -415,7 +415,7 @@ describe("after a deploy that changes what the card shows", () => {
     await check()
 
     expect(signalled()).toEqual([tokenOf(1)])
-    expect((await status()).state).toBe("done")
+    expect((await status()).state).toBe("sent")
   })
 
   it.each([
@@ -435,7 +435,7 @@ describe("after a deploy that changes what the card shows", () => {
     await checkTwice()
 
     expect(signalled()).toEqual([tokenOf(1)])
-    expect((await status()).state).toBe("done")
+    expect((await status()).state).toBe("sent")
   })
 
   it("signals a phone again that fetched a newer card while Apple was accepting", async () => {
@@ -456,7 +456,7 @@ describe("after a deploy that changes what the card shows", () => {
     await check()
 
     expect(signalled()).toEqual([tokenOf(1)])
-    expect((await status()).state).toBe("done")
+    expect((await status()).state).toBe("sent")
   })
 
   // Intent: the owner's choice to signal possible recipients. Wallet asks what
@@ -474,7 +474,7 @@ describe("after a deploy that changes what the card shows", () => {
 
     expect(signalled()).toEqual([tokenOf(1), tokenOf(2)])
     expect((await download()).equals(cards.today)).toBe(true)
-    expect((await status()).state).toBe("done")
+    expect((await status()).state).toBe("sent")
     contacts = []
     await checkTwice()
     expect(contacts).toEqual([])
@@ -710,7 +710,7 @@ describe("after a deploy that changes what the card shows", () => {
     await checkTwice()
 
     expect(contacts).toEqual([])
-    expect((await status()).state).toBe("done")
+    expect((await status()).state).toBe("sent")
   })
 
   it("notes the card in the write that stores the phone, so a Worker stopped right after it loses nothing", async () => {
@@ -743,7 +743,7 @@ describe("after a deploy that changes what the card shows", () => {
     await check()
 
     expect(signalled()).toEqual([late])
-    expect((await status()).state).toBe("done")
+    expect((await status()).state).toBe("sent")
   })
 
   // Intent: the free daily allowance of the database is shared by the whole
@@ -848,7 +848,7 @@ describe("after a deploy that changes what the card shows", () => {
     await checkTwice()
 
     expect(signalled()).toEqual([tokenOf(1)])
-    expect((await status()).state).toBe("done")
+    expect((await status()).state).toBe("sent")
   })
 
   it("removes every registration of a phone Apple says is gone", async () => {
@@ -874,7 +874,7 @@ describe("after a deploy that changes what the card shows", () => {
 
     await checkTwice()
     expect(signalled()).toEqual([late])
-    expect((await status()).state).toBe("done")
+    expect((await status()).state).toBe("sent")
   })
 
   // Intent: one check sends at a time. Cloudflare stops a scheduled run after
@@ -945,6 +945,30 @@ describe("after a deploy that changes what the card shows", () => {
     // A card change is told to each phone once, however the rows share tokens.
     const accepted = await spend(() => new Response(null))
 
+    // And the public status, once every phone was told and all but the last asked.
+    await worker.run("UPDATE registrations SET told = NULL, served = NULL")
+    await worker.run("UPDATE card_signal SET told = target, since = NULL, handed = NULL")
+    await worker.run("UPDATE registrations SET asked = (SELECT target FROM card_signal) WHERE device_id <> 'phone-1999'")
+    let statusRead = 0
+    const env = worker.env()
+    const counting: WalletDatabase = {
+      batch: env.WALLET_DB.batch,
+      prepare: (sql) => {
+        const watch = (statement: Statement): Statement => ({
+          bind: (...values) => watch(statement.bind(...values)),
+          run: statement.run.bind(statement),
+          first: async <Row>() => {
+            const { results, meta } = (await statement.run<Row>()) as unknown as { results: Row[]; meta: Meta }
+            statusRead += meta.rows_read
+            return results[0] ?? null
+          },
+        })
+        return watch(env.WALLET_DB.prepare(sql))
+      },
+    }
+    expect((await readStatus({ ...env, WALLET_DB: counting })).state).toBe("sent")
+    expect(statusRead).toBeLessThan(10)
+
     expect(accepted.rows_read).toBeLessThan(20_000)
     expect(spent.rows_read).toBeGreaterThan(0)
     expect(spent.rows_read * 288).toBeLessThan(5_000_000)
@@ -965,7 +989,7 @@ describe("after a deploy that changes what the card shows", () => {
     await checkTwice()
 
     expect(contacts).toEqual([])
-    expect((await status()).state).toBe("done")
+    expect((await status()).state).toBe("sent")
   })
 
   // Intent: a check that stops repeats at most the signals that were in flight.
@@ -1056,6 +1080,157 @@ describe("after a deploy that changes what the card shows", () => {
   })
 })
 
+// Intent: an accepted signal is not an updated phone. Only the phone asking what
+// changed says that it heard.
+describe("until a phone asks for the card it was signalled about", () => {
+  const asks = async (device = "phone-0", since = "") => (await worker.fetch(`${whatChanged(device)}${since && `?passesUpdatedSince=${since}`}`)).status
+  const state = async () => (await status()).state
+  const hoursPass = (hours: number) => worker.run("UPDATE card_signal SET sent_at = sent_at - ?1, since = since - ?1, recalled = recalled - ?1", hours * 60 * 60)
+  const sendNext = async () => {
+    await install(tokenOf(1))
+    await deploy(cards.next)
+    await checkTwice()
+    contacts = []
+  }
+
+  it("says sent, and signals again about 1, 6 and 24 hours after the first send, then stops", async () => {
+    await sendNext()
+    expect(await status()).toEqual({ live: detailsOf(cards.next), told: detailsOf(cards.next), state: "sent" })
+
+    const signals: number[] = []
+    // The hours since the card was first sent.
+    let hour = 0
+    for (const next of [0.9, 1, 5.9, 6, 23.9, 24, 48, 100]) {
+      await hoursPass(next - hour)
+      hour = next
+      await checkTwice()
+      signals.push(contacts.length)
+      expect(await state()).toBe("sent")
+    }
+
+    expect(signals).toEqual([0, 1, 1, 2, 2, 3, 3, 3])
+  })
+
+  it.each([
+    ["while Apple is answering", true],
+    ["after Apple answered", false],
+  ])("says done once the phone asks %s, and signals it no more", async (_name, isDuringSend) => {
+    await install(tokenOf(1))
+    await deploy(cards.next)
+    await check()
+    if (isDuringSend) meanwhile = () => asks()
+    await check()
+    if (!isDuringSend) await asks()
+    contacts = []
+
+    expect(await state()).toBe("done")
+    await hoursPass(48)
+    await checkTwice()
+    expect(contacts).toEqual([])
+  })
+
+  it("counts a phone that asks with the card's own date, which is answered with no change", async () => {
+    await sendNext()
+    await asks()
+    const [{ changed_at }] = await worker.run<{ changed_at: number }>("SELECT changed_at FROM published_card")
+    await worker.run("UPDATE registrations SET asked = NULL")
+
+    expect(await asks("phone-0", String(changed_at))).toBe(204)
+    expect(await state()).toBe("done")
+  })
+
+  it("does not count a phone that asks a location still serving the old card, and signals it again", async () => {
+    await sendNext()
+    expect((await askSite(whatChanged("phone-0"), serving(cards.today))).status).toBe(200)
+    expect(await state()).not.toBe("done")
+
+    await check()
+
+    expect(signalled()).toEqual([tokenOf(1)])
+    expect(await state()).toBe("sent")
+  })
+
+  it("counts only the phones that have asked, until every one has", async () => {
+    await install(...tokens(2))
+    await deploy(cards.next)
+    await checkTwice()
+    await asks("phone-0")
+    expect(await state()).toBe("sent")
+    contacts = []
+
+    await hoursPass(1)
+    await check()
+
+    expect(signalled()).toEqual([tokenOf(1)])
+    await asks("phone-1")
+    expect(await state()).toBe("done")
+  })
+
+  // It had asked for today's card, then was handed the next one, which was taken
+  // back before it was confirmed. What it asked before says nothing about that.
+  it("waits for a phone to ask again after every signal", async () => {
+    await sendNext()
+    await asks()
+    await deploy(cards.third)
+    await asks()
+    await deploy(cards.next)
+    contacts = []
+
+    await check()
+
+    expect(signalled()).toEqual([tokenOf(1)])
+    expect(await state()).toBe("sent")
+  })
+
+  // A repeat is for a phone Apple took a signal for. One it refused waits anyway,
+  // and has only the card it was told of.
+  it("signals no refused phone when a change is taken back after a repeat fell due", async () => {
+    await install(tokenOf(1))
+    answers.set(tokenOf(1), { status: 429, reason: "TooManyRequests" })
+    await deploy(cards.next)
+    await checkTwice()
+    await hoursPass(1)
+    await check()
+    contacts = []
+
+    await deploy(cards.today)
+    await checkTwice()
+
+    expect(contacts).toEqual([])
+  })
+
+  // Phones the Worker before this told, as the migration leaves them.
+  it("counts a phone told before this shipped as not asked, and signals it once after an hour", async () => {
+    await install(tokenOf(1))
+    await worker.run("UPDATE card_signal SET sent_at = unixepoch()")
+    expect(await state()).toBe("sent")
+
+    await hoursPass(1)
+    await check()
+    expect(signalled()).toEqual([tokenOf(1)])
+
+    await asks()
+    expect(await state()).toBe("done")
+  })
+
+  it("keeps done with no phone left, and starts no repeats for a card only signed again", async () => {
+    await install(tokenOf(1))
+    await worker.run("UPDATE card_signal SET sent_at = unixepoch()")
+    await hoursPass(2)
+    await check()
+    await asks()
+    contacts = []
+
+    await deploy(cards.signedAgain)
+    await checkTwice()
+    expect(await worker.run("SELECT repeats FROM card_signal")).toEqual([{ repeats: 1 }])
+    expect(contacts).toEqual([])
+    await phone("DELETE", "phone-0", tokenOf(1))
+    await worker.run("UPDATE registrations SET asked = NULL")
+    expect(await state()).toBe("done")
+  })
+})
+
 describe("after anything else", () => {
   // The first check after this ships: phones are stored, and nothing is known yet.
   it("takes the card it first reads as known", async () => {
@@ -1063,7 +1238,7 @@ describe("after anything else", () => {
     await checkTwice()
 
     expect(contacts).toEqual([])
-    expect(await status()).toEqual({ live: detailsOf(cards.today), told: detailsOf(cards.today), state: "done" })
+    expect(await status()).toEqual({ live: detailsOf(cards.today), told: detailsOf(cards.today), state: "sent" })
   })
 
   it("signals nobody when the first check ever is stopped at any of its steps", async () => {
@@ -1093,13 +1268,13 @@ describe("after anything else", () => {
     // Before the first check there is no card to compare with, and none after it.
     await phone("POST", "phone-1", added)
     await checkTwice()
-    const before = await worker.run("SELECT * FROM registrations ORDER BY device_id")
+    const before = await worker.run("SELECT device_id, push_token, generation, told, served, overtaken_in FROM registrations ORDER BY device_id")
 
     await worker.fetch(whatChanged("phone-0"))
     await phone("POST", "phone-2", tokenOf(3))
     await checkTwice()
 
-    expect((await worker.run("SELECT * FROM registrations ORDER BY device_id")).slice(0, 2)).toEqual(before)
+    expect((await worker.run("SELECT device_id, push_token, generation, told, served, overtaken_in FROM registrations ORDER BY device_id")).slice(0, 2)).toEqual(before)
     expect(await worker.run("SELECT served FROM registrations WHERE served IS NOT NULL")).toEqual([])
     expect(contacts).toEqual([])
   })
@@ -1171,10 +1346,15 @@ describe("scripts/wait-for-wallet-signal.ts", () => {
       const child = execFile(process.execPath, args, { env: { PATH: process.env.PATH } }, (_error, stdout, stderr) => done({ code: child.exitCode, output: stdout + stderr }))
     })
 
-  it("succeeds once every phone was told about the committed card", async () => {
+  it("passes as sent while a phone has not asked for the committed card, and as done once it has", async () => {
     await install(tokenOf(1))
+    const sent = await wait()
+    await worker.fetch(whatChanged("phone-0"))
+    const done = await wait()
 
-    expect((await wait()).code).toBe(0)
+    expect([sent.code, done.code]).toEqual([0, 0])
+    expect(sent.output).toContain("Passed as sent")
+    expect(done.output).toContain("Passed as done")
   })
 
   it("fails when the committed card is not told in time", async () => {

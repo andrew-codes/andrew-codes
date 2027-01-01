@@ -16,13 +16,18 @@ import { readMigrations } from "./wallet-harness"
 //
 // 1. A phone is signalled only when the live card's details differ from those it
 //    was last told, or the site has since handed it others, or may have: a
-//    download names no phone.
+//    download names no phone. A phone that has not asked what changed for the
+//    live card since its latest signal is also signalled again, at most once for
+//    each of 1, 6 and 24 hours after that card was first sent.
 // 2. Every phone signed up when new details go live is told, whatever fails,
 //    repeats or stops, or the status says that sending failed. A phone the site
 //    handed a card is corrected too when that card is taken back.
 // 3. No web request, and nothing on a preview, causes a signal while the site
 //    serves the card everyone was told about.
 // 4. A phone is removed only when it asks, or Apple says the card is not on it.
+// 5. The status says done only when every registered phone has asked for the
+//    live card since its latest signal, or none is registered. Once they all
+//    have and Apple took every signal, it does say done.
 //
 // From every state that a sequence of up to DEPTH - 1 of the events below can
 // reach, every event runs against the real handlers on SQLite, the engine inside
@@ -33,24 +38,32 @@ import { readMigrations } from "./wallet-harness"
 // changed and downloading are two requests, and a deploy can come between them.
 // A signalled phone always finds a card.
 
-// Every sequence of up to this many events. A larger number finds more states,
-// and takes longer than a test that runs on every change may.
+// Rules 1 to 4 run from every sequence of up to DEPTH events. Repeats, and what
+// each phone asked for, make many times more states, so a second search takes
+// them in, and rule 5, to fewer events. A larger number finds more states, and
+// takes longer than a test that runs on every change may.
 const DEPTH = 8
+const DEPTH_WITH_REPEATS = 6
 const NOW = 1_798_700_000
 const DAY = 86_400
+// How long ago the card was first sent: before any repeat, and at each.
+const AGES = [0, 60 * 60, 6 * 60 * 60, DAY]
 const DEVICES = ["a1".repeat(16), "b2".repeat(16)]
 const tokenOf = (device: string) => device.repeat(2)
 
 type Version = "today" | "next"
 type Live = Version | "unreadable"
-type Apple = "accepted" | "refused" | "lost" | "no answer" | "gone" | "stops before saving"
+type Apple = "accepted" | "unheard" | "refused" | "lost" | "no answer" | "gone" | "stops before saving"
 // What the phone and Apple know, which the Worker cannot see. "told" is what
 // Apple accepted a signal for, or what everyone had when the phone signed up.
 // "hasOther" says that the site handed it a card other than that. "isSpared"
-// says that it has had the one extra signal the last download allows.
-type Phone = { told: string; holds: Version; hasOther: boolean; isSpared?: boolean }
-type Row = { device_id: string; told: string | null; served: string | null }
-type Signal = { seen: string | null; told: string | null; target: string | null; handed: string | null; recalled: "none" | "recent" | "old"; age: "none" | "fresh" | "a day"; failed: number; isBusy: boolean }
+// says that it has had the one extra signal the last download allows. "asked" is
+// the live card it asked about since its latest signal. "isOwed" says that a
+// repeat fell due for it, and "isUnheard" that Apple took a signal it never got
+// and it has downloaded nothing since. Asking alone does not give it the card.
+type Phone = { told: string; holds: Version; hasOther: boolean; isSpared?: boolean; asked?: Version; isOwed?: boolean; isUnheard?: boolean }
+type Row = { device_id: string; told: string | null; served: string | null; asked: string | null }
+type Signal = { seen: string | null; told: string | null; target: string | null; handed: string | null; recalled: "none" | "recent" | "old"; age: "none" | "fresh" | "a day"; failed: number; isBusy: boolean; sent: number | null; repeats: number }
 // "out" is what has been downloaded without the site knowing by which phone,
 // "both" for more than one. Once it is not the live card, each phone may be
 // signalled for it, until Apple has accepted one such signal.
@@ -59,6 +72,9 @@ type Signal = { seen: string | null; told: string | null; target: string | null;
 type State = { live: Live; signal: Signal; rows: Row[]; phones: Record<string, Phone>; out?: Version | "both"; read: Live; standing: Version }
 
 let folder: string
+// Whether the search takes repeats and what phones asked for into its states.
+// Without, no card has a time it was first sent, so no repeat falls due.
+let withRepeats = false
 let database: DatabaseSync
 const statements = new Map<string, ReturnType<DatabaseSync["prepare"]>>()
 let state: State
@@ -112,9 +128,10 @@ const env: WalletEnv & SignalEnv = {
       const device = DEVICES.find((candidate) => url.endsWith(tokenOf(candidate)))!
       const live = sending
       asked.push(device)
+      delete state.phones[device].asked
       // Rule 1.
       const isExtra = !state.phones[device].hasOther && state.phones[device].told === details[live]
-      if (isExtra && ((state.out ?? live) === live || state.phones[device].isSpared)) needless.push(device)
+      if (isExtra && !state.phones[device].isOwed && ((state.out ?? live) === live || state.phones[device].isSpared)) needless.push(device)
       const answered = apple
       const before = state.phones[device]
       if (meanwhile) {
@@ -134,7 +151,8 @@ const env: WalletEnv & SignalEnv = {
       // The phone asks what changed and fetches what is live by now, also one
       // that was added anew, before the run saves the answer. What one added
       // anew was told stays as it was added.
-      if (state.phones[device]) {
+      if (state.phones[device] && answered === "unheard") state.phones[device].isUnheard = true
+      else if (state.phones[device]) {
         // The phone's request is not part of the run that may be stopped.
         apple = "accepted"
         await askWhatChanged(device)
@@ -149,11 +167,13 @@ const env: WalletEnv & SignalEnv = {
       if (now) {
         const isSameRow = now === before
         // Accepting settles what the phone has only if it fetched what was sent.
-        const isConfirmed = isSameRow && answered === "accepted" && now.holds === live
+        const isAccepted = answered === "accepted" || answered === "unheard"
+        const isConfirmed = isSameRow && isAccepted && (answered === "unheard" || now.holds === live)
         // A phone signalled about one card that fetched another may have both.
         const hasOther = !isConfirmed && (now.hasOther || (isSameRow && now.holds !== live))
         const isSpared = now.isSpared || (isConfirmed && isExtra)
         state.phones[device] = { ...now, told: isConfirmed ? details[live] : now.told, hasOther, ...(isSpared && { isSpared }) }
+        if (isAccepted && isSameRow) delete state.phones[device].isOwed
       }
       if (answered === "no answer") throw new Error("no answer")
       return new Response(null)
@@ -176,7 +196,7 @@ const addCard = async (device: string) => {
   const { told: everyone } = query("SELECT told FROM card_signal").get() as { told: string }
   const before = state.phones[device]
   const told = known ? before.told : everyone
-  state.phones[device] = { told, holds: state.live, hasOther: (known && before.hasOther) || details[state.live] !== told }
+  state.phones[device] = { told, holds: state.live, hasOther: (known && before.hasOther) || details[state.live] !== told, ...(known && before.asked && { asked: before.asked }), ...(known && before.isOwed && { isOwed: true }) }
 }
 // Wallet asks what changed, and is named the live card. It is the same phone
 // afterwards, so it is changed in place.
@@ -185,6 +205,7 @@ const askWhatChanged = async (device: string) => {
   const phone = state.phones[device]
   if (answered.status !== 200 || !phone) return
   const live = state.live as Version
+  phone.asked = live
   if (details[live] !== phone.told) phone.hasOther = true
 }
 // The download names no phone. What a phone holds comes from the bytes it was
@@ -197,6 +218,7 @@ const download = async (device?: string) => {
   const sent = (Object.keys(cards) as Version[]).find((version) => bytes.equals(cards[version]))!
   const phone = device === undefined ? undefined : state.phones[device]
   if (phone) phone.holds = sent
+  if (phone) delete phone.isUnheard
   const phones = Object.values(state.phones)
   // With no phone signed up, only the checks say that a card is the settled one.
   const isSettled = (phones.length > 0 || sent === state.standing) && !(isChecking && sent !== sending) && sent === state.live && phones.every((other) => !other.hasOther && other.told === details[sent])
@@ -211,9 +233,9 @@ const removeCard = async (device: string) => {
 
 const write = (next: State) => {
   state = structuredClone(next)
-  const { seen, told, target, handed, recalled, age, failed, isBusy } = next.signal
+  const { seen, told, target, handed, recalled, age, failed, isBusy, sent, repeats } = next.signal
   const code = (version: string | null) => (version !== null && version in details ? details[version as Version] : version)
-  query("UPDATE card_signal SET seen = ?, told = ?, target = ?, handed = ?, recalled = ?, since = ?, failed = ?, busy_until = ?, last_tried = ''").run(
+  query("UPDATE card_signal SET seen = ?, told = ?, target = ?, handed = ?, recalled = ?, since = ?, failed = ?, busy_until = ?, sent_at = ?, repeats = ?, last_tried = ''").run(
     code(seen),
     code(told),
     code(target),
@@ -222,16 +244,18 @@ const write = (next: State) => {
     age === "none" ? null : age === "fresh" ? NOW : NOW - DAY,
     failed,
     isBusy ? NOW + 600 : 0,
+    sent === null ? null : NOW - AGES[sent],
+    repeats,
   )
   query("DELETE FROM registrations").run()
   // The day's limit on registrations has its own rules.
   query("UPDATE registration_totals SET written = 0").run()
-  const insert = query("INSERT INTO registrations (device_id, push_token, generation, told, served) VALUES (?, ?, ?, ?, ?)")
-  for (const row of next.rows) insert.run(row.device_id, tokenOf(row.device_id), `before-${row.device_id}`, code(row.told), code(row.served))
+  const insert = query("INSERT INTO registrations (device_id, push_token, generation, told, served, asked) VALUES (?, ?, ?, ?, ?, ?)")
+  for (const row of next.rows) insert.run(row.device_id, tokenOf(row.device_id), `before-${row.device_id}`, code(row.told), code(row.served), code(row.asked))
   for (const phone of Object.values(state.phones)) phone.told = code(phone.told)!
 }
-const read = (): State => {
-  const signal = query("SELECT seen, told, target, handed, recalled, since, failed, busy_until FROM card_signal").get() as Record<string, number & string>
+const readAll = (): State => {
+  const signal = query("SELECT seen, told, target, handed, recalled, since, failed, busy_until, sent_at, repeats FROM card_signal").get() as Record<string, number & string>
   return {
     live: state.live,
     read: state.read,
@@ -246,9 +270,22 @@ const read = (): State => {
       age: signal.since === null ? "none" : NOW - signal.since >= DAY ? "a day" : "fresh",
       failed: signal.failed,
       isBusy: signal.busy_until > NOW,
+      sent: signal.sent_at === null ? null : AGES.filter((age) => NOW - signal.sent_at >= age).length - 1,
+      repeats: signal.repeats,
     },
-    rows: (query("SELECT device_id, told, served FROM registrations ORDER BY device_id").all() as Record<string, string>[]).map((row) => ({ device_id: row.device_id, told: versionOf(row.told), served: versionOf(row.served) })),
+    rows: (query("SELECT device_id, told, served, asked FROM registrations ORDER BY device_id").all() as Record<string, string>[]).map((row) => ({ device_id: row.device_id, told: versionOf(row.told), served: versionOf(row.served), asked: versionOf(row.asked) })),
     phones: Object.fromEntries(DEVICES.filter((device) => state.phones[device]).map((device) => [device, { ...state.phones[device], told: versionOf(state.phones[device].told)! }])),
+  }
+}
+
+const read = (): State => {
+  const all = readAll()
+  if (withRepeats) return all
+  return {
+    ...all,
+    signal: { ...all.signal, sent: null, repeats: 0 },
+    rows: all.rows.map((row) => ({ ...row, asked: null })),
+    phones: Object.fromEntries(Object.entries(all.phones).map(([device, { asked: _asked, isOwed: _owed, ...phone }]) => [device, phone])),
   }
 }
 
@@ -262,6 +299,12 @@ const check = async (answer: Apple = "accepted", during?: () => Promise<void> | 
   const before = query("SELECT device_id FROM registrations").all().length
   const first = state.live
   const isHeld = (query("SELECT busy_until FROM card_signal").get() as { busy_until: number }).busy_until > NOW
+  // A repeat falls due for every phone that was told and has not asked since,
+  // unless Apple has by then refused for the 24 hours after which sending stops.
+  const { signal } = read()
+  const isRepeatDue = !isHeld && first !== "unreadable" && first === state.read && first === signal.target && !signal.failed && signal.age !== "a day" && (signal.sent ?? 0) > signal.repeats
+  const owed = isRepeatDue ? DEVICES.filter((device) => state.phones[device]?.told === details[first as Version] && state.phones[device].asked !== first) : []
+  for (const device of owed) state.phones[device].isOwed = true
   isChecking = true
   try {
     await signalWalletCards(env)
@@ -279,6 +322,8 @@ const check = async (answer: Apple = "accepted", during?: () => Promise<void> | 
     isChecking = false
   }
   expect(needless, "signalled for what it was told already").toEqual([])
+  // Each phone that is owed a repeat is asked of Apple in the same run.
+  if (answer === "accepted" && !during) expect(asked, "a repeat that did not go out").toEqual(expect.arrayContaining(owed))
   // Rule 4.
   if (answer !== "gone" && !during) expect(query("SELECT device_id FROM registrations").all()).toHaveLength(before)
   apple = "accepted"
@@ -314,13 +359,21 @@ const events: Event[] = [
   ...deploys,
   // First of the checks: it says for the others whether this state asks Apple.
   { name: "check: accepted", act: () => check() },
-  ...(["refused", "lost", "no answer", "gone", "stops before saving"] as const).map((answer): Event => ({ name: `check: ${answer}`, act: () => check(answer), isRepeat: (_before, asksApple) => !asksApple })),
+  ...(["unheard", "refused", "lost", "no answer", "gone", "stops before saving"] as const).map((answer): Event => ({ name: `check: ${answer}`, act: () => check(answer), isRepeat: (_before, asksApple) => !asksApple })),
   ...[...phoneEvents, ...deploys].map(({ name, act, isRepeat }): Event => ({ name: `check, while: ${name}`, act: () => check("accepted", act as () => void), isRepeat: (before, asksApple) => !asksApple || !!isRepeat?.(before, asksApple) })),
   {
     name: "a day passes",
     act: () => {
-      database.exec(`UPDATE card_signal SET since = since - ${DAY}, recalled = recalled - ${DAY}, busy_until = 0`)
+      database.exec(`UPDATE card_signal SET since = since - ${DAY}, recalled = recalled - ${DAY}, sent_at = sent_at - ${DAY}, busy_until = 0`)
     },
+  },
+  {
+    name: "the next repeat falls due",
+    act: () => {
+      const { sent } = read().signal
+      query("UPDATE card_signal SET sent_at = ?").run(NOW - AGES[sent! + 1])
+    },
+    isRepeat: (before) => before.signal.sent === null || before.signal.sent === AGES.length - 1,
   },
   // Rule 3.
   ...[
@@ -348,6 +401,8 @@ const events: Event[] = [
   },
 ]
 
+const readState = async () => ((await (await request("GET", "/wallet/status")).json()) as { state: string }).state
+
 beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), "wallet-signal-rules-"))
   const served = resolve("app/public", walletCard.path.slice(1))
@@ -374,15 +429,20 @@ afterAll(async () => {
 })
 
 describe("rules for signalling a changed card, in every order", () => {
-  it("hold from every state that deploys, checks, phones and failures can reach", async () => {
-    const nothingKnown: Signal = { seen: null, told: null, target: null, handed: null, recalled: "none", age: "none", failed: 0, isBusy: false }
+  it.each([
+    ["rules 1 to 4", false, DEPTH],
+    ["rules 1 to 5, with repeats", true, DEPTH_WITH_REPEATS],
+  ])("hold from every state that deploys, checks, phones and failures can reach: %s", async (_name, isWithRepeats, deepest) => {
+    withRepeats = isWithRepeats
+    const taken_in = events.filter(({ name }) => withRepeats || (name !== "check: unheard" && name !== "the next repeat falls due"))
+    const nothingKnown: Signal = { seen: null, told: null, target: null, handed: null, recalled: "none", age: "none", failed: 0, isBusy: false, sent: null, repeats: 0 }
     // As it ships: phones stored by the Worker before, which keeps no marks.
     const starts: State[] = [[], DEVICES.slice(0, 1), DEVICES].map((devices) => ({
       live: "today",
       read: "today",
       standing: "today",
       signal: nothingKnown,
-      rows: devices.map((device_id) => ({ device_id, told: null, served: null })),
+      rows: devices.map((device_id) => ({ device_id, told: null, served: null, asked: null })),
       phones: Object.fromEntries(devices.map((device) => [device, { told: "today", holds: "today" as const, hasOther: false }])),
     }))
     // The first check comes before any other deploy.
@@ -393,6 +453,9 @@ describe("rules for signalling a changed card, in every order", () => {
       expect(asked).toEqual([])
       const adopted = read()
       reached.set(JSON.stringify(adopted), adopted)
+      // And as the migration that brought repeats left a card sent before it.
+      const migrated = { ...adopted, signal: { ...adopted.signal, sent: 0 } }
+      if (withRepeats) reached.set(JSON.stringify(migrated), migrated)
     }
 
     // A Map also visits what is added while it is read, in the order of the
@@ -400,9 +463,9 @@ describe("rules for signalling a changed card, in every order", () => {
     const depth = new Map([...reached.keys()].map((key) => [key, 0]))
     for (const [key, before] of reached) {
       const taken = depth.get(key)!
-      if (taken >= DEPTH) break
+      if (taken >= deepest) break
       let asksApple = false
-      for (const { name, act, isRepeat } of events) {
+      for (const { name, act, isRepeat } of taken_in) {
         if (isRepeat?.(before, asksApple)) continue
         write(before)
         try {
@@ -412,10 +475,11 @@ describe("rules for signalling a changed card, in every order", () => {
         }
         if (name === "check: accepted") asksApple = asked.length > 0
         const after = read()
-        // Asked only when a phone waits, the one case "done" would be wrong.
-        if (after.rows.some((row) => row.served !== null || (row.told ?? after.signal.told) !== after.live)) {
-          const status = (await (await request("GET", "/wallet/status")).json()) as { state: string }
-          expect(status.state, `after ${name}, from ${JSON.stringify(before)}`).not.toBe("done")
+        expect(after.signal.repeats).toBeLessThan(AGES.length)
+        // Rule 5. Asked only when a phone has still to hear, the one case "done"
+        // would be wrong.
+        if (after.rows.some((row) => row.served !== null || (row.told ?? after.signal.told) !== after.live || (withRepeats && after.phones[row.device_id]?.asked !== after.live))) {
+          expect(await readState(), `after ${name}, from ${JSON.stringify(before)}`).not.toBe("done")
         }
         const next = JSON.stringify(after)
         if (!depth.has(next)) depth.set(next, taken + 1)
@@ -431,15 +495,27 @@ describe("rules for signalling a changed card, in every order", () => {
       const { signal } = read()
       const hasFailed = signal.failed === 1 && signal.target === before.live
       for (const phone of Object.values(state.phones)) {
-        if (!hasFailed) expect(phone.holds, `never told, from ${JSON.stringify(before)}`).toBe(before.live)
+        // One that never got its signal waits for a repeat.
+        if (!hasFailed && !phone.isUnheard) expect(phone.holds, `never told, from ${JSON.stringify(before)}`).toBe(before.live)
       }
+      if (hasFailed || !withRepeats) continue
+      // Rule 5: once every phone has asked, the status says done.
+      for (const { device_id } of read().rows) await askWhatChanged(device_id)
+      await check()
+      await check()
+      for (const { device_id } of read().rows) await askWhatChanged(device_id)
+      expect(await readState(), `not done, from ${JSON.stringify(before)}`).toBe("done")
     }
 
     // So that the above cannot pass by reaching nothing: a failed send, a sent
-    // change and a change taken back half way are among the states.
+    // change, a change taken back half way, and with repeats the last of them and
+    // a phone that never got its signal are among the states.
     const states = [...reached.values()]
     expect(states.some(({ signal }) => signal.failed === 1)).toBe(true)
     expect(states.some(({ signal }) => signal.handed !== null)).toBe(true)
+    if (!withRepeats) return
+    expect(states.some(({ signal }) => signal.repeats === AGES.length - 1)).toBe(true)
+    expect(states.some(({ phones }) => Object.values(phones).some((phone) => phone.isUnheard))).toBe(true)
     expect(states.some(({ signal }) => signal.told === "next")).toBe(true)
     expect(states.some(({ signal, rows }) => signal.told === "today" && signal.target === "today" && rows.some((row) => row.told === "next"))).toBe(true)
   }, 600_000)

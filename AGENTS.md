@@ -57,14 +57,17 @@ post slug, every tag, plus `/robots.txt`, `/sitemap.xml`, `/feed.xml`, `/search-
   - Locally, `yarn start` does not serve it; `yarn start:cf` does, once
     `yarn wrangler d1 migrations apply WALLET_DB --local` has made its tables.
   - A deploy that changes what the card shows signals the phones by itself,
-    from the 5 minute schedule (`worker/src/wallet-signal.ts`). So does a phone
+    from the 5 minute schedule (`worker/src/wallet-signal.ts`). A phone that
+    has not asked what changed since is signalled again about 1, 6 and 24 hours
+    after the first send. So does a phone
     that registered or asked what changed while a card was live which was then
     taken back. Wallet's update download names no phone, so withdrawing a card
     it fetched while unsettled signals every phone, at most once in six hours
     until another new card is confirmed.
-    `/wallet/status` says whether that is done, and the `Wallet card` workflow
-    fails when a merged card is not done in 45 minutes. The schedule does not
-    run on previews.
+    `/wallet/status` says `sent` once Apple took every signal and `done` once
+    every phone has also asked for the card; Apple accepting a signal does not
+    say it arrived. The `Wallet card` workflow fails when a merged card is
+    neither in 45 minutes. The schedule does not run on previews.
   - A deploy does not migrate the live database. Before a change that needs a
     new file in `worker/migrations` merges, ask the owner, then run the same
     command with `--remote` and a token that can edit D1. The live Worker must
