@@ -26,11 +26,12 @@ import { readMigrations } from "./wallet-harness"
 // 3. No web request, and nothing on a preview, causes a signal while the site
 //    serves the card everyone was told about.
 // 4. A phone is removed only when it asks, or Apple says the card is not on it.
-// 5. The status says done only when every registered phone has the live card
-//    and no ask owed: each one signalled about the live card has asked what
-//    changed since its first signal for it, which adding the card again does not
-//    stand in for. Once they all have and Apple took every signal, it does say
-//    done.
+// 5. The status says done only when every registered phone was told the live
+//    card and none owes an ask: each one signalled about it has been seen asking
+//    what changed since its first signal for it, which adding the card again
+//    does not stand in for. Once they all have and Apple took every signal, it
+//    does say done. This is about asks, not about what Wallet holds or shows,
+//    which the site does not see.
 //
 // From every state that a sequence of up to DEPTH - 1 of the events below can
 // reach, every event runs against the real handlers on SQLite, the engine inside

@@ -1440,6 +1440,27 @@ describe("until a phone asks for the card it was signalled about", () => {
     expect(await place()).toBe(tokens(41).sort()[38])
   })
 
+  // No place is saved yet, so nothing in the database can move it.
+  it("saves no push token of a card removed while its page was read, and goes on to the next page", async () => {
+    await install(...tokens(41))
+    await deploy(cards.next)
+    for (let run = 0; run < 3; run++) await check()
+    await hoursPass(1)
+    const ordered = tokens(41).sort()
+    await checkFromHere({
+      after: async (sql) => {
+        if (sql.startsWith("WITH queue AS")) await phone("DELETE", `phone-${tokens(41).indexOf(ordered[39])}`, ordered[39])
+      },
+      send: async () => new Response(null),
+    })
+    expect(await worker.run("SELECT repeat_from FROM card_signal")).toEqual([{ repeat_from: ordered[38] }])
+    contacts = []
+
+    await check()
+
+    expect(signalled()).toEqual([ordered[40]])
+  })
+
   it("sends no repeat to a phone that added the card it was sent about", async () => {
     await sendNext()
     await phone("POST", "late-phone", tokenOf(2))
