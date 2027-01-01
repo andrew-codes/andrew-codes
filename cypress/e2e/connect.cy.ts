@@ -60,8 +60,34 @@ describe("connect page", () => {
   })
 
   describe("in Chromium", { browser: { family: "chromium" } }, () => {
+    const setTouch = (enabled: boolean) => cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setTouchEmulationEnabled", params: { enabled } }))
+
     afterEach(() => {
       setBrowserTextSize(16)
+      setTouch(false)
+    })
+
+    // Every row of pixels is pressed, because a few points would also pass on a
+    // shorter area, or on one that reaches what is above the link.
+    it("presses the Privacy link in the 44px from its top down with a finger, and only on its text with a mouse", () => {
+      const expectRowsFromTheTop = (count: number) =>
+        cy.contains("a", "Privacy").should(([link]) => {
+          const { left, top, width } = link.getBoundingClientRect()
+          const rows = Array.from({ length: 120 }, (_, row) => row - 40).filter((row) => link.contains(link.ownerDocument.elementFromPoint(left + width / 2, Math.round(top) + row)))
+          expect(rows, "rows that press the link, from its top").to.deep.eq(Array.from({ length: count }, (_, row) => row))
+        })
+      cy.viewport(393, 690)
+      visitAs("/connect", IPHONE)
+      waitForStartup()
+      // A row that is only partly the link's presses it too, so the link is moved to start on a whole one.
+      cy.contains("a", "Privacy").then(([link]) => {
+        const { top } = link.getBoundingClientRect()
+        link.parentElement!.style.transform = `translateY(${Math.ceil(top) - top}px)`
+      })
+
+      expectRowsFromTheTop(21)
+      setTouch(true)
+      expectRowsFromTheTop(44)
     })
 
     // A scrollbar that takes up width squeezes the pairs. One is forced, since a
@@ -154,19 +180,6 @@ describe("connect page", () => {
     cy.get("h1").should("have.text", "Privacy")
     cy.contains("h2", "My card in Apple Wallet").should("be.visible")
     cy.contains("h2", "Visits to this site").should("be.visible")
-  })
-
-  it("opens the privacy page from anywhere in 44px around the middle of its link", () => {
-    cy.viewport(393, 690)
-    visitAs("/connect", IPHONE)
-
-    cy.contains("a", "Privacy").should(([link]) => {
-      const { left, top, width, height } = link.getBoundingClientRect()
-      for (const y of [-21.5, 0, 21.5]) {
-        const pressed = link.ownerDocument.elementFromPoint(left + width / 2, top + height / 2 + y)
-        expect(link.contains(pressed), `${y}px from the middle presses the link`).to.eq(true)
-      }
-    })
   })
 
   it("offers no Wallet card on Android", () => {
