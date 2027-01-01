@@ -65,23 +65,22 @@ const renderResumeMarkdown = (document: ResumeDocument): string => {
   const lines: string[] = [`# ${person.name} - Resume`, "", `${person.headline}, ${person.location}`, "", `Website: ${person.url}`]
   for (const link of socialLinks) lines.push(`${link.label}: ${link.url}`)
 
-  lines.push("", "## Summary", "", document.summary, "", "## Technical skills", "")
-  for (const group of document.skills) lines.push(`- **${group.group}:** ${group.items.join(", ")}`)
-
-  lines.push("", "## Professional experience")
+  lines.push("", "## Summary", "", document.summary, "", "## Professional experience")
   for (const job of document.experience) {
-    lines.push("", `### ${job.title}, ${job.company.name}`, "", formatPeriod(job), "", job.summary, "", `Technologies: ${job.technologies.join(", ")}`, "")
-    for (const highlight of job.highlights) lines.push(`- ${highlight}`)
+    lines.push("", `### ${job.title}, ${job.company.name}`, "", formatPeriod(job))
+    if (job.summary) lines.push("", job.summary)
+    if (job.technologies) lines.push("", `Technologies: ${job.technologies.join(", ")}`)
+    if (job.highlights) lines.push("", ...job.highlights.map((highlight) => `- ${highlight}`))
   }
-
-  lines.push("", "## Additional relevant experience", "")
-  for (const role of document.additional) lines.push(`- ${role.company}, ${role.title}`)
-
-  lines.push("", "## Education", "")
-  for (const item of document.education) lines.push(`- ${item.degree} in ${item.field}, ${item.school}, ${item.location}`)
 
   lines.push("", "## Community and open source", "")
   for (const item of document.talksAndOss) lines.push(item.url ? `- [${item.label}](${item.url})` : `- ${item.label}`)
+
+  lines.push("", "## Technical skills", "")
+  for (const group of document.skills) lines.push(`- **${group.group}:** ${group.items.join(", ")}`)
+
+  lines.push("", "## Education", "")
+  for (const item of document.education) lines.push(`- ${item.degree} in ${item.field}, ${item.school}, ${item.location}`)
 
   if (document.expertiseEvidence.length > 0) {
     lines.push("", "## Expertise backed by writing on this site", "")

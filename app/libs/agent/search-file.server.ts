@@ -46,14 +46,13 @@ const resumeEntries = (resume: Resume): SearchResumeEntry[] => [
   { title: "Summary", detail: resume.summary, keywords: "", body: resume.summary },
   ...resume.experience.map((job) => ({
     title: `${job.title}, ${job.company.name}`,
-    detail: `${formatPeriod(job)}. ${job.summary || job.technologies.join(", ")}`,
-    keywords: job.technologies.join(", "),
-    body: [job.summary, ...job.highlights].join("\n"),
+    detail: [formatPeriod(job), job.summary || job.technologies?.join(", ")].filter(Boolean).join(". "),
+    keywords: job.technologies?.join(", ") ?? "",
+    body: [job.summary, ...(job.highlights ?? [])].filter(Boolean).join("\n"),
   })),
-  ...resume.skills.map(({ group, items }) => ({ title: group, detail: items.join(", "), keywords: items.join(", "), body: items.join(", ") })),
-  ...resume.additional.map(({ company, title }) => ({ title: `${title}, ${company}`, detail: "", keywords: "", body: "" })),
-  ...resume.education.map(({ school, degree, field, location }) => ({ title: school, detail: `${degree} in ${field}, ${location}`, keywords: "", body: `${degree} in ${field}, ${location}` })),
   ...resume.talksAndOss.map(({ label }) => ({ title: label, detail: "", keywords: "", body: label })),
+  ...resume.skills.map(({ group, items }) => ({ title: group, detail: items.join(", "), keywords: items.join(", "), body: items.join(", ") })),
+  ...resume.education.map(({ school, degree, field, location }) => ({ title: school, detail: `${degree} in ${field}, ${location}`, keywords: "", body: `${degree} in ${field}, ${location}` })),
 ]
 
 const buildSearchFile = async (graph: SiteGraph, getBody: (slug: string) => Promise<string>): Promise<SearchFile> => ({

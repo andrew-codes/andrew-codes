@@ -22,9 +22,8 @@ describe("recommendations", () => {
 
   it("joins recommendation companies to resume company slugs, except organisations without a full resume entry", () => {
     const resumeSlugs = new Set(resume.experience.map((e) => e.company.slug))
-    // Calendly and Amazon Studios were never employers. The published resume
-    // lists Matrix as one line under additional experience, which has no slug.
-    const withoutEntry = new Set(["calendly", "amazon-studios", "matrix-professional-services"])
+    // Calendly and Amazon Studios were never employers.
+    const withoutEntry = new Set(["calendly", "amazon-studios"])
 
     for (const { author } of recommendations) {
       if (withoutEntry.has(author.company.slug)) continue

@@ -16,12 +16,14 @@ type ResumeFacts = {
   linkedin: string
   github: string
   website: string
-  resume: Omit<Resume, "talksAndOss">
+  resume: Resume
 }
 
 type ResumeReport = { findings: string[]; pages: number; facts: number }
 
-type TextItem = { text: string; x: number; y: number; width: number; artifact: boolean; endOfLine: boolean }
+type TextItem = { text: string; x: number; y: number; width: number; size: number; artifact: boolean; endOfLine: boolean }
+// A printed line: its page (from 0), baseline, right end and type size.
+type Line = { page: number; y: number; right: number; size: number; text: string }
 // A clickable area and, for a link that leaves the file, its address.
 type Link = { url: string; rect: number[] }
 type PageContent = { items: TextItem[]; links: Link[]; pictures: number; hasTable: boolean }
@@ -33,7 +35,8 @@ const MAX_BYTES = 2.5 * 1024 * 1024
 const MAX_PAGES = 2
 // Points between two baselines that still read as one line.
 const SAME_LINE = 3
-const HEADINGS = ["TECHNICAL SKILLS", "PROFESSIONAL EXPERIENCE", "ADDITIONAL RELEVANT EXPERIENCE", "EDUCATION"]
+const HEADINGS = ["PROFESSIONAL EXPERIENCE", "COMMUNITY AND OPEN SOURCE", "TECHNICAL SKILLS", "EDUCATION"]
+const OLD_HEADING = "ADDITIONAL RELEVANT EXPERIENCE"
 const PHONE = /(?<!\d)(?:\+?\d{1,2}[\s.-]*)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}(?!\d)/
 const EMAIL = /[^\s|@]+@[^\s|@]+\.[a-z]{2,}/i
 // Private use, the replacement character, Latin ligatures and control codes.
@@ -43,6 +46,15 @@ const UNREADABLE = /[\uE000-\uF8FF\uFFFD\uFB00-\uFB06\u0000-\u0008\u000E-\u001F]
 // once, as a character, and not again on every fact it starts.
 const SYMBOL_BULLET = /\uF0B7/g
 const SEPARATORS = /[\s|:,;.\u2022]+/
+// Programs that turn the PDF into plain text join a line to the one above,
+// unless their type sizes differ by about a point, it sits well below, or the
+// line above ends a sentence short of the margin. Points, but for ROLE_GAP.
+const SAME_SIZE = 0.9
+const CLEAR_GAP = 26.4
+const SHORT_OF_MARGIN = 40
+// OpenResume starts a new role at a gap this many times the usual line gap.
+const ROLE_GAP = 1.4
+const HYPHENATED = /[\p{L}\p{N}][-\u00AD\u2010\u2011]$/u
 const APART: Boundary = { pattern: /./, problem: "runs into what comes before it" }
 const AFTER_COLON: Boundary = { pattern: /:/, problem: "has no colon before it" }
 const IN_LIST: Boundary = { pattern: /[|,;]/, problem: "has no list separator before it" }
@@ -95,6 +107,7 @@ const readPdf = async (bytes: Uint8Array) => {
         x: item.transform[4],
         y: item.transform[5],
         width: item.width,
+        size: Math.hypot(item.transform[2], item.transform[3]),
         artifact: marked.includes("Artifact"),
         endOfLine: item.hasEOL,
       })
@@ -115,16 +128,21 @@ const readPdf = async (bytes: Uint8Array) => {
   return { pages, fonts: [...fonts.values()], tagged }
 }
 
-// Where the drawn order differs from top to bottom, left to right, two readers
-// can return the text in two different orders.
-const outOfOrder = (items: TextItem[]) => {
+// The pieces of a page by printed line, top to bottom, left to right.
+const rowsOf = (items: TextItem[]) => {
   const rows: TextItem[][] = []
   for (const item of [...items].sort((a, b) => b.y - a.y || a.x - b.x)) {
     const row = rows.at(-1)
     if (row && Math.abs(row[0].y - item.y) < SAME_LINE) row.push(item)
     else rows.push([item])
   }
-  const placed = rows.flatMap((row) => row.sort((a, b) => a.x - b.x))
+  return rows.map((row) => row.sort((a, b) => a.x - b.x))
+}
+
+// Where the drawn order differs from top to bottom, left to right, two readers
+// can return the text in two different orders.
+const outOfOrder = (items: TextItem[]) => {
+  const placed = rowsOf(items).flat()
   return items.filter((item, index) => item.text.trim() !== placed[index].text.trim()).length
 }
 
@@ -134,6 +152,140 @@ const bodyOf = ({ items }: PageContent) =>
     .filter((item) => !item.artifact)
     .map((item) => item.text + (item.endOfLine ? "\n" : ""))
     .join("")
+
+const linesOf = (pages: Pick<PageContent, "items">[]): Line[] =>
+  pages.flatMap(({ items }, page) =>
+    rowsOf(items.filter((item) => !item.artifact)).flatMap((row) => {
+      // Spaces keep words apart but say nothing about where the line ends.
+      const inked = row.filter((item) => item.text.trim())
+      if (!inked.length) return []
+      return [
+        {
+          page,
+          y: inked[0].y,
+          right: Math.max(...inked.map((item) => item.x + item.width)),
+          size: Math.max(...inked.map((item) => item.size)),
+          text: row
+            .map((item) => item.text)
+            .join("")
+            .trim(),
+        },
+      ]
+    }),
+  )
+
+// A line and what it is printed as, however its pieces are spaced.
+const flat = (text: string) => normalize(text).replace(/ /g, "")
+
+// Refuses a layout from which a program could run a role into its neighbour.
+// Like checkText, it quotes nothing from the PDF or the data.
+const checkLines = (lines: Line[], { resume }: ResumeFacts) => {
+  const findings: string[] = []
+  const add = (problem: string, fix: string) => report(findings, "lines", problem, fix)
+  const margin = Math.max(...lines.map((line) => line.right))
+  const joins = (above: Line, line: Line) => Math.abs(above.size - line.size) <= SAME_SIZE && !(above.page === line.page && above.y - line.y >= CLEAR_GAP) && !(above.text.endsWith(".") && above.right < margin - SHORT_OF_MARGIN)
+  const apart = (index: number, id: string) => {
+    if (joins(lines[index - 1], lines[index])) add(`${id} can join the line above it`, "change its type size, add space before it, or end the line above with a full stop short of the margin")
+  }
+
+  lines.forEach((line, index) => {
+    if (index < lines.length - 1 && HYPHENATED.test(line.text)) {
+      const number = lines.slice(0, index + 1).filter((other) => other.page === line.page).length
+      add(`page ${line.page + 1}, line ${number} breaks at a hyphen inside a word`, "reword it, or type a non-breaking hyphen in Word")
+    }
+  })
+
+  const [experience, community, , education] = HEADINGS.map((heading) => lines.findIndex((line) => flat(line.text) === flat(heading)))
+  const missing = [
+    [HEADINGS[0], experience],
+    [HEADINGS[1], community],
+    [HEADINGS[3], education],
+  ].filter(([, index]) => (index as number) < 0)
+  for (const [heading] of missing) add(`the ${heading} heading is not a printed line of its own`, "give it its own paragraph")
+  if (missing.length) return findings
+
+  // The last line of the run from `start` that reads as `wanted`, or -1.
+  const endOf = (start: number, before: number, wanted: string[]) => {
+    let read = ""
+    for (let index = start; index < before; index++) {
+      read += flat(lines[index].text)
+      if (wanted.includes(read)) return index
+      if (!wanted.some((value) => value.startsWith(read))) break
+    }
+    return -1
+  }
+  const find = (from: number, before: number, wanted: string[]) => {
+    for (let start = from; start < before; start++) {
+      const end = endOf(start, before, wanted)
+      if (end >= 0) return { start, end }
+    }
+  }
+  const own = (id: string) => add(`${id} is not a printed line of its own`, "put it in its own paragraph in Word")
+
+  // Company lines first: each role's other lines are looked for between its
+  // own and the next one, so that a title held twice is not taken from there.
+  let from = experience + 1
+  const heads = resume.experience.map((job) => {
+    const period = `${month(job.start)} - ${month(job.end)}`
+    const head = find(from, community, [flat(`${job.company.name}${job.location ? `, ${job.location}` : ""} ${period}`)])
+    if (head) from = head.end + 1
+    return head
+  })
+
+  heads.forEach((head, index) => {
+    const id = `resume.experience[${index}]`
+    if (!head) return own(`${id}: the company with place and dates`)
+    apart(head.start, `${id}: the company with place and dates`)
+    const before = heads.slice(index + 1).find(Boolean)?.start ?? community
+    const { title, summary, technologies } = resume.experience[index]
+    const list = technologies?.length ? flat(technologies.join(", ")) : ""
+    const parts: [string, string[]][] = [["title", [flat(title)]], ...(summary ? [["summary", [flat(summary)]] as [string, string[]]] : []), ...(list ? [["technologies", [list, `${list}.`]] as [string, string[]]] : [])]
+    let next = head.end + 1
+    for (const [field, wanted] of parts) {
+      const found = find(next, before, wanted)
+      if (!found) own(`${id}.${field}`)
+      else {
+        apart(found.start, `${id}.${field}`)
+        next = found.end + 1
+      }
+    }
+  })
+
+  resume.education.forEach(({ degree, field }, index) => {
+    const found = find(education + 1, lines.length, [flat(`${degree} in ${field}`)])
+    if (!found) own(`resume.education[${index}].degree`)
+    else apart(found.start, `resume.education[${index}].degree`)
+  })
+  apart(education, "the EDUCATION heading")
+
+  const starts = new Map(heads.flatMap((head, index) => (head ? [[head.start, index] as const] : [])))
+  const gapAbove = (index: number) => (lines[index - 1].page === lines[index].page ? lines[index - 1].y - lines[index].y : undefined)
+  // The roles run from their heading to the next one. The first line under the
+  // heading has no role above it to stand apart from.
+  const roles = lines.map((_, index) => index).slice(experience + 2, community)
+  const counts = new Map<number, number>()
+  for (const index of roles) {
+    const gap = gapAbove(index)
+    if (gap !== undefined) counts.set(Math.round(gap), (counts.get(Math.round(gap)) ?? 0) + 1)
+  }
+  const usual = [...counts].sort(([a, first], [b, second]) => second - first || a - b)[0]?.[0] ?? 0
+  const wide = (usual * ROLE_GAP).toFixed(1)
+  let role = 0
+  for (const index of roles) {
+    const gap = gapAbove(index)
+    const starting = starts.get(index)
+    role = starting ?? role
+    if (gap === undefined) continue
+    if (starting !== undefined && gap < usual * ROLE_GAP) add(`resume.experience[${role}] starts less than ${wide} pt below the line above it`, "add space before the role")
+    if (starting === undefined && gap >= usual * ROLE_GAP) add(`a gap of ${wide} pt or more is inside resume.experience[${role}]`, "remove the extra space inside the role")
+  }
+  for (const [index, job] of starts) {
+    const { page } = lines[index]
+    if (page && lines.slice(0, index).filter((line) => line.page === page).length < 2) add(`resume.experience[${job}] starts on page ${page + 1} after fewer than two printed lines`, "move the page break so that two lines of the role above, or none of this one, come first")
+  }
+
+  return findings
+}
 
 // An email address ends in the website without being a mention of it.
 const mentionsOf = (text: string, address: string, isWebsite: boolean) => {
@@ -217,6 +369,7 @@ const checkText = (bodies: string[], expected: ResumeFacts) => {
       add("addresses", `the ${label} address is not printed ${scheme ? "with https:// and nothing else added" : "on its own"}`, fix)
   }
 
+  if (text.includes(OLD_HEADING)) add("headings", `"${OLD_HEADING}" is in the text`, "move its roles under PROFESSIONAL EXPERIENCE and remove the heading")
   HEADINGS.forEach((heading, index) => {
     const fix = `type the heading as ${heading} in Word, in the usual order`
     if (at[index] < 0) add("headings", `"${heading}" is not in the text`, fix)
@@ -224,7 +377,7 @@ const checkText = (bodies: string[], expected: ResumeFacts) => {
   })
   if (findings.some((finding) => finding.startsWith("headings:"))) return result()
 
-  const [skills, experience, additional, education] = HEADINGS.map((heading, index) => text.slice(at[index] + heading.length, at[index + 1]))
+  const [experience, community, skills, education] = HEADINGS.map((heading, index) => text.slice(at[index] + heading.length, at[index + 1]))
 
   // Each fact has to come next, set apart from the one before it. That is what
   // ties it to its job and section and keeps the order of the resume data.
@@ -256,14 +409,6 @@ const checkText = (bodies: string[], expected: ResumeFacts) => {
     { id: "resume.summary", value: resume.summary },
   ])
   inOrder(
-    "Skills",
-    skills,
-    resume.skills.flatMap(({ group, items }, index) => [
-      { id: `resume.skills[${index}].group`, value: group },
-      ...items.map((value, item) => ({ id: `resume.skills[${index}].items[${item}]`, value, boundary: item ? IN_LIST : AFTER_COLON })),
-    ]),
-  )
-  inOrder(
     "Experience",
     experience,
     resume.experience.flatMap((job, index) => {
@@ -274,18 +419,23 @@ const checkText = (bodies: string[], expected: ResumeFacts) => {
         of("start", month(job.start)),
         of("end", `- ${month(job.end)}`),
         of("title", job.title),
-        of("summary", job.summary),
-        ...job.technologies.map((technology, item) => of(`technologies[${item}]`, technology, item ? IN_LIST : APART)),
-        ...job.highlights.map((highlight, item) => of(`highlights[${item}]`, highlight, BULLETED)),
+        ...(job.summary ? [of("summary", job.summary)] : []),
+        ...(job.technologies ?? []).map((technology, item) => of(`technologies[${item}]`, technology, item ? IN_LIST : APART)),
+        ...(job.highlights ?? []).map((highlight, item) => of(`highlights[${item}]`, highlight, BULLETED)),
       ]
     }),
   )
   inOrder(
-    "Additional experience",
-    additional,
-    resume.additional.flatMap(({ company, title }, index) => [
-      { id: `resume.additional[${index}].company`, value: company },
-      { id: `resume.additional[${index}].title`, value: title },
+    "Community and open source",
+    community,
+    resume.talksAndOss.map(({ label }, index) => ({ id: `resume.talksAndOss[${index}].label`, value: label, boundary: BULLETED })),
+  )
+  inOrder(
+    "Skills",
+    skills,
+    resume.skills.flatMap(({ group, items }, index) => [
+      { id: `resume.skills[${index}].group`, value: group },
+      ...items.map((value, item) => ({ id: `resume.skills[${index}].items[${item}]`, value, boundary: item ? IN_LIST : AFTER_COLON })),
     ]),
   )
   inOrder(
@@ -356,9 +506,11 @@ const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts): Promise
   if (textless) return { findings, pages: pages.length, facts: 0 }
 
   const compared = checkText(pages.map(bodyOf), expected)
+  // Without its headings there are no sections to read the lines of.
+  const layout = compared.findings.some((finding) => finding.startsWith("headings:")) ? [] : checkLines(linesOf(pages), expected)
   const links = checkAddressLinks(pages[0], expected.website)
-  return { findings: [...findings, ...compared.findings, ...links], pages: pages.length, facts: compared.facts }
+  return { findings: [...findings, ...compared.findings, ...layout, ...links], pages: pages.length, facts: compared.facts }
 }
 
-export { checkAddressLinks, checkResumePdf, checkText, readBodies, readPdf }
-export type { ResumeFacts, ResumeReport }
+export { checkAddressLinks, checkLines, checkResumePdf, checkText, linesOf, readBodies, readPdf }
+export type { Line, ResumeFacts, ResumeReport }

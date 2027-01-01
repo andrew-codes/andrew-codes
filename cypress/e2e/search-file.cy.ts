@@ -58,25 +58,23 @@ describe("search file", () => {
         .split(/^### /m)
         .filter(Boolean)
         .map((job) => {
-          const [title, , period, , about, , technologies, , ...highlights] = job.trim().split("\n")
-          const keywords = technologies.replace("Technologies: ", "")
-          return { title, detail: `${period}. ${about || keywords}`, keywords, body: [about, ...highlights.map((line) => line.slice(2))].join("\n") }
+          const [title, period, ...rest] = job.split("\n").filter(Boolean)
+          const about = rest.find((line) => !line.startsWith("Technologies: ") && !line.startsWith("- ")) ?? ""
+          const keywords = rest.find((line) => line.startsWith("Technologies: "))?.replace("Technologies: ", "") ?? ""
+          const highlights = rest.filter((line) => line.startsWith("- ")).map((line) => line.slice(2))
+          return { title, detail: [period, about || keywords].filter(Boolean).join(". "), keywords, body: [about, ...highlights].filter(Boolean).join("\n") }
         }),
+      ...items("Community and open source").map((line) => {
+        const label = line.replace(/^\[(.+)\]\(.+\)$/, "$1")
+        return { title: label, detail: "", keywords: "", body: label }
+      }),
       ...items("Technical skills").map((line) => {
         const [, title, list] = line.match(/^\*\*(.+?):\*\* (.+)$/)!
         return { title, detail: list, keywords: list, body: list }
       }),
-      ...items("Additional relevant experience").map((line) => {
-        const [, company, title] = line.match(/^(.+?), (.+)$/)!
-        return { title: `${title}, ${company}`, detail: "", keywords: "", body: "" }
-      }),
       ...items("Education").map((line) => {
         const [, degree, school, location] = line.match(/^(.+?), (.+?), (.+)$/)!
         return { title: school, detail: `${degree}, ${location}`, keywords: "", body: `${degree}, ${location}` }
-      }),
-      ...items("Community and open source").map((line) => {
-        const label = line.replace(/^\[(.+)\]\(.+\)$/, "$1")
-        return { title: label, detail: "", keywords: "", body: label }
       }),
     ]
   }

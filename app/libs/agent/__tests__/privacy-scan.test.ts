@@ -22,10 +22,10 @@ describe("scanText", () => {
   it.each([
     ["email", "reach me at someone@example.com"],
     ["mailto/tel link", `<a href="mailto:someone@example.com">`],
-    ["mailto/tel link", `<a href="tel:+14705359093">`],
-    ["phone", "call 470 535 9093"],
-    ["phone", "call (470) 535-9093"],
-    ["phone", "call +1 470.535.9093"],
+    ["mailto/tel link", `<a href="tel:+15555550142">`],
+    ["phone", "call 555 555 0142"],
+    ["phone", "call (555) 555-0142"],
+    ["phone", "call +1 555.555.0142"],
     ["phone", "call +44 20 7946 0958"],
     ["street address", "12 Peachtree Street"],
     ["zip code", "Atlanta, GA 30303"],
@@ -131,7 +131,7 @@ describe("browser scripts", () => {
   })
 
   it("pass with minified text that only looks like a phone link, and a link to the resume PDF", () => {
-    const dir = buildDir({ "assets/a.js": `var a={tel:1},b="+1 470 535 9093",c="/Resume.pdf"` })
+    const dir = buildDir({ "assets/a.js": `var a={tel:1},b="+1 555 555 0142",c="/Resume.pdf"` })
 
     expect(scanBuildDir(dir).violations).toEqual([])
   })
@@ -144,10 +144,10 @@ describe("scanBuildDir", () => {
   })
 
   it("fails on a planted violation in any discovered artifact", () => {
-    const dir = buildDir({ "ok.html": "hello", "agent/planted.json": `{"email":"someone@example.com"}`, "sub/page.md": "call 470 535 9093" })
+    const dir = buildDir({ "ok.html": "hello", "agent/planted.json": `{"email":"someone@example.com"}`, "sub/page.md": "call 555 555 0142" })
     expect(formatViolations(scanBuildDir(dir).violations)).toEqual([
       `agent/planted.json: email "someone@example.com"`,
-      "sub/page.md: phone \"470 535 9093\"",
+      "sub/page.md: phone \"555 555 0142\"",
     ])
   })
 
