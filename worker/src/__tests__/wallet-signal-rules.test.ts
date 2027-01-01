@@ -5,7 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { walletCard } from "../../../app/data/wallet-card"
 import { handleWallet, type WalletEnv } from "../wallet"
 import { signalWalletCards, type SignalEnv } from "../wallet-signal"
@@ -27,9 +27,10 @@ import { readMigrations } from "./wallet-harness"
 //    serves the card everyone was told about.
 // 4. A phone is removed only when it asks, or Apple says the card is not on it.
 // 5. The status says done only when every registered phone has the live card
-//    with no signal left unasked: it has asked for the live card since its first
-//    signal for it, or added the card since. Once they all have and Apple took
-//    every signal, it does say done.
+//    and no ask owed: each one signalled about the live card has asked what
+//    changed since its first signal for it, which adding the card again does not
+//    stand in for. Once they all have and Apple took every signal, it does say
+//    done.
 //
 // From every state that a sequence of up to DEPTH - 1 of the events below can
 // reach, every event runs against the real handlers on SQLite, the engine inside
@@ -49,8 +50,8 @@ const DEPTH_WITH_REPEATS = 6
 const NOW = 1_798_700_000
 const DAY = 86_400
 const HOUR = 60 * 60
-// How long ago the card was first sent: before any repeat, as each falls due,
-// and after each one's hour.
+// How long ago the card was first sent: before any repeat, as each round opens,
+// within each round, and from a day on.
 const AGES = [0, HOUR, 3 * HOUR, 6 * HOUR, 8 * HOUR, 23 * HOUR, DAY, 2 * DAY]
 // The ages at which a round of repeats opens, by their place above.
 const DUE = [1, 3, 5]
@@ -219,8 +220,9 @@ const addCard = async (device: string) => {
   const { told: everyone } = query("SELECT told FROM card_signal").get() as { told: string }
   const before = state.phones[device]
   const told = known ? before.told : everyone
-  // Adding the card hands it over, so no signal is left to ask for.
-  state.phones[device] = { told, holds: state.live, hasOther: (known && before.hasOther) || details[state.live] !== told, ...(known && before.repeats && { repeats: before.repeats }) }
+  // What a known phone was signalled about, and asked for, stays.
+  const { signalled, asked: askedFor, repeats } = (known && before) || {}
+  state.phones[device] = { told, holds: state.live, hasOther: (known && before.hasOther) || details[state.live] !== told, ...(signalled && { signalled }), ...(askedFor && { asked: askedFor }), ...(repeats && { repeats }) }
 }
 // Wallet asks what changed, and is named the live card. It is the same phone
 // afterwards, so it is changed in place.
@@ -229,6 +231,9 @@ const askWhatChanged = async (device: string) => {
   const phone = state.phones[device]
   if (answered.status !== 200 || !phone) return
   const live = state.live as Version
+  // Until the card has its time, a phone told of it counts as signalled.
+  const { sent_card, target } = query("SELECT sent_card, target FROM card_signal").get() as { sent_card: string | null; target: string | null }
+  if (target === details[live] && sent_card !== details[live] && !phone.hasOther && phone.told === details[live]) phone.signalled = live
   if (phone.signalled === live) phone.asked = live
   // Handed another card than it was told of, it has to ask again once signalled.
   else if (!phone.hasOther && details[live] !== phone.told) delete phone.signalled
@@ -344,12 +349,11 @@ const check = async (answer: Apple = "accepted", during?: () => Promise<void> | 
         return phone?.signalled === first && phone.told === details[first as Version] && !phone.hasOther && phone.asked !== first && !phone.repeats?.includes(round)
       })
   // A card the Worker before this one sent has no time yet. As this run gives it
-  // one, every phone told of it counts as signalled, and as not having asked.
+  // one, every phone told of it counts as signalled.
   if (isRunning && first === signal.target && signal.sentCard !== first) {
     for (const phone of Object.values(state.phones)) {
       if (phone.told !== details[first as Version] || phone.hasOther) continue
       phone.signalled = first as Version
-      delete phone.asked
       delete phone.repeats
     }
   }
@@ -474,12 +478,15 @@ beforeAll(async () => {
     details[version] = createHash("sha256").update(JSON.stringify(list)).digest("hex")
   }
 
+  // The Worker's own clock and the database's read one time.
+  vi.spyOn(Date, "now").mockReturnValue(NOW * 1000)
   database = new DatabaseSync(":memory:")
   database.function("unixepoch", () => NOW)
   database.function("date", { varargs: true }, () => "2026-12-31")
   for (const statement of await readMigrations()) database.exec(statement)
 })
 afterAll(async () => {
+  vi.restoreAllMocks()
   database.close()
   await rm(folder, { recursive: true })
 })

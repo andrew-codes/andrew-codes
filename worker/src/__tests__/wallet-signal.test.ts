@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { walletCard } from "../../../app/data/wallet-card"
 import { handleWallet, type WalletDatabase } from "../wallet"
 import { readStatus, signalWalletCards, type SignalEnv } from "../wallet-signal"
@@ -978,8 +978,8 @@ describe("after a deploy that changes what the card shows", () => {
     expect(accepted.rows_read).toBeLessThan(20_000)
     // A phone that asks writes its codes once for a card, however often it asks,
     // also while Apple goes on refusing it.
-    const polled = async () => {
-      let written = 0
+    let written = 0
+    const countingWrites = () => {
       const env = worker.env()
       // The database's batch takes only its own statements.
       const raw = new Map<Statement, Statement>()
@@ -1006,13 +1006,43 @@ describe("after a deploy that changes what the card shows", () => {
           return watch(env.WALLET_DB.prepare(sql))
         },
       }
-      for (let time = 0; time < 5; time++) await askSite(whatChanged("phone-0"), { ...env, WALLET_DB: counting })
+      return counting
+    }
+    const ask = (env = worker.env()) => askSite(whatChanged("phone-0"), { ...env, WALLET_DB: countingWrites() })
+    const polled = async () => {
+      written = 0
+      for (let time = 0; time < 5; time++) await ask()
       return written
     }
     // Five codes, each with its two indexed marks.
     expect(await polled()).toBeLessThanOrEqual(25)
-    await spend(() => Response.json({ reason: "TooManyRequests" }, { status: 429 }))
+    await spend(refusal)
     expect(await polled()).toBe(0)
+
+    // A run whose signals are refused, with the phone asking the live location
+    // and one with another card before it and during it: every write D1 counts.
+    const overlap = async () => {
+      written = 0
+      await ask(serving(cards.third))
+      await ask()
+      let isAsked = false
+      await checkFromHere({
+        cost: ({ rows_written }) => (written += rows_written),
+        send: async () => {
+          if (!isAsked) {
+            isAsked = true
+            await ask(serving(cards.third))
+            await ask()
+          }
+          return refusal()
+        },
+      })
+      return written
+    }
+    await overlap()
+    await overlap()
+    // A fifth of the day's allowance, were every run of a day like this one.
+    expect((await overlap()) * 288).toBeLessThan(20_000)
 
     // A repeat looks through the phones once, not once for each it signals.
     await worker.run("UPDATE registrations SET receipt = (SELECT target FROM card_signal) WHERE push_token IN (SELECT DISTINCT push_token FROM registrations ORDER BY push_token LIMIT 50)")
@@ -1191,31 +1221,63 @@ describe("until a phone asks for the card it was signalled about", () => {
     expect(signals).toEqual([1, 1, 1])
   })
 
-  it("takes a round through every phone, as many at a time as a check may signal", async () => {
-    await install(...tokens(90))
+  // Every registration the site stores, each a phone of its own, on the running
+  // Worker: 40 a check, so all of them take 50 checks, which is 4 hours and 10
+  // minutes. The first repeats wait for those, and the next round opens first.
+  it("signals every phone the site stores, then repeats to all in each later round within the day", async () => {
+    // tokenOf() gives some of this many phones the same token.
+    const own = Array.from({ length: 2000 }, (_, index) => index.toString(16).padStart(64, "0"))
+    await install(...own)
     await deploy(cards.next)
-    for (let run = 0; run < 5; run++) await check()
-    contacts = []
-    await hoursPass(1)
-    for (let run = 0; run < 5; run++) await check()
+    await check()
+    let minutes = 0
+    const minutesPass = async (more: number) => {
+      minutes += more
+      await hoursPass(more / 60)
+    }
+    const checks = async (count: number) => {
+      contacts = []
+      for (let run = 0; run < count; run++) {
+        await check()
+        await minutesPass(5)
+      }
+      return signalled()
+    }
+    const everyPhone = [...own].sort()
+    expect(await checks(50)).toEqual(everyPhone)
+    // The 22 checks left before the round that opens at 6 hours.
+    expect(new Set(await checks(22)).size).toBe(22 * 40)
+    expect(await checks(50)).toEqual(everyPhone)
+    // The last round opens 5 hours and 10 minutes before the day ends.
+    await minutesPass(18 * 60 + 50 - minutes)
+    expect(await checks(50)).toEqual(everyPhone)
+    expect(minutes).toBeLessThan(24 * 60)
+    expect(await checks(1)).toEqual([])
+  }, 600_000)
 
-    expect(signalled()).toEqual(tokens(90).sort())
-  })
-
-  it("opens the last round early enough to reach every phone the site stores", async () => {
-    await sendNext()
-    await worker.run("UPDATE registration_totals SET phones = 2000")
-    const signals: number[] = []
+  // Two codes of one phone, with 39 phones between them in the order of the
+  // codes, so that one run's 40 places end between the two.
+  it("repeats to a phone with two codes once a round, also when a code is renewed in it", async () => {
+    const others = tokens(45)
+    const shared = tokenOf(45)
+    await install(shared, shared, ...others)
+    await worker.run("UPDATE registrations SET generation = CASE device_id WHEN 'phone-0' THEN '2' WHEN 'phone-1' THEN '4' ELSE CASE WHEN CAST(substr(device_id, 7) AS INTEGER) <= 40 THEN '1' ELSE '3' END || device_id END")
+    await deploy(cards.next)
+    for (let run = 0; run < 3; run++) await check()
+    const perRound: number[] = []
     let hour = 0
-    // 50 checks of 40 phones take 4 hours and 10 minutes.
-    for (const next of [1, 6, 18.7, 18.9]) {
+    for (const next of [1, 6, 23]) {
       await hoursPass(next - hour)
       hour = next
-      await checkTwice()
-      signals.push(contacts.length)
+      contacts = []
+      await check()
+      await phone("POST", "phone-0", shared)
+      for (let run = 0; run < 3; run++) await check()
+      expect(contacts).toHaveLength(46)
+      perRound.push(signalled().filter((token) => token === shared).length)
     }
 
-    expect(signals).toEqual([1, 2, 2, 3])
+    expect(perRound).toEqual([1, 1, 1])
   })
 
   it("writes a waiting phone's receipt no more, though both cards are asked for between refused signals", async () => {
@@ -1260,14 +1322,17 @@ describe("until a phone asks for the card it was signalled about", () => {
     await hoursPass(23.9)
     const signals: string[] = []
     await checkFromHere({
-      before: async (sql) => {
-        if (sql.startsWith("SELECT 1 FROM registrations, card_signal")) await hoursPass(0.2)
+      // The database answers that the phone may have its repeat, and the day
+      // ends before that answer arrives.
+      after: (sql) => {
+        if (sql.startsWith("SELECT sent_at + ?4")) vi.spyOn(Date, "now").mockReturnValue(Date.now() + 12 * 60 * 1000)
       },
       send: async (url) => {
         signals.push(url)
         return new Response(null)
       },
     })
+    vi.restoreAllMocks()
 
     expect(signals).toEqual([])
   })
@@ -1296,15 +1361,17 @@ describe("until a phone asks for the card it was signalled about", () => {
     expect(await state()).toBe("done")
   })
 
-  it("asks nothing more of a phone that adds its card again", async () => {
+  it("still waits for a phone to ask after it adds its card again, or a second code", async () => {
     await sendNext()
 
     await phone("POST", "phone-0", tokenOf(1))
+    await phone("POST", "phone-alias", tokenOf(1))
+    await phone("DELETE", "phone-0", tokenOf(1))
+    expect(await state()).toBe("sent")
     await hoursPass(1)
     await check()
 
-    expect(await state()).toBe("done")
-    expect(contacts).toEqual([])
+    expect(signalled()).toEqual([tokenOf(1)])
   })
 
   it("sends no repeat to a phone that added the card it was sent about", async () => {
@@ -1490,6 +1557,22 @@ describe("until a phone asks for the card it was signalled about", () => {
 
     await asks()
     expect(await state()).toBe("done")
+  })
+
+  it.each([
+    ["the live location", () => asks(), "done", []],
+    // It may hold the old card now, so it is signalled once more before its repeat.
+    ["a location still serving the old card", async () => void (await askSite(whatChanged("phone-0"), serving(cards.today))), "sent", [tokenOf(1), tokenOf(1)]],
+  ])("keeps what a phone told before this shipped asked of %s ahead of the first check", async (_name, ask, expected, repeats) => {
+    await sendNext()
+    await asLeftBefore()
+    await ask()
+    await check()
+    await hoursPass(1)
+    await check()
+
+    expect(await state()).toBe(expected)
+    expect(signalled()).toEqual(repeats)
   })
 
   it("keeps done with no phone left, and starts no repeats for a card only signed again", async () => {
