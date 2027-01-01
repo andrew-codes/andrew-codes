@@ -1,4 +1,8 @@
+import { spawnSync } from "node:child_process"
 import { generateKeyPairSync, verify } from "node:crypto"
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { getSocialLink, profile } from "../../../data/profile"
 import { buildSaveLink } from "../auth"
@@ -21,7 +25,8 @@ describe("the Google Wallet pass", () => {
     const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } })
 
     const link = await buildSaveLink({ email: "demo@example.iam.gserviceaccount.com", privateKey }, DEMO_IDS, 1_800_000_000_000)
-    const [header, claims, signature] = link.replace("https://pay.google.com/gp/v/save/", "").split(".")
+    expect(link).toMatch(/^https:\/\/pay\.google\.com\/gp\/v\/save\/[\w-]+\.[\w-]+\.[\w-]+$/)
+    const [header, claims, signature] = link.slice(link.lastIndexOf("/") + 1).split(".")
 
     expect(verify("RSA-SHA256", Buffer.from(`${header}.${claims}`), publicKey, Buffer.from(signature, "base64url"))).toBe(true)
     expect(JSON.parse(Buffer.from(claims, "base64url").toString())).toEqual({
@@ -41,6 +46,7 @@ describe("the Google Wallet pass", () => {
 // one entry more, as after a link is taken off the card.
 describe("publishing to Google", () => {
   type Fields = Record<string, unknown>
+  const API = "https://walletobjects.googleapis.com/walletobjects/v1"
 
   // Google answers with fields of its own beside the ones it was given.
   const annotated = (value: unknown): unknown => {
@@ -65,11 +71,12 @@ describe("publishing to Google", () => {
 
   // Holds one resource; PATCH replaces the top-level fields it is sent.
   const google = (live?: Fields) => {
-    const store = { live, writes: [] as { method: string; body: Fields }[] }
-    const request = (async (_url: string, init: RequestInit) => {
+    const store = { live, reads: [] as string[], writes: [] as { method: string; url: string; body: Fields }[] }
+    const request = (async (url: string, init: RequestInit) => {
+      if (init.method === "GET") store.reads.push(url)
       if (init.method === "GET") return store.live ? Response.json(store.live) : new Response("", { status: 404 })
       const body = JSON.parse(init.body as string)
-      store.writes.push({ method: init.method!, body })
+      store.writes.push({ method: init.method!, url, body })
       store.live = annotated(init.method === "POST" ? body : { ...store.live, ...body }) as Fields
       return Response.json(store.live)
     }) as typeof fetch
@@ -97,7 +104,7 @@ describe("publishing to Google", () => {
         const again = await syncResource(kind, wanted, "token", request)
 
         expect(first, name).toEqual(differing.length ? { outcome: "patched", fields: differing } : { outcome: "unchanged" })
-        expect(store.writes, name).toEqual(differing.length ? [{ method: "PATCH", body: Object.fromEntries(differing.map((field) => [field, (wanted as Fields)[field]])) }] : [])
+        expect(store.writes, name).toEqual(differing.length ? [{ method: "PATCH", url: `${API}/${kind}/${wanted.id}`, body: Object.fromEntries(differing.map((field) => [field, (wanted as Fields)[field]])) }] : [])
         expect(store.live, name).toMatchObject(wanted as Fields)
         expect(again, name).toEqual({ outcome: "unchanged" })
       }
@@ -109,7 +116,8 @@ describe("publishing to Google", () => {
 
     await expect(syncResource("genericObject", buildObject(DEMO_IDS), "token", request)).resolves.toEqual({ outcome: "created" })
     await expect(syncResource("genericObject", buildObject(DEMO_IDS), "token", request)).resolves.toEqual({ outcome: "unchanged" })
-    expect(store.writes.map((write) => write.method)).toEqual(["POST"])
+    expect(store.writes.map(({ method, url }) => [method, url])).toEqual([["POST", `${API}/genericObject`]])
+    expect(new Set(store.reads)).toEqual(new Set([`${API}/genericObject/${DEMO_IDS.objectId}`]))
   })
 
   // An answer other than "not found" must not be taken for a missing pass.
@@ -122,5 +130,27 @@ describe("publishing to Google", () => {
 
     await expect(syncResource("genericObject", buildObject(DEMO_IDS), "token", request)).rejects.toThrow("403")
     expect(methods).toEqual(["GET"])
+  })
+})
+
+// The save link is private. Both refusals come before Google is asked anything:
+// the key given here is no key, so a run that got that far would fail otherwise.
+describe("the demo script's output file", () => {
+  const run = (out: string) => spawnSync("node", ["scripts/google-wallet-demo.ts", "--account", "demo@example.invalid", "--out", out], { env: { ...process.env, GOOGLE_WALLET_DEMO_KEY: "no-key" }, encoding: "utf8" })
+
+  it("is refused in a folder others can open, and over an existing file", () => {
+    const folder = mkdtempSync(join(tmpdir(), "google-wallet-demo-test-"))
+    try {
+      chmodSync(folder, 0o755)
+      expect(run(join(folder, "link.json")).stderr).toContain("mode 700")
+      expect(existsSync(join(folder, "link.json"))).toBe(false)
+
+      chmodSync(folder, 0o700)
+      writeFileSync(join(folder, "link.json"), "kept")
+      expect(run(join(folder, "link.json")).stderr).toContain("EEXIST")
+      expect(readFileSync(join(folder, "link.json"), "utf8")).toBe("kept")
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   })
 })
