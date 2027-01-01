@@ -7,8 +7,12 @@ import focusRecommendation from "../libs/recommendations/focus"
 import useHydrated from "../libs/use-hydrated"
 import RecommendationCard from "./RecommendationCard"
 
+// The browser's own scroll restoration runs after load, over a reader who has
+// scrolled meanwhile, and by a card that the featured order is about to move.
+// <ScrollRestoration> restores from its own record without it.
+const restoreOnce = `if(location.hash&&location.search.includes("priority=featured"))history.scrollRestoration="manual";`
 // Places the cards as soon as the browser has parsed them, before it paints them.
-const placeBeforeScriptsLoad = `(${watchColumns})(document.currentScript.previousElementSibling,${placeColumns})`
+const placeBeforeScriptsLoad = `${restoreOnce}(${watchColumns})(document.currentScript.previousElementSibling,${placeColumns})`
 
 // Two columns from a 768px window, a scrollbar's width included, unless large
 // text leaves the list too few rem. The grid and the placed cards end together.
