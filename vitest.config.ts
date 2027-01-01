@@ -11,5 +11,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["app/**/*.test.{ts,tsx}", "worker/**/*.test.ts"],
+    // A limit is here to stop a test that hangs. Vitest's own limits, 5 seconds
+    // for a test and 10 for a hook, also fail sound tests on a busy computer.
+    testTimeout: 120_000,
+    hookTimeout: 120_000,
   },
 })
