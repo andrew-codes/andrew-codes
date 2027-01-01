@@ -17,9 +17,13 @@ PORT="$(node -e 'const s=require("net").createServer().listen(0,()=>{console.log
 URL="http://localhost:$PORT"
 echo "e2e: serving build on $URL"
 
-PORT="$PORT" yarn e2e:serve &
+# Yarn runs the server in child processes and does not pass a kill on to them.
+# "set -m" puts them all in one process group, which the cleanup stops whole.
+set -m
+PORT="$PORT" yarn e2e:serve </dev/null &
 SERVER_PID=$!
-trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+set +m
+trap 'kill -- "-$SERVER_PID" 2>/dev/null || true' EXIT
 
 for _ in $(seq 1 60); do
   if ! kill -0 "$SERVER_PID" 2>/dev/null; then
