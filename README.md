@@ -15,7 +15,7 @@ As it does, I want to bring more people along. I aim to make software developmen
 ## Earlier Work
 
 - **[Playnite Web](https://github.com/andrew-codes/playnite-web)**: a self-hosted web app for sharing and remotely controlling a game library. Now archived.
-- **[Elasticlunr search for Gatsby](https://github.com/andrew-codes/gatsby-plugin-elasticlunr-search)**: a search plugin the community grew to over 1M npm downloads.
+- **[Elasticlunr search for Gatsby](https://github.com/andrew-codes/gatsby-plugin-elasticlunr-search)**: a search plugin for Gatsby.
 
 ## Recent Writing
 
