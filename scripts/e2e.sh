@@ -17,16 +17,31 @@ PORT="$(node -e 'const s=require("net").createServer().listen(0,()=>{console.log
 URL="http://localhost:$PORT"
 echo "e2e: serving build on $URL"
 
-# Yarn runs the server in child processes and does not pass a kill on to them.
-# "set -m" puts them all in one process group, which the cleanup stops whole.
+# Stops the server and waits until it is gone. The server is "$!": nothing else
+# here runs in the background. "$!" is unset until the server starts.
+stop_server() {
+  set +u
+  local server=$!
+  set -u
+  [ -n "$server" ] || return 0
+  kill -- "-$server" 2>/dev/null || return 0
+  for _ in $(seq 1 50); do
+    kill -0 -- "-$server" 2>/dev/null || return 0
+    sleep 0.1
+  done
+  kill -KILL -- "-$server" 2>/dev/null || true
+}
+trap stop_server EXIT
+
+# The yarn launcher runs the repository's own Yarn release in a child process,
+# and a kill of the launcher stops there. "set -m" gives the launcher and all it
+# starts one process group, which stop_server stops whole.
 set -m
 PORT="$PORT" yarn e2e:serve </dev/null &
-SERVER_PID=$!
 set +m
-trap 'kill -- "-$SERVER_PID" 2>/dev/null || true' EXIT
 
 for _ in $(seq 1 60); do
-  if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+  if ! kill -0 "$!" 2>/dev/null; then
     echo "Static server exited before responding on $URL" >&2
     exit 1
   fi
