@@ -35,7 +35,7 @@ describe("PostCard", () => {
   it("links to the post's detail page", () => {
     const html = renderPostCard(post)
 
-    expect(html).toContain('href="/posts/my-post"')
+    expect(html).toMatch(/<a\b[^>]*href="\/posts\/my-post"[^>]*>(?:(?!<\/a>).)*>My Post<\/span><\/a>/)
   })
 
   it("names the post in the text of the Read more link", () => {
