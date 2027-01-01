@@ -8,7 +8,7 @@ import Typography from "@mui/joy/Typography"
 import { Link as RemixLink } from "react-router"
 import { FC } from "react"
 import { MdxListItem } from "types"
-import { keyboardInside, mouse } from "../theme"
+import { cardWithDepth, keyboardInside, mouse } from "../theme"
 import { tryFormatDate } from "../libs/utils"
 
 // Only post cards move up, because they open something. The title link's press area keeps reaching down to where the card was, so a mouse on the bottom edge does not drop the card and raise it again.
@@ -20,6 +20,7 @@ const PostCard: FC<{ post: MdxListItem; fill?: boolean }> = ({ post, fill = fals
   return (
     <Card
       key={post.slug}
+      className={cardWithDepth}
       sx={(theme) => ({
         display: "flex",
         flexDirection: "column",

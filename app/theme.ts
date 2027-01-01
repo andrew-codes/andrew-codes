@@ -8,7 +8,8 @@ const keyboardInside = "&:has(:focus-visible)"
 const restingShadow = "0 -1px 0 rgba(240, 237, 228, 0.12), 0 0 0 1px rgba(158, 155, 145, 0.17), 0 1px 2px rgba(0, 0, 0, 0.45), 0 6px 18px rgba(0, 0, 0, 0.5)"
 const raisedShadow = "0 -1px 0 rgba(240, 237, 228, 0.27), 0 0 0 1px rgba(158, 155, 145, 0.39), 0 1px 2px rgba(0, 0, 0, 0.63), 0 13px 32px rgba(0, 0, 0, 0.7)"
 
-// For the outlined card, which is one item of a list. A plain card, as around a post's text, stays flat.
+// Post cards and recommendations ask for depth with this class. Other cards, such as around a post's text or a contact link, stay flat.
+const cardWithDepth = "card-depth"
 const cardDepth = {
   // Keeps what is stacked inside a card from cutting through a neighbor's shadow.
   isolation: "isolate",
@@ -23,6 +24,8 @@ const cardDepth = {
   "@media (forced-colors: active)": { ":where(&)": { outline: "1px solid CanvasText" } },
   // The theme's tint behind a plain button leaves its usual color too faint on a card.
   "& .MuiButton-variantPlain:hover": { color: "#d08e70" },
+  // Also for a press without hover, as on a touch screen, where the theme's own pressed fill is a light blue.
+  "& .MuiButton-variantPlain:active": { color: "#d08e70", backgroundColor: "rgba(201, 122, 88, 0.16)" },
 } as const
 
 const theme = extendTheme({
@@ -105,10 +108,10 @@ const theme = extendTheme({
   components: {
     JoyCard: {
       styleOverrides: {
-        root: ({ ownerState }) => ({
+        root: {
           border: "none",
-          ...(ownerState.variant === "outlined" && cardDepth),
-        }),
+          [`&.${cardWithDepth}`]: cardDepth,
+        },
       },
     },
     JoyListItem: {
@@ -181,4 +184,4 @@ const theme = extendTheme({
 })
 
 export default theme
-export { keyboardInside, mouse }
+export { cardWithDepth, keyboardInside, mouse }

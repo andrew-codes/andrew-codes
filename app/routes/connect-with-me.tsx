@@ -51,8 +51,6 @@ const ConnectWithMeRoute = () => {
               orientation="horizontal"
               sx={(theme) => ({
                 ...narrowCardPadding,
-                // These stay flat. Only post cards and recommendations have depth.
-                "&&&": { boxShadow: "none" },
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: 2,
