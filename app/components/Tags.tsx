@@ -48,6 +48,13 @@ const Tag = styled(Link)`
   &:focus-visible {
     outline: 3px solid #b85c38;
     outline-offset: 2px;
+    /* The ring's width and offset, so that Tab never leaves a part of it off the screen. */
+    scroll-margin: 5px;
+  }
+
+  /* The amber above is too faint on paper. */
+  @media print {
+    color: #7a5214;
   }
 
   /* A finger gets 40px: the tag is 32px, and the hit area reaches 4px past it into the row's gap. */

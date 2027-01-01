@@ -430,6 +430,46 @@ describe("posts", () => {
     })
   })
 
+  // Intent: with large text, a short label moves to the next line only when it does not fit on this one.
+  it("keeps a tag beside the reading time when the date has no room beside it", () => {
+    cy.viewport(390, 844)
+    cy.visit("/posts/jest-vs-mocha-why-jest-wins")
+    enlargeText()
+    cy.get("article header time + span").should(([readingTime]) => {
+      const tag = readingTime.closest("header")!.querySelector("ul a")!
+      const { top, bottom } = readingTime.getBoundingClientRect()
+      expect(readingTime.getBoundingClientRect().top, "reading time below the date").to.be.above(readingTime.previousElementSibling!.getBoundingClientRect().top)
+      expect(tag.getBoundingClientRect().top, "top of the tag").to.be.below(bottom)
+      expect(tag.getBoundingClientRect().bottom, "bottom of the tag").to.be.above(top)
+    })
+  })
+
+  describe("a printed post", { browser: { family: "chromium" } }, () => {
+    // Also after a failure, or the tests that follow would run with the print styles.
+    afterEach(() => {
+      cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "" } }))
+    })
+
+    // The page behind a printout is white.
+    it("prints the header in colors that can be read on white", () => {
+      const contrastOnWhite = (element: Element) => {
+        const [r, g, b] = getComputedStyle(element).color.match(/[\d.]+/g)!.slice(0, 3).map((value) => {
+          const channel = Number(value) / 255
+          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+        })
+        return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
+      }
+      cy.visit("/posts/devtools-declared")
+      cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "print" } }))
+      cy.get("article header").find("h2, time, time + span, ul a").should((texts) => {
+        expect(texts.length, "texts").to.be.above(3)
+        for (const text of texts.toArray()) {
+          expect(contrastOnWhite(text), text.textContent!).to.be.at.least(4.5)
+        }
+      })
+    })
+  })
+
   // Intent: a tag is a quiet outlined button that a finger can press.
   describe("a tag", () => {
     it("has an amber outline and no underline, and opens its topic page", () => {
@@ -441,6 +481,14 @@ describe("posts", () => {
         .and("have.css", "text-decoration-line", "none")
         .click()
       cy.location("pathname").should("match", /^\/tags\//)
+    })
+
+    // The list has no box of its own, and a browser can drop such a list from what a screen reader hears.
+    it("is an item of a list named Topics", { browser: { family: "chromium" } }, () => {
+      cy.visit("/posts/devtools-declared")
+      cy.get("article header ul a").should("have.length", 5)
+      namesOf("list", "article header ul").should("deep.equal", ["Topics"])
+      namesOf("listitem", "article header li").should("have.length", 5)
     })
   })
 })
