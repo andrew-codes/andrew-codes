@@ -106,7 +106,8 @@ describe("what a page puts first", () => {
   const ownWords: Record<PageKind, () => string[]> = {
     posts: () => [...file.posts.flatMap((post) => post.tags), ...file.posts.flatMap((post) => post.topics.map((slug) => file.topics.find((topic) => topic.slug === slug)!.label))],
     recommendations: () => file.recommendations.flatMap((person) => [person.name, person.company]),
-    resume: () => file.resume.map((entry) => entry.title),
+    // The technologies are words that posts and topics hold too, often in a better field, so only the page's kind can put the resume first.
+    resume: () => file.resume.flatMap((entry) => [entry.title, ...entry.keywords.split(", ")]).filter(Boolean),
   }
 
   it.each(["posts", "recommendations", "resume"] as const)("leads typed results with %s, unless the words start a page or command", (kind) => {
