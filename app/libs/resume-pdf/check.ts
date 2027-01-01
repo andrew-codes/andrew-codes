@@ -21,8 +21,10 @@ type ResumeFacts = {
 
 type ResumeReport = { findings: string[]; pages: number; facts: number }
 
-type TextItem = { text: string; x: number; y: number; artifact: boolean; endOfLine: boolean }
-type PageContent = { items: TextItem[]; pictures: number; hasTable: boolean }
+type TextItem = { text: string; x: number; y: number; width: number; artifact: boolean; endOfLine: boolean }
+// A clickable area and, for a link that leaves the file, its address.
+type Link = { url: string; rect: number[] }
+type PageContent = { items: TextItem[]; links: Link[]; pictures: number; hasTable: boolean }
 // What has to stand between a fact and the one before it.
 type Boundary = { pattern: RegExp; problem: string }
 type Fact = { id: string; value: string; boundary?: Boundary }
@@ -92,6 +94,7 @@ const readPdf = async (bytes: Uint8Array) => {
         text: item.str,
         x: item.transform[4],
         y: item.transform[5],
+        width: item.width,
         artifact: marked.includes("Artifact"),
         endOfLine: item.hasEOL,
       })
@@ -101,8 +104,10 @@ const readPdf = async (bytes: Uint8Array) => {
       const { role, children } = (node ?? {}) as { role?: string; children?: unknown[] }
       return role === "Table" || (children ?? []).some(hasTableRole)
     }
+    const annotations: { subtype: string; url?: string; unsafeUrl?: string; rect: number[] }[] = await page.getAnnotations()
     pages.push({
       items,
+      links: annotations.filter(({ subtype }) => subtype === "Link").map(({ url, unsafeUrl, rect }) => ({ url: url ?? unsafeUrl ?? "", rect })),
       pictures: operators.fnArray.filter((op) => pictureOps.has(op)).length,
       hasTable: hasTableRole(await page.getStructTree()),
     })
@@ -129,6 +134,43 @@ const bodyOf = ({ items }: PageContent) =>
     .filter((item) => !item.artifact)
     .map((item) => item.text + (item.endOfLine ? "\n" : ""))
     .join("")
+
+// An email address ends in the website without being a mention of it.
+const mentionsOf = (text: string, address: string, isWebsite: boolean) => {
+  const wanted = address.toLowerCase()
+  return text.split(/[\s|]+/).filter((word) => word.toLowerCase().includes(wanted) && !(isWebsite && word.toLowerCase().includes(`@${wanted}`)))
+}
+
+// Points by which a link's area and the text under it may differ.
+const EDGE = 1
+
+// Affinda's resume parser skips a printed address that has neither https:// nor
+// a link, and keeps only the first of several links. It reads all three only
+// when LinkedIn and GitHub are printed with https:// and the website is page 1's
+// one link.
+const checkAddressLinks = (page: PageContent, website: string) => {
+  const findings: string[] = []
+  // A website missing from the body is the contact rule's finding, and there is
+  // then no text to place the link on.
+  const printed = mentionsOf(bodyOf(page), website, true).length > 0
+  const coversAddressAlone = ([left, bottom, right, top]: number[]) => {
+    const under = page.items.filter((item) => !item.artifact && item.text.trim() && item.y >= bottom && item.y < top && item.x < right - EDGE && item.x + item.width > left + EDGE).sort((a, b) => a.x - b.x)
+    const inside = under.every((item) => item.x >= left - EDGE && item.x + item.width <= right + EDGE)
+    return (
+      inside &&
+      under
+        .map((item) => item.text)
+        .join("")
+        .trim()
+        .toLowerCase() === website.toLowerCase()
+    )
+  }
+  const linked = page.links.some(({ url, rect }) => url.toLowerCase() === `https://${website}/`.toLowerCase() && (!printed || coversAddressAlone(rect)))
+  const others = page.links.length - (linked ? 1 : 0)
+  if (printed && !linked) report(findings, "addresses", "the website address is not a link to it", "in Word, select the address alone and link it to https:// followed by the address")
+  if (others) report(findings, "addresses", `page 1 has ${others} link(s) other than the one on the website address`, "remove every other link in Word, or Affinda's parser may skip the website address")
+  return findings
+}
 
 const readBodies = async (bytes: Uint8Array) => (await readPdf(bytes)).pages.map(bodyOf)
 
@@ -161,6 +203,19 @@ const checkText = (bodies: string[], expected: ResumeFacts) => {
   ]
   factCount += contactFacts.length
   for (const [label, found] of contactFacts) if (!found) add("contact", `${label} is not in the body at the top of page 1`, "put it in the contact line in the body, not in a header")
+
+  const printedForms: [string, string, string, string][] = [
+    ["LinkedIn", expected.linkedin, "https://", "type https:// directly in front of it in Word"],
+    ["GitHub", expected.github, "https://", "type https:// directly in front of it in Word"],
+    ["website", expected.website, "", "type it in Word with nothing before or after it, and link it"],
+  ]
+  for (const [label, address, scheme, fix] of printedForms) {
+    const mentions = mentionsOf(contact, address, !scheme)
+    // "https:// andrew.codes" reads as the address alone, plus a stray word.
+    const stray = !scheme && contact.split(/[\s|]+/).some((word) => /^(https?:\/*|www\.)$/i.test(word))
+    if (stray || mentions.some((word) => !word.startsWith(scheme) || word.slice(scheme.length).toLowerCase() !== address.toLowerCase()))
+      add("addresses", `the ${label} address is not printed ${scheme ? "with https:// and nothing else added" : "on its own"}`, fix)
+  }
 
   HEADINGS.forEach((heading, index) => {
     const fix = `type the heading as ${heading} in Word, in the usual order`
@@ -301,8 +356,9 @@ const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts): Promise
   if (textless) return { findings, pages: pages.length, facts: 0 }
 
   const compared = checkText(pages.map(bodyOf), expected)
-  return { findings: [...findings, ...compared.findings], pages: pages.length, facts: compared.facts }
+  const links = checkAddressLinks(pages[0], expected.website)
+  return { findings: [...findings, ...compared.findings, ...links], pages: pages.length, facts: compared.facts }
 }
 
-export { checkResumePdf, checkText, readBodies }
+export { checkAddressLinks, checkResumePdf, checkText, readBodies, readPdf }
 export type { ResumeFacts, ResumeReport }

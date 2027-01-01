@@ -32,8 +32,11 @@ CI (`.github/workflows/ci.yml`) runs lint, unit tests, the Resume PDF check and 
 The PDF in `app/public` is exported from a master Word document kept outside the
 repository. Change the Word document, export it as tagged PDF (LibreOffice does)
 to the same file name, make `app/data/resume.ts` say the same, run
-`yarn check:resume`, then open the pull request. The check prints nothing it
-reads from the PDF, which carries a phone number; keep it that way.
+`yarn check:resume`, then open the pull request. In the document, type LinkedIn
+and GitHub with `https://`, type `andrew.codes` without it, and link only
+`andrew.codes`, to `https://andrew.codes/`: Affinda's resume parser misses the
+addresses otherwise, and the check refuses any other form. The check prints
+nothing it reads from the PDF, which carries a phone number; keep it that way.
 
 # Rendering Model
 

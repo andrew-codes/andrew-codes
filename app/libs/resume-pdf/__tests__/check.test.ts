@@ -6,7 +6,7 @@ import { execFile } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { checkResumePdf, checkText, readBodies, type ResumeFacts } from "../check"
+import { checkAddressLinks, checkResumePdf, checkText, readBodies, readPdf, type ResumeFacts } from "../check"
 import facts from "./fixtures/facts.json"
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.pdf`, import.meta.url))
@@ -35,6 +35,12 @@ const BROKEN: [string, string[]][] = [
   ["password", ["opens"]],
   ["ligature", ["characters", "facts"]],
   ["one-colour-mask", ["images"]],
+  // The addresses as plain text, the way the resume printed them before.
+  ["plain-addresses", ["addresses"]],
+  ["two-website-links", ["addresses"]],
+  ["wide-website-link", ["addresses"]],
+  // Unlinked, and read as two pieces of text.
+  ["split-website-unlinked", ["addresses"]],
   // Every finding that can be made without the scanned page is made.
   ["scan-and-symbol-bullets", ["characters", "images", "text"]],
 ]
@@ -49,6 +55,16 @@ describe("checkResumePdf", () => {
 
     expect(rulesOf(findings)).toEqual(rules)
     expect(findings.join("\n")).not.toMatch(SECRETS)
+  })
+
+  it("names each of the three addresses a resume with plain text gets wrong", async () => {
+    const { findings } = await checkResumePdf(read("plain-addresses"), facts)
+
+    expect(findings.map((finding) => finding.split(". Fix: ")[0])).toEqual([
+      "addresses: the LinkedIn address is not printed with https:// and nothing else added",
+      "addresses: the GitHub address is not printed with https:// and nothing else added",
+      "addresses: the website address is not a link to it",
+    ])
   })
 
   it("refuses a file over 2.5 MB", async () => {
@@ -250,6 +266,64 @@ describe("the text of the resume", async () => {
       [rest.replace(title, `${title}\n${found[0]}`), second],
     ])
       expect(rulesFor(pages)).toContain("contact")
+  })
+})
+
+// From the accepted change: LinkedIn and GitHub are printed with https://,
+// andrew.codes is printed on its own and is page 1's only link, and every other
+// form is refused. Each case below changes the made-up resume of the fixtures.
+describe("the web addresses", async () => {
+  const bodies = await readBodies(clean)
+  const [{ items, links }] = (await readPdf(clean)).pages
+
+  const printed = [
+    ["LinkedIn", "https://linkedin.com/in/jamesandrewsmith", "linkedin.com/in/jamesandrewsmith", "https://"],
+    ["GitHub", "https://github.com/andrew-codes", "github.com/andrew-codes", "https://"],
+    ["website", "andrew.codes", "andrew.codes", ""],
+  ]
+  const forms = ["", "https://", "http://", "www.", "https://www.", "https:// "].flatMap((prefix) => ["", "/", "@example.invalid"].map((suffix) => ({ prefix, suffix })))
+
+  it.each(printed)("are refused in any other printed form: %s", (label, now, bare, scheme) => {
+    // After a space, so that the end of a longer address is never replaced.
+    const address = new RegExp(`(?<=\\s)${now.replaceAll(".", "\\.")}`)
+    expect(address.test(bodies[0])).toBe(true)
+
+    const wrong = forms.filter(({ prefix, suffix }) => {
+      const findings = checkText([bodies[0].replace(address, `${prefix}${bare}${suffix}`), bodies[1]], facts).findings
+      expect(findings.join("\n")).not.toMatch(SECRETS)
+      const refused = findings.some((finding) => finding.startsWith(`addresses: the ${label} address`))
+      return refused === (prefix === scheme && suffix === "")
+    })
+
+    expect(wrong).toEqual([])
+  })
+
+  const textOf = (value: string) => items.find((item) => item.text.includes(value))!
+  const over = (value: string, url: string) => {
+    const { x, y, width } = textOf(value)
+    return { url, rect: [x, y - 2, x + width, y + 8] }
+  }
+  const candidates = [
+    links[0],
+    { ...links[0] },
+    over("linkedin.com", "https://andrew.codes/"),
+    over("andrew.codes", "http://andrew.codes/"),
+    over("linkedin.com", "https://linkedin.com/in/jamesandrewsmith"),
+    over("github.com", "https://github.com/andrew-codes"),
+  ]
+
+  it("have one link on page 1, on the website address alone", () => {
+    expect(links.map((link) => link.url)).toEqual(["https://andrew.codes/"])
+
+    // Every set of the six links: only one of the first two, alone, passes.
+    const wrong: number[] = []
+    for (let set = 0; set < 2 ** candidates.length; set++) {
+      const findings = checkAddressLinks({ items, links: candidates.filter((_, index) => set & (1 << index)), pictures: 0, hasTable: false }, facts.website)
+      expect(findings.join("\n")).not.toMatch(/http:|linkedin\.com|github\.com/)
+      if (!findings.length !== (set === 1 || set === 2)) wrong.push(set)
+    }
+
+    expect(wrong).toEqual([])
   })
 })
 
