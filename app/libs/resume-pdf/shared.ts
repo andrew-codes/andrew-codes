@@ -11,6 +11,12 @@ const HIDDEN = /[\u00AD\u061C\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066
 // once, as a character, and not again on every fact it starts.
 const SYMBOL_BULLET = /\uF0B7/g
 
+// Private use, the replacement character, Latin ligatures and control codes.
+// eslint-disable-next-line no-control-regex
+const UNREADABLE = /[\uE000-\uF8FF\uFFFD\uFB00-\uFB06\u0000-\u0008\u000E-\u001F]/g
+// The bar between a place and the dates after it.
+const DATE_BAR = /\s\|\s+(?=(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{4} - )/
+
 const normalize = (text: string) =>
   text
     .replace(/[\u201C\u201D]/g, '"')
@@ -22,4 +28,4 @@ const report = (findings: string[], rule: string, problem: string, fix: string) 
 
 const month = (date: string) => (date === "present" ? "Present" : new Date(`${date}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }))
 
-export { EMAIL, HIDDEN, month, normalize, PHONE, report, SYMBOL_BULLET }
+export { DATE_BAR, EMAIL, HIDDEN, month, normalize, PHONE, report, SYMBOL_BULLET, UNREADABLE }

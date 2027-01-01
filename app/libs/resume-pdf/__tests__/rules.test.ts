@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { linesOf, readPdf, type ResumeFacts } from "../check"
-import { checkParagraphs, checkReadings } from "../rules"
+import { checkDateGap, checkParagraphs, checkReadings } from "../rules"
 import facts from "./fixtures/facts.json"
 
 const SEEDS = 300
@@ -107,7 +107,7 @@ const printed = ({ next, pick }: Random, data: ResumeFacts) => {
       line(job.technologies[0] + (job.technologies.length > 1 ? separator : end))
       for (let item = 1; item < job.technologies.length; item++) add(job.technologies[item] + (item < job.technologies.length - 1 ? separator : end), separator ? undefined : bar())
     }
-    for (const highlight of job.highlights ?? []) line(highlight, pick(["\u2022 ", "\u2022\n", "\uF0B7 "]))
+    for (const highlight of job.highlights ?? []) line(highlight, pick(["\u2022 ", "\u2022\n"]))
   }
   line("COMMUNITY AND OPEN SOURCE")
   for (const { label } of data.resume.talksAndOss) line(label, pick(["\u2022 ", "\u2022\n"]))
@@ -157,6 +157,13 @@ const defects = (r: Random, tokens: Token[], companies: Set<number>) => {
   const join = pick([contact - 2, contact - 1, contact])
   made.push(["a word joined to a contact detail", [...tokens.slice(0, join), { ...tokens[join], word: tokens[join].word + tokens[join + 1].word }, ...tokens.slice(join + 2)]])
 
+  // Only the contact line's own details are read as contact details.
+  const phone = contact - 1
+  const replaced = pick([phone, contact])
+  made.push(["a contact detail replaced by its name", tokens.map((token, index) => (index === replaced ? { ...token, word: index === phone ? "PHONE" : "EMAIL" } : token))])
+  const after = contact + 1 + below(tokens.length - contact - 1)
+  made.push(["a contact detail added elsewhere", [...tokens.slice(0, after), { word: pick([PHONE, EMAIL]), paragraph: tokens[after].paragraph }, ...tokens.slice(after)]])
+
   const texts = made.filter(([, changed]) => bare(changed) !== bare(tokens)).map(([kind, changed]): [string, string] => [kind, textOf(r, changed, companies)])
 
   const company = pick([...companies])
@@ -193,6 +200,19 @@ describe("what the readers give", () => {
     expect(resumes.flatMap(({ seed, data, readings }) => checkReadings(readings, data).map((finding) => `seed ${seed}: ${finding}`))).toEqual([])
   })
 
+  it("is refused for a character with no meaning in a reader that is not pdf.js", () => {
+    const passed = resumes.flatMap(({ seed, r, data, readings }) =>
+      READERS.slice(1).filter((reader) => {
+        const text = readings[reader]
+        const at = r.below(text.length + 1)
+        const changed = text.slice(0, at) + r.pick(["\uF0B7", "\uE000", "\uFFFD", "\uFB01", "\u0002"]) + text.slice(at)
+        return !checkReadings({ ...readings, [reader]: changed }, data).some((finding) => finding.startsWith("characters: a reader gives 1 x U+"))
+      }).map((reader) => `seed ${seed}, ${reader}`),
+    )
+
+    expect(passed).toEqual([])
+  })
+
   it("is refused for any one reader that does not, whatever the defect", { timeout: 120_000 }, () => {
     const passed: string[] = []
     const kinds = new Set<string>()
@@ -208,6 +228,8 @@ describe("what the readers give", () => {
     expect(passed).toEqual([])
     expect([...kinds].sort()).toEqual([
       "a company line broken",
+      "a contact detail added elsewhere",
+      "a contact detail replaced by its name",
       "a hidden character",
       "a word added",
       "a word added at the end",
@@ -220,7 +242,8 @@ describe("what the readers give", () => {
   })
 })
 
-// Every paragraph and every list of the clean test PDF.
+// The paragraphs of the clean test PDF that can wrap, and each place a page
+// break can fall inside one of its lists.
 describe("the paragraphs and lists of the resume", async () => {
   const lines = linesOf((await readPdf(new Uint8Array(readFileSync(new URL("./fixtures/clean.pdf", import.meta.url))))).pages)
   const rules = (changed: typeof lines) => checkParagraphs(changed, facts as ResumeFacts).map((finding) => finding.split(". Fix: ")[0])
@@ -251,7 +274,7 @@ describe("the paragraphs and lists of the resume", async () => {
       const changed = [...lines.slice(0, index), { ...lines[index], text: words.slice(0, -1).join(" ") }, { ...lines[index], text: words.at(-1)! }, ...lines.slice(index + 1)]
       expect(rules(changed).filter((finding) => finding.endsWith("ends in one word on a line of its own")).length, `paragraph ${number}`).toBe(1)
     }
-    expect(paragraphs.length).toBeGreaterThan(35)
+    expect(paragraphs.length).toBe(39)
   })
 
   it("are refused when a page break falls anywhere inside a list", () => {
@@ -269,6 +292,57 @@ describe("the paragraphs and lists of the resume", async () => {
         expect(rules(changed).filter((finding) => finding.includes("is split across a page break")).length, `list ${number}, line ${start}`).toBe(1)
         breaks++
       }
-    expect(breaks).toBeGreaterThan(20)
+    expect(breaks).toBe(24)
+  })
+
+  // A technology list is one paragraph, so the break falls between its lines.
+  it("are refused when a page break falls inside a technology list", () => {
+    const lists = experience.flatMap((job, role) => (job.technologies?.length ? [{ role, start: job.technologies.join(", ") }] : []))
+    for (const { role, start } of lists) {
+      const index = lines.findIndex((line) => plain(line.text).startsWith(plain(start).slice(0, 60)))
+      const words = lines[index].text.split(/\s+/)
+      const cut = Math.ceil(words.length / 2)
+      const split = [...lines.slice(0, index), { ...lines[index], text: words.slice(0, cut).join(" ") }, { ...lines[index], text: words.slice(cut).join(" ") }, ...lines.slice(index + 1)]
+      const changed = split.map((line, at) => ({ ...line, page: at > index ? 1 : 0 }))
+      expect(rules(changed)).toContain(`layout: the list resume.experience[${role}].technologies is split across a page break`)
+    }
+    expect(lists.length).toBe(4)
+  })
+
+  it("are refused when the name or the contact line ends in one word", () => {
+    // The name, and the second line of the contact details.
+    for (const number of [0, 2]) {
+      const words = lines[number].text.split(/\s+/)
+      const changed = [...lines.slice(0, number), { ...lines[number], text: words.slice(0, -1).join(" ") }, { ...lines[number], text: words.at(-1)! }, ...lines.slice(number + 1)]
+      expect(rules(changed).filter((finding) => finding.endsWith("ends in one word on a line of its own")).length, `paragraph ${number}`).toBe(1)
+    }
+  })
+})
+
+// A company line with the bar and the space the rule asks for, and without.
+describe("the dates on a company line", () => {
+  const { experience } = (facts as ResumeFacts).resume
+  const rows = (before: string, space: number) =>
+    experience.map((job) => {
+      const head = `${job.company.name}, ${job.location}${before}`
+      const name = monthOf(job.start)
+      const dates = `${name} - ${monthOf(job.end)}`
+      const item = (text: string, x: number) => ({ text, x, y: 0, width: text.length * 5, size: 11, artifact: false, endOfLine: false })
+      return [item(head, 0), item(dates, head.length * 5 + space)]
+    })
+  const monthOf = (date: string) => (date === "present" ? "Present" : new Date(`${date}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }))
+  const rules = (before: string, space: number, parted?: Set<number>) => checkDateGap(rows(before, space), facts as ResumeFacts, parted).map((finding) => finding.split(". Fix: ")[0])
+
+  it("pass after a bar and a wider space", () => {
+    expect(rules(" | ", 10)).toEqual([])
+  })
+
+  it("are refused without the bar, however wide the space", () => {
+    expect(rules(" ", 200)).toEqual(experience.map((_, index) => `gap: resume.experience[${index}]: no bar comes before the dates`))
+    expect(rules(" ", 200, new Set(experience.keys()))).toEqual([])
+  })
+
+  it("are refused when they start too close to the bar", () => {
+    expect(rules(" | ", 4)).toEqual(experience.map((_, index) => `gap: resume.experience[${index}]: the dates start too close to what comes before them`))
   })
 })

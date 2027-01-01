@@ -1,7 +1,7 @@
 // Runs scripts/resume-readers, the four readers that are not pdf.js, in a
-// container with no network. The PDF goes in on standard input and stays on
-// this computer. Neither what the container prints on failure nor Docker's own
-// errors are passed on, because both can quote the PDF.
+// container with no network and no log. The PDF goes in on standard input, only
+// to a Docker daemon behind a local socket. Neither what the container prints on
+// failure nor Docker's own errors are passed on, because both can quote the PDF.
 
 import { spawnSync } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
@@ -23,17 +23,28 @@ const imageName = () => {
   return `resume-readers:${hash.digest("hex").slice(0, 16)}`
 }
 
-const docker = (args: string[], timeout: number, input?: Uint8Array) => spawnSync("docker", args, { input, timeout, encoding: "utf8", maxBuffer: 20 * 1024 * 1024, stdio: ["pipe", "pipe", "ignore"] })
+// A Unix socket or a Windows pipe. Anything else can be another computer.
+const LOCAL = /^(unix:\/\/|npipe:\/\/\/\/\.\/)/
+const NO_DOCKER = "Docker is not available, so four of the five readers did not run"
+
+const spawnDocker = (args: string[], timeout: number, input?: Uint8Array) => spawnSync("docker", args, { input, timeout, encoding: "utf8", maxBuffer: 20 * 1024 * 1024, stdio: ["pipe", "pipe", "ignore"] })
 
 const readInContainer = (bytes: Uint8Array, runMs = RUN_MS): ReturnType<ReadOthers> => {
+  // Asked once and pinned, so that the PDF goes where it was checked to go.
+  const context = spawnDocker(["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], RUN_MS)
+  if (context.status !== 0) return { failure: NO_DOCKER }
+  const host = context.stdout.trim()
+  if (!LOCAL.test(host)) return { failure: "Docker is not set to a local socket, so the PDF was not sent to it" }
+  const docker = (args: string[], timeout: number, input?: Uint8Array) => spawnDocker(["--host", host, ...args], timeout, input)
+
   const image = imageName()
   if (docker(["image", "inspect", image], RUN_MS).status !== 0) {
-    if (docker(["version"], RUN_MS).status !== 0) return { failure: "Docker is not available, so four of the five readers did not run" }
+    if (docker(["version"], RUN_MS).status !== 0) return { failure: NO_DOCKER }
     if (docker(["build", "--quiet", "--tag", image, FOLDER], BUILD_MS).status !== 0) return { failure: "the image of the other four readers could not be built" }
   }
 
   const name = `resume-readers-${randomUUID()}`
-  const limits = ["--network", "none", "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "512m", "--pids-limit", "64", "--init"]
+  const limits = ["--network", "none", "--log-driver", "none", "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "512m", "--pids-limit", "64", "--init"]
   const run = docker(["run", "--rm", "--interactive", "--name", name, ...limits, image], runMs, bytes)
   if (run.error) {
     // Stopping the docker command does not stop the container it started.
@@ -44,7 +55,8 @@ const readInContainer = (bytes: Uint8Array, runMs = RUN_MS): ReturnType<ReadOthe
 
   try {
     const { texts, fonts } = JSON.parse(run.stdout) as OtherReadings
-    if (READERS.every((reader) => texts[reader]?.trim()) && Array.isArray(fonts)) return { texts, fonts }
+    const flagged = Array.isArray(fonts) && fonts.length > 0 && fonts.every((font) => typeof font.embedded === "boolean" && typeof font.unicode === "boolean")
+    if (READERS.every((reader) => texts[reader]?.trim()) && flagged) return { texts, fonts }
   } catch {
     // The parser's message would quote the output.
   }

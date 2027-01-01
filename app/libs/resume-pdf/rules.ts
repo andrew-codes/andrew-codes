@@ -4,7 +4,7 @@
 // is here. Like ./check.ts, they quote nothing read from the PDF.
 
 import type { Line, ResumeFacts, TextItem } from "./check.ts"
-import { EMAIL, HIDDEN, month, normalize, PHONE, report, SYMBOL_BULLET } from "./shared.ts"
+import { DATE_BAR, EMAIL, HIDDEN, month, normalize, PHONE, report, SYMBOL_BULLET, UNREADABLE } from "./shared.ts"
 
 // One piece of the resume as the site's data has it, in the order it is printed.
 type Part = {
@@ -16,23 +16,29 @@ type Part = {
 
 // A contact detail that stands on its own, so that a word joined to it is not
 // masked away with it.
-const LONE_PHONE = new RegExp(`(?<![^\\s|])(?:${PHONE.source})(?![^\\s|])`, "g")
-const LONE_EMAIL = new RegExp(`(?<![^\\s|])(?:${EMAIL.source})(?![^\\s|])`, "gi")
+const LONE_PHONE = new RegExp(`(?<![^\\s|])(?:${PHONE.source})(?![^\\s|])`)
+const LONE_EMAIL = new RegExp(`(?<![^\\s|])(?:${EMAIL.source})(?![^\\s|])`, "i")
+// What stands for the contact details, which no rule holds. A control code, so
+// that no word a PDF prints can stand in for one.
+const MASKED_PHONE = "\u0001phone"
+const MASKED_EMAIL = "\u0001email"
 
-// The words of a text. Bars, bullets and dashes on their own only separate, and
-// the contact details stand as PHONE and EMAIL, so that no rule holds them.
+// The words of a text. Bars, bullets and dashes on their own only separate.
 // Hidden characters and symbol bullets have findings of their own.
 const words = (text: string) =>
-  normalize(text.replace(HIDDEN, "").replace(SYMBOL_BULLET, "\u2022").replace(LONE_PHONE, "PHONE").replace(LONE_EMAIL, "EMAIL"))
+  normalize(text.replace(HIDDEN, "").replace(SYMBOL_BULLET, "\u2022"))
     .split(" ")
     .map((word) => word.replace(/^[|\u2022]+|[|\u2022]+$/g, ""))
     .filter((word) => word && word !== "-")
+
+// Only the first of each is masked: the contact line comes before any other.
+const masked = (text: string) => text.replace(HIDDEN, "").replace(LONE_PHONE, MASKED_PHONE).replace(LONE_EMAIL, MASKED_EMAIL)
 
 const companyLine = (job: ResumeFacts["resume"]["experience"][number]) => `${job.company.name}${job.location ? `, ${job.location}` : ""} ${month(job.start)} - ${month(job.end)}`
 
 const partsOf = ({ name, location, title, linkedin, github, website, resume }: ResumeFacts): Part[] => [
   { id: "name", text: name },
-  { id: "contact", text: `${location} PHONE EMAIL https://${linkedin} ${website} https://${github}` },
+  { id: "contact", text: `${location} ${MASKED_PHONE} ${MASKED_EMAIL} https://${linkedin} ${website} https://${github}` },
   { id: "profile.currentRole.title", text: title.toUpperCase() },
   { id: "resume.summary", text: resume.summary },
   { id: "the PROFESSIONAL EXPERIENCE heading", text: "PROFESSIONAL EXPERIENCE" },
@@ -68,44 +74,55 @@ const sameWord = ({ id, word, looseEnds }: ReturnType<typeof wantedWords>[number
   return Boolean(looseEnds) && word.replace(/[,;.]+$/, "") === read.replace(/[,;.]+$/, "")
 }
 
+// Adds the most times one reader gives each character.
+const tally = (most: Map<string, number>, found: string[]) => {
+  const counts = new Map<string, number>()
+  for (const character of found) {
+    const code = character.length > 1 ? "(cid:N)" : `U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`
+    counts.set(code, (counts.get(code) ?? 0) + 1)
+  }
+  for (const [code, count] of counts) most.set(code, Math.max(count, most.get(code) ?? 0))
+}
+
 // Every reader has to give the site's words, all of them and no others, in the
 // order of the data, and each role's company, place and dates on one line.
-const checkReadings = (readings: Record<string, string>, facts: ResumeFacts) => {
+// `parted` is filled with the roles whose company line a reader broke.
+const checkReadings = (readings: Record<string, string>, facts: ResumeFacts, parted = new Set<number>()) => {
   const findings: string[] = []
   const parts = partsOf(facts)
   const wanted = wantedWords(parts)
   const hidden = new Map<string, number>()
+  const meaningless = new Map<string, number>()
   // The addresses the readers give. A word joined to the end of one still reads
   // as an address, so only another reader can show it.
   const emails = new Set<string>()
 
   for (const [reader, text] of Object.entries(readings)) {
-    const counts = new Map<string, number>()
-    for (const [found] of text.matchAll(HIDDEN)) {
-      const code = found.length > 1 ? "(cid:N)" : `U+${found.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`
-      counts.set(code, (counts.get(code) ?? 0) + 1)
-    }
-    for (const [code, count] of counts) hidden.set(code, Math.max(count, hidden.get(code) ?? 0))
+    tally(hidden, text.match(HIDDEN) ?? [])
+    // The caller reports what pdf.js gives, page by page.
+    if (reader !== "pdf.js") tally(meaningless, (text.match(UNREADABLE) ?? []).filter((character) => !readings["pdf.js"]?.includes(character)))
 
     const email = normalize(text.replace(HIDDEN, ""))
       .split(/[\s|]+/)
       .find((word) => EMAIL.test(word))
     if (email) emails.add(email)
 
-    const read = words(text)
+    const read = words(masked(text))
     const at = wanted.findIndex((word, index) => read[index] === undefined || !sameWord(word, read[index]))
     const problem =
       at >= 0 ? `does not give the site's words in order, from ${wanted[at].id} on` : read.length > wanted.length ? `gives ${read.length - wanted.length} words more than the site has, after the last one` : undefined
     if (problem) report(findings, "readers", `${reader} ${problem}`, "make the Word document and app/data agree, and keep one column with the usual spacing")
 
     const lines = new Set(text.split(/[\r\n\f]+/).map((line) => words(line).join(" ")))
-    const parted = facts.resume.experience.filter((job) => !lines.has(words(companyLine(job)).join(" "))).length
-    if (parted)
-      report(findings, "readers", `${reader} does not give the company, place and dates on one line in ${parted} of ${facts.resume.experience.length} roles`, "print the dates after the place, not at the right edge")
+    const broken = facts.resume.experience.flatMap((job, index) => (lines.has(words(companyLine(job)).join(" ")) ? [] : [index]))
+    for (const index of broken) parted.add(index)
+    if (broken.length)
+      report(findings, "readers", `${reader} does not give the company, place and dates on one line in ${broken.length} of ${facts.resume.experience.length} roles`, "type a bar after the place and the dates right after it, not at the right edge")
   }
 
   if (emails.size > 1) report(findings, "readers", "the readers do not agree on the email address", "put a bar and a space on each side of it in the contact line")
   for (const [code, count] of hidden) report(findings, "characters", `the text has ${count} x ${code}, a character that does not show`, "delete it in Word and type the text again")
+  for (const [code, count] of meaningless) report(findings, "characters", `a reader gives ${count} x ${code}, which has no standard meaning`, "use a standard character in Word")
   return findings
 }
 
@@ -113,7 +130,7 @@ const checkReadings = (readings: Record<string, string>, facts: ResumeFacts) => 
 const placesOf = (lines: Line[], parts: Part[]) => {
   // Only the letters matter to find a part, however it is punctuated.
   const bare = (text: string) =>
-    words(text)
+    words(masked(text))
       .join("")
       .replace(/[.,;:|"]/g, "")
       .toLowerCase()
@@ -143,13 +160,13 @@ const checkParagraphs = (lines: Line[], facts: ResumeFacts) => {
   for (const { id } of parts) {
     const place = places.get(id)
     if (!place) report(findings, "layout", `${id} cannot be found on lines of its own`, "put it in its own paragraph in Word")
-    // The name and contact lines are centered and break where they are typed.
-    else if (id !== "name" && id !== "contact" && place.to > place.from && words(lines[place.to].text).length < 2)
+    else if (place.to > place.from && words(masked(lines[place.to].text)).length < 2)
       report(findings, "layout", `${id} ends in one word on a line of its own`, "reword it, or put a non-breaking space before its last word in Word")
   }
 
   const { experience, talksAndOss, skills } = facts.resume
   const lists: [string, string[]][] = [
+    ...experience.map((_, index): [string, string[]] => [`resume.experience[${index}].technologies`, [`resume.experience[${index}].technologies`]]),
     ...experience.map((job, index): [string, string[]] => [`resume.experience[${index}].highlights`, (job.highlights ?? []).map((_, item) => `resume.experience[${index}].highlights[${item}]`)]),
     ["resume.talksAndOss", talksAndOss.map((_, index) => `resume.talksAndOss[${index}]`)],
     ["resume.skills", skills.map((_, index) => `resume.skills[${index}]`)],
@@ -167,13 +184,21 @@ const checkParagraphs = (lines: Line[], facts: ResumeFacts) => {
 // One resume parser joins dates to what comes before them on the line unless
 // they start more than an average character's width after it. `rows` are the
 // printed rows of the resume, each from left to right.
-const checkDateGap = (rows: TextItem[][], { resume }: ResumeFacts) => {
+// A bar has to stand before the dates. On a role whose line a reader already
+// broke, that finding says so.
+const checkDateGap = (rows: TextItem[][], { resume }: ResumeFacts, parted = new Set<number>()) => {
   const findings: string[] = []
   resume.experience.forEach((job, index) => {
     const wanted = words(companyLine(job)).join(" ")
-    const row = rows.find((items) => words(items.map((item) => item.text).join("")).join(" ") === wanted)
+    const row = rows
+      .map((items) => items.map((item) => ({ ...item, text: item.text.replace(HIDDEN, "") })))
+      .find((items) => words(items.map((item) => item.text).join("")).join(" ") === wanted)
     // A missing company line is the line rule's finding.
     if (!row) return
+    if (!DATE_BAR.test(normalize(row.map((item) => item.text).join("")))) {
+      if (!parted.has(index)) report(findings, "gap", `resume.experience[${index}]: no bar comes before the dates`, "type a bar after the place in Word, with a space on each side")
+      return
+    }
     const inked = row.filter((item) => item.text.trim())
     const period = normalize(`${month(job.start)} - ${month(job.end)}`)
     // The last piece from which the row reads as the dates. None does when the

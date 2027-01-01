@@ -22,7 +22,7 @@ const withDocker = (mode: string) => {
 }
 
 describe("the other readers", () => {
-  it("run in a container with no network, a read-only disk and no added rights", () => {
+  it("run on a local daemon, with no network and no log, a read-only disk and no added rights", () => {
     const folder = mkdtempSync(join(tmpdir(), "docker-"))
     withDocker("missing-image")
     vi.stubEnv("FAKE_DOCKER_LOG", join(folder, "log"))
@@ -31,10 +31,24 @@ describe("the other readers", () => {
     const calls = readFileSync(join(folder, "log"), "utf8").split("\n")
     rmSync(folder, { recursive: true })
 
+    // Every command after the one that asks for the daemon names it.
+    const pinned = "--host unix:///var/run/docker.sock "
+    expect(calls.filter(Boolean).slice(1).every((call) => call.startsWith(pinned))).toBe(true)
     // A missing image is built, then run.
-    expect(calls.some((call) => call.startsWith("build --quiet --tag resume-readers:"))).toBe(true)
-    const run = calls.find((call) => call.startsWith("run "))
-    for (const limit of ["--network none", "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges"]) expect(run).toContain(limit)
+    expect(calls.some((call) => call.startsWith(`${pinned}build --quiet --tag resume-readers:`))).toBe(true)
+    const run = calls.find((call) => call.startsWith(`${pinned}run `))
+    for (const limit of ["--network none", "--log-driver none", "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges"]) expect(run).toContain(limit)
+  })
+
+  it.each(["tcp://192.0.2.1:2375", "ssh://user@example.invalid"])("send nothing to a daemon at %s", (host) => {
+    const folder = mkdtempSync(join(tmpdir(), "docker-"))
+    withDocker("")
+    vi.stubEnv("FAKE_DOCKER_LOG", join(folder, "log"))
+    vi.stubEnv("FAKE_DOCKER_HOST", host)
+
+    expect(readInContainer(clean)).toEqual({ failure: "Docker is not set to a local socket, so the PDF was not sent to it" })
+    expect(readFileSync(join(folder, "log"), "utf8").trim().split("\n")).toEqual(["context inspect --format {{.Endpoints.docker.Host}}"])
+    rmSync(folder, { recursive: true })
   })
 
   it.each([
@@ -47,7 +61,7 @@ describe("the other readers", () => {
     withDocker(mode)
     const { findings } = await checkResumePdf(clean, facts)
 
-    expect(findings).toEqual([`readers: ${failure}. Fix: start Docker, then run the check again.`])
+    expect(findings).toEqual([`readers: ${failure}. Fix: start Docker on this computer, then run the check again.`])
   })
 
   it("refuse the PDF when Docker is not installed", () => {
@@ -60,6 +74,14 @@ describe("the other readers", () => {
     withDocker("hang")
 
     expect(readInContainer(clean, 2000)).toEqual({ failure: "the other four readers did not finish in time" })
+  })
+
+  it("refuse a PDF with a font that Poppler does not find inside the file", async () => {
+    const readings = recorded("clean")(clean)
+    if ("failure" in readings) throw new Error("no recorded reading")
+    const { findings } = await checkResumePdf(clean, facts, () => ({ ...readings, fonts: [{ embedded: false, unicode: true }] }))
+
+    expect(findings.map((finding) => finding.split(". Fix: ")[0])).toEqual(["fonts: 1 font(s) are not inside the file"])
   })
 
   it("refuse a PDF with a font that has no Unicode map", async () => {

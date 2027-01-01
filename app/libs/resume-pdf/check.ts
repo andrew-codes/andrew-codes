@@ -9,7 +9,7 @@ import { getResolvedPDFJS } from "unpdf"
 import type { Resume } from "../../data/resume.ts"
 import { readInContainer, type ReadOthers } from "./readers.ts"
 import { checkDateGap, checkParagraphs, checkReadings } from "./rules.ts"
-import { EMAIL, HIDDEN, month, normalize, PHONE, report, SYMBOL_BULLET } from "./shared.ts"
+import { DATE_BAR, EMAIL, HIDDEN, month, normalize, PHONE, report, SYMBOL_BULLET, UNREADABLE } from "./shared.ts"
 
 type ResumeFacts = {
   name: string
@@ -40,12 +40,7 @@ const MAX_PAGES = 2
 const SAME_LINE = 3
 const HEADINGS = ["PROFESSIONAL EXPERIENCE", "COMMUNITY AND OPEN SOURCE", "TECHNICAL SKILLS", "EDUCATION"]
 const OLD_HEADING = "ADDITIONAL RELEVANT EXPERIENCE"
-// Private use, the replacement character, Latin ligatures and control codes.
-// eslint-disable-next-line no-control-regex
-const UNREADABLE = /[\uE000-\uF8FF\uFFFD\uFB00-\uFB06\u0000-\u0008\u000E-\u001F]/g
 const SEPARATORS = /[\s|:,;.\u2022]+/
-// The bar between a place and the dates after it.
-const DATE_BAR = /\s\|\s+(?=(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{4} - )/
 // A layout heuristic, not how any one reader is known to behave: a line is
 // taken to be joinable to the one above unless their type sizes differ by about
 // a point, it sits well below, or the line above ends a sentence short of the
@@ -510,17 +505,23 @@ const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts, readOthe
   const links = checkAddressLinks(pages[0], expected.website)
 
   const others = readOthers(bytes)
-  if ("failure" in others) add("readers", others.failure, "start Docker, then run the check again")
+  if ("failure" in others) add("readers", others.failure, "start Docker on this computer, then run the check again")
+  // pdf.js counts only the fonts of the text it read, so the other count is
+  // reported where it found none missing.
+  const unembedded = "failure" in others ? 0 : others.fonts.filter((font) => !font.embedded).length
+  if (unembedded && !missingFonts) add("fonts", `${unembedded} font(s) are not inside the file`, "embed the fonts when exporting")
   const unmapped = "failure" in others ? 0 : others.fonts.filter((font) => !font.unicode).length
   if (unmapped) add("fonts", `${unmapped} font(s) have no Unicode map, so their text can be read wrongly`, "export from the Word document with its own fonts")
   const readings = { "pdf.js": bodies.join("\n"), ...("failure" in others ? {} : others.texts) }
-  const read = checkReadings(readings, expected)
+  const parted = new Set<number>()
+  const read = checkReadings(readings, expected, parted)
   const printed = linesOf(pages)
   const placed = [
     ...checkParagraphs(printed, expected),
     ...checkDateGap(
       pages.flatMap(({ items }) => rowsOf(items.filter((item) => !item.artifact))),
       expected,
+      parted,
     ),
   ]
 

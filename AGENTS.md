@@ -34,7 +34,8 @@ repository. Change the Word document, export it as tagged PDF (LibreOffice does)
 to the same file name, and make `app/data/resume.ts` say the same. Before every
 push that changes the resume, run `yarn check:resume`: fix each finding or bring
 it to the owner, and push only when it passes. It needs Docker, because four of
-its five readers run in a container with no network. Without Docker it fails. In the document, type LinkedIn
+its five readers run in a container with no network. It fails without Docker on
+this computer: the PDF goes only to a daemon behind a local socket. In the document, type LinkedIn
 and GitHub with `https://`, type `andrew.codes` without it, and link only
 `andrew.codes`, to `https://andrew.codes/`: Affinda's resume parser misses the
 addresses otherwise, and the check refuses any other form. Keep each role's
