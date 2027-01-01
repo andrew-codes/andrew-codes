@@ -4,6 +4,7 @@ import { topics as curatedTopics } from "../../data/topics"
 import { toCanonicalUrl } from "../meta"
 import { markdownPaths } from "./markdown-paths"
 import type { SiteGraph, SitePost } from "./site-graph.server"
+import homePosts from "../posts/homePosts"
 
 // Markdown twins: plain markdown versions of the site's pages for agents. Each
 // starts with an H1 and a `Source:` line naming the HTML page it mirrors, and
@@ -95,10 +96,9 @@ const renderRecommendationsMarkdown = (graph: SiteGraph, recommendations: readon
     ]),
   ])
 
-const LATEST_POSTS_ON_HOME = 3
-
 const renderHomeMarkdown = (graph: SiteGraph): string => {
   const { profile } = graph
+  const { latest, featured } = homePosts(graph.posts, (post) => post.featured)
   const topicLabels = new Map<string, string>(curatedTopics.map((topic) => [topic.slug, topic.label]))
   const expertise = profile.expertise.map((slug) => topicLabels.get(slug)).filter((label): label is string => Boolean(label))
 
@@ -125,7 +125,9 @@ const renderHomeMarkdown = (graph: SiteGraph): string => {
     "",
     "## Latest posts",
     "",
-    listPosts(graph, graph.posts.slice(0, LATEST_POSTS_ON_HOME)),
+    listPosts(graph, latest),
+    // The page shows three of these at a time. Here they are all listed.
+    ...(featured.length > 0 ? ["", "## Featured posts", "", ...listPosts(graph, featured)] : []),
   ])
 }
 

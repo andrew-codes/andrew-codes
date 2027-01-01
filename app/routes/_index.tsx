@@ -5,6 +5,7 @@ import Typography from "@mui/joy/Typography"
 import type { LoaderFunctionArgs, MetaFunction } from "react-router"
 import { Link as RemixLink, useLoaderData } from "react-router"
 import CallToAction from "../components/CallToAction"
+import FeaturedPosts from "../components/FeaturedPosts"
 import PageHeader from "../components/PageHeader"
 import PostCard from "../components/PostCard"
 import RecommendationCard from "../components/RecommendationCard"
@@ -15,16 +16,22 @@ import { getSiteGraph } from "../libs/agent/site-graph.server"
 import { markdownPaths } from "../libs/agent/markdown-paths"
 import { getMdxListItems } from "../libs/mdx.server"
 import { buildMeta } from "../libs/meta"
+import homePosts from "../libs/posts/homePosts"
 import { buildProfilePageJsonLd } from "../libs/agent/structured-data"
 
 const loader = async ({ request }: LoaderFunctionArgs) => {
-  const posts = (await getMdxListItems({ request })).sort((a, b) => new Date(b.frontmatter?.date ?? 0).getTime() - new Date(a.frontmatter?.date ?? 0).getTime())
+  const graph = await getSiteGraph()
+  // In the site graph's order, which home's markdown version lists, so that both make the same cut also where dates tie.
+  const items = new Map((await getMdxListItems({ request })).map((item) => [item.slug, item]))
+  const posts = graph.posts.flatMap(({ slug }) => items.get(slug) ?? [])
 
   // Built here, on the server, because the Person is enriched from the resume
   // and the site graph is server-only. It reaches `meta` through loader data.
-  const profilePage = buildProfilePageJsonLd(buildPersonJsonLd(await getSiteGraph()))
+  const profilePage = buildProfilePageJsonLd(buildPersonJsonLd(graph))
 
-  return { posts: posts.slice(0, 3), profilePage }
+  const { latest, featured } = homePosts(posts, (post) => post.frontmatter.featured === true)
+
+  return { posts: latest, featured, profilePage }
 }
 
 const meta: MetaFunction<typeof loader> = ({ data }) =>
@@ -37,7 +44,7 @@ const meta: MetaFunction<typeof loader> = ({ data }) =>
   })
 
 const HomeRoute = () => {
-  const { posts } = useLoaderData<typeof loader>()
+  const { posts, featured } = useLoaderData<typeof loader>()
 
   return (
     <Stack direction="column" spacing={4}>
@@ -96,6 +103,15 @@ const HomeRoute = () => {
             ))}
           </Stack>
         </Section>
+        {featured.length > 0 && (
+          <>
+            <Divider />
+            <Section cards>
+              <SectionHeader title="Featured Posts" />
+              <FeaturedPosts posts={featured} />
+            </Section>
+          </>
+        )}
       </Stack>
     </Stack>
   )
