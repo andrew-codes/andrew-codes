@@ -410,7 +410,7 @@ describe("Connect in Menu", () => {
       setBrowserTextSize(16)
     })
 
-    // Seen first: what is not drawn has no size, and so would fit.
+    // Seen first: hidden text can pass every measurement below.
     const expectWhole = (find: () => Cypress.Chainable<JQuery<HTMLElement>>) => {
       find().scrollIntoView()
       find()
