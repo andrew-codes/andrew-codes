@@ -40,7 +40,9 @@ describe("home route", () => {
 
   // Source: the ask to take the profile picture off the top of the home page,
   // because it takes up too much height.
-  it("does not show the profile picture", () => {
-    expect(renderPage()).not.toContain(profile.image)
+  it("does not show the profile picture in its header", () => {
+    const [header] = renderPage().match(/<header.*?<\/header>/s)!
+
+    expect(header).not.toContain(profile.image)
   })
 })

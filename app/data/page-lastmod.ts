@@ -17,8 +17,8 @@ type PageLastmod = {
 const pageLastmod: Readonly<Record<string, PageLastmod>> = {
   "/": {
     lastmod: "2027-01-01",
-    sources: ["app/routes/_index.tsx", "app/data/profile.ts", "app/data/recommendations.ts", "app/public/images/andrew-smith.webp", "app/components/PageHeader.tsx"],
-    hash: "f7c808cd1cac1f9064bdf388d977466543c76c0b82efb1b504193c09882eedcd",
+    sources: ["app/routes/_index.tsx", "app/data/profile.ts", "app/data/recommendations.ts", "app/components/PageHeader.tsx"],
+    hash: "19daaab782eb387f6424c7a5684bb15cc49e1fcab059fed61c77324fe7e8132b",
   },
   "/recommendations": {
     lastmod: "2026-12-31",
