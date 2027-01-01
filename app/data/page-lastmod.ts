@@ -18,17 +18,17 @@ const pageLastmod: Readonly<Record<string, PageLastmod>> = {
   "/": {
     lastmod: "2027-01-01",
     sources: ["app/routes/_index.tsx", "app/data/profile.ts", "app/data/recommendations.ts", "app/components/PageHeader.tsx"],
-    hash: "00c25fb189c886a7b6ab495638a45ff40fcce981b8406f6cfd179c7ea1c50550",
+    hash: "64e63e360d7ce772b70bd05eac56815e94da2e55727548a5983fcce1be26b81d",
   },
   "/recommendations": {
     lastmod: "2026-12-31",
     sources: ["app/routes/recommendations.tsx", "app/data/recommendations.ts", "app/data/profile.ts", "app/components/PageHeader.tsx"],
-    hash: "bf65999d288952b1cfac4e22ff89a9ee94889bed29dd3d5415c10b8c980f2bfc",
+    hash: "9790ee8a6d8f2db591118c2dc3aec2183daed218a6d1547ff59d1cccfa790f01",
   },
   "/resume": {
     lastmod: "2027-01-01",
     sources: ["app/routes/resume.tsx", "app/components/SearchField.tsx", "app/libs/resume-view.ts", "app/data/resume.ts", "app/data/profile.ts", "app/components/PageHeader.tsx"],
-    hash: "14e3e3c70f04cfd2daafa1ca7befd7aa2e202e1c719b0ab39a9009a94827a853",
+    hash: "97004e9edd35c9dcf44f645ee6efca18e1bc0263f32bf15a58e3f5671a3e9e09",
   },
   "/privacy": {
     lastmod: "2027-01-01",

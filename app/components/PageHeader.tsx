@@ -10,7 +10,8 @@ const SCALE = 5 / 6
 const scaled = (rem: number) => `${rem * SCALE}rem`
 
 // A low window, such as a phone on its side. The header is shorter there, so that more of the page shows on the first screen.
-const LOW = "@media (max-height: 32em)"
+// Screens only: a short sheet of paper is not a window.
+const LOW = "@media screen and (max-height: 32em)"
 const low = (styles: object) => ({ [LOW]: styles })
 
 const PageHeader: FC<PropsWithChildren> = ({ children }) => {
@@ -33,7 +34,7 @@ const PageHeader: FC<PropsWithChildren> = ({ children }) => {
         }}
         spacing={3}
       >
-        {/* In a low window the name has its own line, and the title and company share the next one. */}
+        {/* In a low window the name has its own line, and the title and company share the next one when they fit. */}
         <Box sx={low({ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "baseline", columnGap: "0.4em" })}>
           <Typography
             level="h1"
