@@ -9,8 +9,8 @@ import { postAddress, sharePlaces } from "../share"
 // are scanned for email addresses, mailto/tel links, phone numbers and street
 // addresses, browser scripts for email addresses only, and binary files and
 // stylesheets are not read. The exceptions are listed in ALLOWED, each by exact
-// file and match, and in a post's own page the whole href of its Share by email
-// link, which names no one. Files are found by extension so anything a later task adds to
+// file and match, and in a post's own page the mailto scheme of its Share by
+// email link, which names no one. Files are found by extension so anything a later task adds to
 // the build output is covered without a hand-kept list.
 
 export const FORBIDDEN: Record<string, RegExp> = {
@@ -73,19 +73,15 @@ const maskDates = (text: string) => text.replace(/\b\d{4}-\d{2}-\d{2}(?:T[\d:.]+
 
 const POST_PAGE = /^posts\/([^/]+)\/index\.html$/
 
-// The subject is the post's title, which is encoded, so it holds no "&" or quote.
+// Only the "mailto:" scheme is taken out, so the other checks still read the
+// rest of the link. The subject is encoded, so it holds no "&" or quote.
+const SHARE_BY_EMAIL = /(<a\s(?:[^<>]*\s)?href=")mailto:(?=\?subject=[^&"<>]*&amp;body=([^&"<>]*)")/g
+
 const withoutShareByEmail = (file: string, text: string) => {
   const slug = POST_PAGE.exec(file)?.[1]
   if (!slug) return text
   const body = sharePlaces.find((place) => place.id === "email")!.address({ title: "", url: postAddress(slug) }).split("&body=")[1]
-  const [before, after] = ['href="mailto:?subject=', `&amp;body=${body}"`]
-  return text
-    .split(before)
-    .map((part, index) => {
-      const end = part.indexOf(after)
-      return index === 0 ? part : end >= 0 && /^[^&"<>]*$/.test(part.slice(0, end)) ? part.slice(end + after.length) : before + part
-    })
-    .join("")
+  return text.replace(SHARE_BY_EMAIL, (found, start: string, given: string) => (given === body ? start : found))
 }
 
 const isAllowed = (file: string, match: string) => ALLOWED.some((entry) => entry.file === file && entry.match === match)

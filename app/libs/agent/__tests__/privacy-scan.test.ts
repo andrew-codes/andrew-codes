@@ -30,10 +30,19 @@ describe("scanText", () => {
     ["another post's page", "posts/b-post/index.html", `<a href="${shareLink("a-post")}">`],
     ["a text file", "llms.txt", `<a href="${shareLink("a-post")}">`],
     ["text outside an href", "posts/a-post/index.html", `write to ${shareLink("a-post")}`],
+    ["an href outside a link", "posts/a-post/index.html", `write to href="${shareLink("a-post")}"`],
     ["an href that goes on", "posts/a-post/index.html", `<a href="${shareLink("a-post")}&amp;bcc=someone">`],
     ["a recipient", "posts/a-post/index.html", `<a href="${shareLink("a-post").replace("mailto:?", "mailto:?to=someone&amp;")}">`],
   ])("catches that link in %s", (_, file, text) => {
     expect(scanText(file, text).map((violation) => violation.kind)).toEqual(["mailto/tel link"])
+  })
+
+  it.each([
+    ["email", "someone@example.com"],
+    ["phone", "555 555 0142"],
+  ])("still reads that link's subject for a planted %s", (kind, planted) => {
+    const text = `<a href="mailto:?subject=${planted}&amp;body=${shareLink("a-post").split("body=")[1]}">Email</a>`
+    expect(scanText("posts/a-post/index.html", text).map((violation) => violation.kind)).toEqual([kind])
   })
 
   it.each([
