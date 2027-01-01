@@ -109,7 +109,7 @@ describe("sticky header", () => {
   describe("motion", () => {
     const motion = (value: string) => cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { features: [{ name: "prefers-reduced-motion", value }] } }))
 
-    // Also after a failure, or the tests that follow would run with reduced motion.
+    // Also after a failure, so the tests that follow inherit neither reduced motion nor the no-preference set before it.
     afterEach(() => motion(""))
 
     it("slides in, unless motion is reduced", () => {
