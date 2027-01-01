@@ -5,8 +5,9 @@ import pickFeatured from "../posts/pickFeatured"
 // Bounded check of the ask for home's Featured Posts: three different posts picked at random from all featured posts, each equally likely, never one already under Latest Posts. All of them when there are three or fewer.
 const MOST_POSTS = 12
 
-// Every run of draws that pickFeatured can tell apart: the draw at step i chooses among `of - i` places.
-const everyDraw = (of: number, steps: number): number[][] => (steps === 0 ? [[]] : everyDraw(of, steps - 1).flatMap((draws) => Array.from({ length: of - steps + 1 }, (_, choice) => [...draws, (choice + 0.5) / (of - steps + 1)])))
+// The draw at step i chooses among `of - i` places, each by an equal share of 0 to 1. These are the draws just inside both ends of every share, in every combination.
+const everyDraw = (of: number, steps: number): number[][] =>
+  steps === 0 ? [[]] : everyDraw(of, steps - 1).flatMap((draws) => Array.from({ length: of - steps + 1 }, (_, choice) => [choice + 1e-9, choice + 1 - 1e-9].map((draw) => [...draws, draw / (of - steps + 1)])).flat())
 
 const choose = (of: number, count: number): number => (count === 0 ? 1 : (choose(of - 1, count - 1) * of) / count)
 

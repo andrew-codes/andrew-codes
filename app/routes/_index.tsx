@@ -20,11 +20,14 @@ import homePosts from "../libs/posts/homePosts"
 import { buildProfilePageJsonLd } from "../libs/agent/structured-data"
 
 const loader = async ({ request }: LoaderFunctionArgs) => {
-  const posts = (await getMdxListItems({ request })).sort((a, b) => new Date(b.frontmatter?.date ?? 0).getTime() - new Date(a.frontmatter?.date ?? 0).getTime())
+  const graph = await getSiteGraph()
+  // In the site graph's order, which home's markdown version lists, so that both make the same cut also where dates tie.
+  const items = new Map((await getMdxListItems({ request })).map((item) => [item.slug, item]))
+  const posts = graph.posts.flatMap(({ slug }) => items.get(slug) ?? [])
 
   // Built here, on the server, because the Person is enriched from the resume
   // and the site graph is server-only. It reaches `meta` through loader data.
-  const profilePage = buildProfilePageJsonLd(buildPersonJsonLd(await getSiteGraph()))
+  const profilePage = buildProfilePageJsonLd(buildPersonJsonLd(graph))
 
   const { latest, featured } = homePosts(posts, (post) => post.frontmatter.featured === true)
 

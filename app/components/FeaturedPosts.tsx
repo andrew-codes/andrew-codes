@@ -32,7 +32,8 @@ const FeaturedPosts: FC<{ posts: readonly MdxListItem[] }> = ({ posts }) => {
   return (
     <div>
       <Stack
-        data-picked={hydrated ? "" : undefined}
+        // The script below sets this before React takes over, so every render in a browser has to expect it.
+        data-picked={typeof window === "undefined" ? undefined : ""}
         direction="row"
         flexWrap="wrap"
         gap={2}
