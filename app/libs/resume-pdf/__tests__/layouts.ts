@@ -24,13 +24,13 @@ const monthName = (date: string) => (date === "present" ? "Present" : `${["Janua
 const make = (seed: number) => {
   const { next, below, between, pick } = random(seed)
   const phrase = (count: number) => Array.from({ length: count }, () => pick(WORDS)).join(" ")
-  const usual = 12 + below(3)
+  const usual = between(12, 14)
   const rows: Row[] = []
   // A line ends a sentence short of the margin, or it does not.
   const ends = (row: Row) => row.text.endsWith(".") && row.right < MARGIN - 40
   const push = (text: string, kind: Kind, extra: Partial<Row> = {}) => {
     const above = rows.at(-1)
-    const gap = extra.gap ?? usual + between(-0.3, 0.3)
+    const gap = extra.gap ?? usual + between(-0.02, 0.02)
     const checked = kind !== "other" && extra.first !== false
     // A checked line is kept apart by its type size alone, unless something
     // else already does it, and then sometimes by nothing else.
@@ -62,7 +62,7 @@ const make = (seed: number) => {
       ...(next() < 0.6 ? { technologies: Array.from({ length: 1 + below(8) }, (_, item) => `Tool${role}.${item}`) } : {}),
     }
     const period = `${monthName(job.start)} - ${monthName(job.end)}`
-    push(`${job.company.name}${job.location ? `, ${job.location}` : ""} ${period}`, "company", { role, right: MARGIN, ...(role ? { gap: pick([usual * 1.5, 26.5, between(usual * 1.5, 40)]) } : {}) })
+    push(`${job.company.name}${job.location ? `, ${job.location}` : ""} ${period}`, "company", { role, right: MARGIN, ...(role ? { gap: pick([usual * 1.4 + 0.1, usual * 1.5, 26.5, between(usual * 1.5, 40)]) } : {}) })
     block(job.title, "title", role)
     if (job.summary) block(job.summary, "summary", role)
     if (job.technologies) block(`${job.technologies.join(", ")}${next() < 0.7 ? "." : ""}`, "technologies", role)
@@ -84,7 +84,7 @@ const make = (seed: number) => {
   const heldByGap = (at: number) => rows[at].kind !== "other" && rows[at].first !== false && rows[at].size === rows[at - 1].size && !ends(rows[at - 1])
   const breaks = rows.map((_, at) => at).filter((at) => at > 1 && !heldByGap(at) && !rows.slice(at, at + 2).some((row) => row.kind === "company"))
   const pageAt = next() < 0.7 && breaks.length ? pick(breaks) : rows.length
-  return { rows, facts, usual, pageAt, below, between, pick }
+  return { rows, facts, usual, pageAt, between, pick }
 }
 
 const print = (rows: Row[], pageAt: number): Line[] => {
@@ -134,6 +134,15 @@ const brokenLayouts = (seed: number) => {
     },
   )
   add(
+    "dates on their own line",
+    places((row) => row.kind === "company"),
+    (at) => {
+      const [, name, period] = rows[at].text.match(/^(.*) ((?:January|February|March) \d{4} - .*)$/)!
+      const split = [...rows.slice(0, at), { ...rows[at], text: name }, { ...rows[at], text: period, gap: usual }, ...rows.slice(at + 1)]
+      return [split, pageAt > at ? pageAt + 1 : pageAt, `${named(rows[at])} is not a printed line of its own`]
+    },
+  )
+  add(
     "no dates",
     places((row) => row.kind === "company"),
     (at) => [change(at, { text: rows[at].text.replace(/ (January|February|March) \d{4} - .*$/, "") }), pageAt, `${named(rows[at])} is not a printed line of its own`],
@@ -141,12 +150,12 @@ const brokenLayouts = (seed: number) => {
   add(
     "roles close together",
     places((row, at) => row.kind === "company" && row.role! > 0 && at !== pageAt),
-    (at) => [change(at, { gap: between(usual - 0.3, usual * 1.3) }), pageAt, `resume.experience[${rows[at].role}] starts less than`],
+    (at) => [change(at, { gap: pick([usual, usual * 1.4 - 0.1]) }), pageAt, `resume.experience[${rows[at].role}] starts less than`],
   )
   add(
     "a wide gap inside a role",
     places((row, at) => row.role !== undefined && row.kind !== "company" && at !== pageAt),
-    (at) => [change(at, { gap: between(usual * 1.5, 40) }), pageAt, `a gap of ${(usual * 1.4).toFixed(1)} pt or more is inside resume.experience[${rows[at].role}]`],
+    (at) => [change(at, { gap: pick([usual * 1.4 + 0.1, between(usual * 1.5, 40)]) }), pageAt, `a gap of # pt or more is inside resume.experience[${rows[at].role}]`],
   )
   add(
     "starts at the foot of a page break",

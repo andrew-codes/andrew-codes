@@ -37,7 +37,8 @@ and GitHub with `https://`, type `andrew.codes` without it, and link only
 `andrew.codes`, to `https://andrew.codes/`: Affinda's resume parser misses the
 addresses otherwise, and the check refuses any other form. Keep each role's
 company line, title, description and technologies on paragraphs of their own;
-the check refuses lines that a plain-text tool could join. The check prints
+the check refuses a layout that its heuristic says a plain-text tool could join,
+which is no promise about any one tool. The check prints
 nothing it reads from the PDF, which carries a phone number; keep it that way.
 
 # Rendering Model

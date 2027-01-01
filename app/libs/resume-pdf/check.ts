@@ -46,13 +46,14 @@ const UNREADABLE = /[\uE000-\uF8FF\uFFFD\uFB00-\uFB06\u0000-\u0008\u000E-\u001F]
 // once, as a character, and not again on every fact it starts.
 const SYMBOL_BULLET = /\uF0B7/g
 const SEPARATORS = /[\s|:,;.\u2022]+/
-// Programs that turn the PDF into plain text join a line to the one above,
-// unless their type sizes differ by about a point, it sits well below, or the
-// line above ends a sentence short of the margin. Points, but for ROLE_GAP.
+// A layout heuristic, not how any one reader is known to behave: a line is
+// taken to be joinable to the one above unless their type sizes differ by about
+// a point, it sits well below, or the line above ends a sentence short of the
+// margin. Points, but for ROLE_GAP.
 const SAME_SIZE = 0.9
 const CLEAR_GAP = 26.4
 const SHORT_OF_MARGIN = 40
-// OpenResume starts a new role at a gap this many times the usual line gap.
+// A new role is taken to start at a gap this many times the usual line gap.
 const ROLE_GAP = 1.4
 const HYPHENATED = /[\p{L}\p{N}][-\u00AD\u2010\u2011]$/u
 const APART: Boundary = { pattern: /./, problem: "runs into what comes before it" }
@@ -177,6 +178,9 @@ const linesOf = (pages: Pick<PageContent, "items">[]): Line[] =>
 // A line and what it is printed as, however its pieces are spaced.
 const flat = (text: string) => normalize(text).replace(/ /g, "")
 
+// A list reads the same whichever accepted separator it is printed with.
+const asList = (text: string) => text.replace(new RegExp(IN_LIST.pattern, "g"), ",")
+
 // Refuses a layout from which a program could run a role into its neighbour.
 // Like checkText, it quotes nothing from the PDF or the data.
 const checkLines = (lines: Line[], { resume }: ResumeFacts) => {
@@ -185,7 +189,7 @@ const checkLines = (lines: Line[], { resume }: ResumeFacts) => {
   const margin = Math.max(...lines.map((line) => line.right))
   const joins = (above: Line, line: Line) => Math.abs(above.size - line.size) <= SAME_SIZE && !(above.page === line.page && above.y - line.y >= CLEAR_GAP) && !(above.text.endsWith(".") && above.right < margin - SHORT_OF_MARGIN)
   const apart = (index: number, id: string) => {
-    if (joins(lines[index - 1], lines[index])) add(`${id} can join the line above it`, "change its type size, add space before it, or end the line above with a full stop short of the margin")
+    if (index && joins(lines[index - 1], lines[index])) add(`${id} can join the line above it`, "change its type size, add space before it, or end the line above with a full stop short of the margin")
   }
 
   lines.forEach((line, index) => {
@@ -205,18 +209,18 @@ const checkLines = (lines: Line[], { resume }: ResumeFacts) => {
   if (missing.length) return findings
 
   // The last line of the run from `start` that reads as `wanted`, or -1.
-  const endOf = (start: number, before: number, wanted: string[]) => {
+  const endOf = (start: number, before: number, wanted: string[], readAs: (text: string) => string) => {
     let read = ""
     for (let index = start; index < before; index++) {
-      read += flat(lines[index].text)
+      read += readAs(flat(lines[index].text))
       if (wanted.includes(read)) return index
       if (!wanted.some((value) => value.startsWith(read))) break
     }
     return -1
   }
-  const find = (from: number, before: number, wanted: string[]) => {
+  const find = (from: number, before: number, wanted: string[], readAs = (text: string) => text) => {
     for (let start = from; start < before; start++) {
-      const end = endOf(start, before, wanted)
+      const end = endOf(start, before, wanted, readAs)
       if (end >= 0) return { start, end }
     }
   }
@@ -227,7 +231,10 @@ const checkLines = (lines: Line[], { resume }: ResumeFacts) => {
   let from = experience + 1
   const heads = resume.experience.map((job) => {
     const period = `${month(job.start)} - ${month(job.end)}`
-    const head = find(from, community, [flat(`${job.company.name}${job.location ? `, ${job.location}` : ""} ${period}`)])
+    const wanted = flat(`${job.company.name}${job.location ? `, ${job.location}` : ""} ${period}`)
+    // The company, place and dates share one line; the rest may wrap.
+    const start = lines.findIndex((line, index) => index >= from && index < community && flat(line.text) === wanted)
+    const head = start < 0 ? undefined : { start, end: start }
     if (head) from = head.end + 1
     return head
   })
@@ -238,11 +245,13 @@ const checkLines = (lines: Line[], { resume }: ResumeFacts) => {
     apart(head.start, `${id}: the company with place and dates`)
     const before = heads.slice(index + 1).find(Boolean)?.start ?? community
     const { title, summary, technologies } = resume.experience[index]
-    const list = technologies?.length ? flat(technologies.join(", ")) : ""
-    const parts: [string, string[]][] = [["title", [flat(title)]], ...(summary ? [["summary", [flat(summary)]] as [string, string[]]] : []), ...(list ? [["technologies", [list, `${list}.`]] as [string, string[]]] : [])]
+    const list = technologies?.length ? asList(flat(technologies.join(", "))) : ""
+    const parts: [string, string[], ((text: string) => string)?][] = [["title", [flat(title)]]]
+    if (summary) parts.push(["summary", [flat(summary)]])
+    if (list) parts.push(["technologies", [list, `${list}.`], asList])
     let next = head.end + 1
-    for (const [field, wanted] of parts) {
-      const found = find(next, before, wanted)
+    for (const [field, wanted, readAs] of parts) {
+      const found = find(next, before, wanted, readAs)
       if (!found) own(`${id}.${field}`)
       else {
         apart(found.start, `${id}.${field}`)
@@ -263,12 +272,10 @@ const checkLines = (lines: Line[], { resume }: ResumeFacts) => {
   // The roles run from their heading to the next one. The first line under the
   // heading has no role above it to stand apart from.
   const roles = lines.map((_, index) => index).slice(experience + 2, community)
-  const counts = new Map<number, number>()
-  for (const index of roles) {
-    const gap = gapAbove(index)
-    if (gap !== undefined) counts.set(Math.round(gap), (counts.get(Math.round(gap)) ?? 0) + 1)
-  }
-  const usual = [...counts].sort(([a, first], [b, second]) => second - first || a - b)[0]?.[0] ?? 0
+  const gaps = roles.flatMap((index) => gapAbove(index) ?? []).sort((a, b) => a - b)
+  // The measured gap that the most gaps are within half a point of.
+  const near = (gap: number) => gaps.filter((other) => Math.abs(other - gap) <= 0.5).length
+  const usual = gaps.reduce((best, gap) => (near(gap) > near(best) ? gap : best), gaps[0] ?? 0)
   const wide = (usual * ROLE_GAP).toFixed(1)
   let role = 0
   for (const index of roles) {

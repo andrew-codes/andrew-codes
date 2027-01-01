@@ -44,6 +44,7 @@ const BROKEN: [string, string[]][] = [
   ["split-website-unlinked", ["addresses"]],
   // Two of the earlier roles follow the role above without the space before.
   ["run-together", ["lines"]],
+  ["joined-title", ["lines"]],
   // Every finding that can be made without the scanned page is made.
   ["scan-and-symbol-bullets", ["characters", "images", "text"]],
 ]
@@ -296,18 +297,35 @@ describe("the lines of the resume", () => {
         kinds.add(kind)
         const findings = checkLines(lines, facts)
         expect(findings.join("\n")).not.toMatch(SECRETS)
-        return findings.some((found) => found.startsWith(`lines: ${finding}`)) ? [] : [`seed ${seed}: ${kind}`]
+        // The size of the gap is measured from the page, so it is not compared.
+        return findings.some((found) => found.replace(/gap of [\d.]+ pt/, "gap of # pt").startsWith(`lines: ${finding}`)) ? [] : [`seed ${seed}: ${kind}`]
       }),
     )
 
     expect(passed).toEqual([])
-    expect([...kinds].sort()).toEqual(["a wide gap inside a role", "no dates", "not its own line", "roles close together", "runs into the line above", "split at a hyphen", "starts at the foot of a page break"])
+    expect([...kinds].sort()).toEqual(["a wide gap inside a role", "dates on their own line", "no dates", "not its own line", "roles close together", "runs into the line above", "split at a hyphen", "starts at the foot of a page break"])
   })
 
-  it("are read from the PDF as it is printed", async () => {
+  it("refuses a title and a description printed on one row", async () => {
+    const { findings } = await checkResumePdf(read("joined-title"), facts)
+
+    expect(findings.map((finding) => finding.split(". Fix: ")[0])).toContain("lines: resume.experience[1].title is not a printed line of its own")
+  })
+
+  it("accept a technology list with any separator the words' check accepts", async () => {
     const lines = linesOf((await readPdf(clean)).pages)
 
-    expect(checkLines(lines, facts)).toEqual([])
+    for (const separator of [";", "|"]) {
+      const printed = lines.map((line) => (line.text.startsWith("TypeScript, ") ? { ...line, text: line.text.replaceAll(",", separator) } : line))
+      expect(checkLines(printed, facts)).toEqual([])
+    }
+  })
+
+  it("do not crash with the Education heading drawn above everything", async () => {
+    const lines = linesOf((await readPdf(clean)).pages)
+    const heading = lines.find((line) => line.text === "EDUCATION")!
+
+    expect(() => checkLines([heading, ...lines.filter((line) => line !== heading)], facts)).not.toThrow()
   })
 })
 
