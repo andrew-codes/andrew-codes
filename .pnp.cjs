@@ -65,7 +65,6 @@ const RAW_RUNTIME_STATE =
           ["eslint-plugin-react", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:7.37.5"],\
           ["eslint-plugin-react-hooks", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:7.1.1"],\
           ["fs-extra", "npm:11.2.0"],\
-          ["glob", "npm:15.0.18"],\
           ["globals", "npm:17.12.0"],\
           ["gray-matter", "npm:4.0.3"],\
           ["highlight.js", "npm:11.10.0"],\
@@ -95,7 +94,6 @@ const RAW_RUNTIME_STATE =
           ["tslib", "npm:2.8.1"],\
           ["typescript", "patch:typescript@npm%3A5.8.3#optional!builtin<compat/typescript>::version=5.8.3&hash=5786d5"],\
           ["typescript-eslint", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:8.70.1"],\
-          ["ua-parser-js", "npm:2.0.11"],\
           ["unified", "npm:11.0.5"],\
           ["unpdf", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:3.1.1"],\
           ["usehooks-ts", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:3.1.1"],\
@@ -149,7 +147,6 @@ const RAW_RUNTIME_STATE =
           ["eslint-plugin-react", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:7.37.5"],\
           ["eslint-plugin-react-hooks", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:7.1.1"],\
           ["fs-extra", "npm:11.2.0"],\
-          ["glob", "npm:15.0.18"],\
           ["globals", "npm:17.12.0"],\
           ["gray-matter", "npm:4.0.3"],\
           ["highlight.js", "npm:11.10.0"],\
@@ -179,7 +176,6 @@ const RAW_RUNTIME_STATE =
           ["tslib", "npm:2.8.1"],\
           ["typescript", "patch:typescript@npm%3A5.8.3#optional!builtin<compat/typescript>::version=5.8.3&hash=5786d5"],\
           ["typescript-eslint", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:8.70.1"],\
-          ["ua-parser-js", "npm:2.0.11"],\
           ["unified", "npm:11.0.5"],\
           ["unpdf", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:3.1.1"],\
           ["usehooks-ts", "virtual:100c0bc2098589bc3a611ce9ac4f746abe6d8fbeb42922ec43a321559e5b911cbaad27cb0854a7b0d33a9deb6e9b54c4db654c2c84b490d8137b5d74e33ed3ed#npm:3.1.1"],\
@@ -6434,15 +6430,6 @@ const RAW_RUNTIME_STATE =
         "linkType": "HARD"\
       }]\
     ]],\
-    ["detect-europe-js", [\
-      ["npm:0.1.2", {\
-        "packageLocation": "./.yarn/cache/detect-europe-js-npm-0.1.2-9816312e98-3d6dcf6ac4.zip/node_modules/detect-europe-js/",\
-        "packageDependencies": [\
-          ["detect-europe-js", "npm:0.1.2"]\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
     ["detect-libc", [\
       ["npm:1.0.3", {\
         "packageLocation": "./.yarn/cache/detect-libc-npm-1.0.3-c30ac344d4-3849fe7720.zip/node_modules/detect-libc/",\
@@ -8643,15 +8630,6 @@ const RAW_RUNTIME_STATE =
         "packageDependencies": [\
           ["call-bound", "npm:1.0.4"],\
           ["is-shared-array-buffer", "npm:1.0.4"]\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
-    ["is-standalone-pwa", [\
-      ["npm:0.1.1", {\
-        "packageLocation": "./.yarn/cache/is-standalone-pwa-npm-0.1.1-e10a0adc26-bbd2ee7cbe.zip/node_modules/is-standalone-pwa/",\
-        "packageDependencies": [\
-          ["is-standalone-pwa", "npm:0.1.1"]\
         ],\
         "linkType": "HARD"\
       }]\
@@ -12764,27 +12742,6 @@ const RAW_RUNTIME_STATE =
           "@types/typescript",\
           "eslint",\
           "typescript"\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
-    ["ua-is-frozen", [\
-      ["npm:0.1.2", {\
-        "packageLocation": "./.yarn/cache/ua-is-frozen-npm-0.1.2-078ef16b13-0113bed77d.zip/node_modules/ua-is-frozen/",\
-        "packageDependencies": [\
-          ["ua-is-frozen", "npm:0.1.2"]\
-        ],\
-        "linkType": "HARD"\
-      }]\
-    ]],\
-    ["ua-parser-js", [\
-      ["npm:2.0.11", {\
-        "packageLocation": "./.yarn/cache/ua-parser-js-npm-2.0.11-178755f7e4-b65f1e82b0.zip/node_modules/ua-parser-js/",\
-        "packageDependencies": [\
-          ["detect-europe-js", "npm:0.1.2"],\
-          ["is-standalone-pwa", "npm:0.1.1"],\
-          ["ua-is-frozen", "npm:0.1.2"],\
-          ["ua-parser-js", "npm:2.0.11"]\
         ],\
         "linkType": "HARD"\
       }]\
