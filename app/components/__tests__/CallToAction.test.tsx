@@ -9,26 +9,25 @@ const renderCta = (props: React.ComponentProps<typeof CallToAction>) => {
   return renderToStaticMarkup(<Stub initialEntries={["/"]} />)
 }
 
-// Intent: under the name on a page, computers show Connect / Resume (View Resume
-// on Connect with me) and Menu, and phones only Menu.
+// Intent: under the name on a page, computers show Connect / Resume and Menu,
+// and phones only Menu.
 // Reads the text runs, leaving out the styles and the shortcut name inside a button.
 const text = (markup: string) => Array.from(markup.matchAll(/<(style|kbd)[^>]*>.*?<\/\1>|<[^>]*>|([^<]+)/g), (match) => match[2] ?? "").join("")
 const labels = (html: string) => Array.from(html.matchAll(/<(a|button) [^>]*>(.*?)<\/\1>/g), ([, , inner]) => text(inner))
 
 describe("CallToAction", () => {
-  it("shows Connect / Resume, to /connect-with-me, and then Menu", () => {
+  it("shows Connect / Resume, to /connect until scripts run, and then Menu", () => {
     const html = renderCta({})
 
     expect(labels(html)).toEqual(["Connect / Resume", "Menu"])
-    expect(html).toContain('href="/connect-with-me"')
+    expect(html).toContain('href="/connect"')
   })
 
-  it("offers View Resume in a new tab, and no link to itself, on the connect variant", () => {
-    const html = renderCta({ variant: "connect" })
+  it("says that Connect / Resume opens a dialog, and stays in the same tab", () => {
+    const [connect] = renderCta({}).match(/<a [^>]*href="\/connect"[^>]*>/)!
 
-    expect(labels(html)).toEqual(["View Resume", "Menu"])
-    expect(html).not.toContain('href="/connect-with-me"')
-    expect(html).toContain('target="_blank"')
+    expect(connect).toContain('aria-haspopup="dialog"')
+    expect(connect).not.toContain("target=")
   })
 
   it("renders a custom primary action as a link when given a path", () => {

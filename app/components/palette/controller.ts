@@ -5,7 +5,10 @@ import { SEARCH_FILE_PATH, type SearchFile } from "../../libs/palette/types"
 const PALETTE_ID = "command-palette"
 
 // `touch` is unknown for a palette that `commandfor` opened before the scripts ran.
-let opener: { element: HTMLElement | null; touch?: boolean } = { element: null }
+let opener: { element: HTMLElement | null; touch?: boolean; scope?: string } = { element: null }
+
+// A page's address with this opens Connect.
+const CONNECT_HASH = "#connect"
 
 const palette = () => document.getElementById(PALETTE_ID) as HTMLDialogElement | null
 
@@ -22,15 +25,26 @@ const byFinger = (event: PointerEvent) => {
   return pointer ? pointer !== "mouse" : coarsePointer()
 }
 
-const openPalette = (from: HTMLElement | null, touch = false) => {
+const openPalette = (from: HTMLElement | null, touch = false, scope?: string) => {
   const dialog = palette()
   if (!dialog || dialog.open) return
-  opener = { element: from, touch }
+  opener = { element: from, touch, scope }
   loadSearchFile()
   dialog.showModal()
 }
 
 const openedBy = () => opener
+
+const anotherDialogIsOpen = () => document.querySelector(`dialog[open]:not(#${PALETTE_ID}), [role="dialog"], [role="alertdialog"], [aria-modal="true"]`) !== null
+
+const openAskedConnect = () => {
+  if (window.location.hash === CONNECT_HASH && !anotherDialogIsOpen()) openPalette(null, coarsePointer(), "connect")
+}
+
+// Connect, once closed, is no longer asked for. Not through the router, which would load the page's data again.
+const forgetAskedConnect = () => {
+  if (window.location.hash === CONNECT_HASH) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search)
+}
 
 type SearchFileState = { status: "idle" | "loading" | "failed" } | { status: "ready"; file: SearchFile }
 
@@ -84,4 +98,16 @@ const menuButtonProps = {
   onFocus: loadSearchFile,
 }
 
-export { PALETTE_ID, byFinger, coarsePointer, loadSearchFile, menuButtonProps, openPalette, openedBy, useSearchFile }
+// For a link that opens Connect once the page's scripts run. A click that asks for another tab follows the link.
+const connectLinkProps = {
+  "aria-haspopup": "dialog" as const,
+  onClick: (event: MouseEvent<HTMLElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    openPalette(event.currentTarget, byFinger(event.nativeEvent as PointerEvent), "connect")
+  },
+  onPointerEnter: loadSearchFile,
+  onFocus: loadSearchFile,
+}
+
+export { PALETTE_ID, anotherDialogIsOpen, byFinger, coarsePointer, connectLinkProps, forgetAskedConnect, loadSearchFile, menuButtonProps, openAskedConnect, openPalette, openedBy, useSearchFile }

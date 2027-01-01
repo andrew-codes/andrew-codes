@@ -159,7 +159,7 @@ describe("pages with text enlarged to 200%", () => {
   // Intent: a narrow card gives its text the room before it breaks a word.
   ;[
     { path: "/recommendations", box: '[id="arun-arivarasan"] p', words: ["Software", "Engineer"] },
-    { path: "/connect-with-me", box: "li h3", words: ["LinkedIn"] },
+    { path: "/#connect", box: "#command-palette [role=option] span span", words: ["LinkedIn"] },
   ].forEach(({ path, box, words }) => {
     it(`keep the words of a card on ${path} whole on a 280px wide phone`, () => {
       cy.viewport(280, 640)
@@ -354,7 +354,7 @@ describe("pages beside a scrollbar that takes up space", { browser: { family: "c
 
   it("fit every window from 599px to 1000px wide without scrolling sideways", () => {
     sitemapPaths().then((listed) => {
-      expect(listed, "pages in the sitemap").to.include.members(["/", "/posts", "/recommendations", "/connect-with-me", "/posts/devtools"])
+      expect(listed, "pages in the sitemap").to.include.members(["/", "/posts", "/recommendations", "/privacy", "/posts/devtools"])
 
       listed.concat("/connect").forEach((path) => {
         cy.visit(path)

@@ -144,7 +144,7 @@ describe("getPrerenderPaths", () => {
   })
 
   it("includes the connect pages", () => {
-    expect(getPrerenderPaths(buildSiteGraph([]))).toEqual(expect.arrayContaining(["/", "/posts", "/recommendations", "/connect", "/connect-with-me"]))
+    expect(getPrerenderPaths(buildSiteGraph([]))).toEqual(expect.arrayContaining(["/", "/posts", "/recommendations", "/connect"]))
   })
 })
 

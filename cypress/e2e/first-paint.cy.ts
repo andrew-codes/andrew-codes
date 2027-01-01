@@ -7,7 +7,7 @@ import { ANDROID, expectNoSpaceFor, IPHONE, visitAs, waitForStartup } from "../s
 //
 // It needs Chromium 145 or later: the first painted frame is found by the
 // paintTime of the browser's own record of that paint.
-describe("what the connect pages show from their first paint", { browser: { family: "chromium" } }, () => {
+describe("what the card page shows from their first paint", { browser: { family: "chromium" } }, () => {
   type Frame = { at: number; pictures: string[]; layout: string[]; fonts: FontFaceSetLoadStatus }
 
   const badge = "Add to Apple Wallet"
@@ -92,7 +92,7 @@ describe("what the connect pages show from their first paint", { browser: { fami
     sinceHeld.forEach(({ layout }, frame) => expect(layout, `layout in frame ${frame} since the scripts ran`).to.deep.eq(started.layout))
   }
 
-  for (const path of ["/connect", "/connect-with-me"]) {
+  for (const path of ["/connect"]) {
     it(`has the Wallet badge in its place on an iPhone on ${path}`, () => {
       cy.viewport(393, 690)
       recordFrames(path, IPHONE).then((frames) => {

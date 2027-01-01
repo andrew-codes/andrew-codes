@@ -3,7 +3,7 @@ import { enlargeText, textLines } from "../support/text"
 
 const phoneViewport = { width: 390, height: 844 }
 
-const pages = ["/", "/posts", "/posts/devtools-declared", "/recommendations", "/connect-with-me", "/tags/home-assistant"]
+const pages = ["/", "/posts", "/posts/devtools-declared", "/recommendations", "/tags/home-assistant"]
 
 // Half of the page, not of the window: a scrollbar that takes up space, as on
 // Linux and Windows, leaves less of the window to the page.

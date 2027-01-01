@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest"
 import { getPostMarkdown } from "../../agent/post-markdown.server"
 import { buildSearchFile } from "../../agent/search-file.server"
 import { getPrerenderPaths, getSiteGraph } from "../../agent/site-graph.server"
-import { groupsFor, type Context, type Group } from "../model"
+import { groupsFor, pageKind, type Context, type Group, type PageKind } from "../model"
 import type { SearchFile } from "../types"
 
 // Intent: the palette's main pages are there at once, one search covers the
@@ -32,6 +32,64 @@ describe("the palette's first step", () => {
   })
 })
 
+describe("Connect", () => {
+  it("lists profiles and ways to reach out, which its words filter", () => {
+    expect(step("connect").map((group) => [group.name, group.rows.map((row) => row.title)])).toEqual([
+      ["Profiles", ["LinkedIn", "GitHub"]],
+      ["Reach out", ["Save my contact", "Download resume", "Contact card"]],
+    ])
+    expect(names(step("connect", "git"))).toEqual(["Profiles"])
+  })
+})
+
+// Rules: on every page no row shows twice on Menu's first screen, and the page's
+// own group comes first. With words typed its kind leads, unless they start the
+// name of a page or command.
+describe("what a page puts first", () => {
+  const own: Record<PageKind, { group: string; commands: string[] }> = {
+    posts: { group: "Posts", commands: ["Search posts…", "Search by topic…"] },
+    recommendations: { group: "Recommendations", commands: ["Search recommendations…"] },
+  }
+
+  const kindOf = (path: string): PageKind | undefined => (/^\/(posts|tags)(\/|$)/.test(path) ? "posts" : path === "/recommendations" ? "recommendations" : undefined)
+  const on = (page: PageKind | undefined, query = "") => groupsFor({ scope: "" }, query, { ...context, page })
+
+  it("puts its own searches first on every built page, and lists nothing twice", async () => {
+    const built = (await getPrerenderPaths(await getSiteGraph())).filter((path) => !/\.\w+$/.test(path))
+    expect(built.length).toBeGreaterThan(40)
+
+    for (const path of built) {
+      const groups = on(pageKind(path))
+      const listed = groups.flatMap((group) => group.rows.map((row) => row.title))
+      const kind = kindOf(path)
+
+      expect(new Set(listed).size, path).toBe(listed.length)
+      expect(listed.slice(0, kind ? own[kind].commands.length : 2), path).toEqual(kind ? own[kind].commands : ["Home", "Posts"])
+      expect(groups[0].name, path).toBe(kind ? own[kind].group : "Menu")
+    }
+  })
+
+  // Every start of every page's and command's name, and every topic, tag, company and person.
+  it.each(["posts", "recommendations"] as const)("leads typed results with %s, unless the words start a page or command", (kind) => {
+    const everything = step("").flatMap((group) => group.rows.map((row) => row.title))
+    const names = [...everything, "Privacy", "Contact card"].map((title) => title.toLowerCase())
+    const starts = names.flatMap((name) => Array.from(name, (_, index) => name.slice(0, index + 1).trim()))
+    const content = [...file.topics.map((topic) => topic.label), ...file.posts.flatMap((post) => post.tags), ...file.recommendations.flatMap((person) => [person.name, person.company])]
+
+    for (const query of new Set([...starts, ...content.map((words) => words.toLowerCase())])) {
+      const groups = on(kind, query)
+      const words = query.split(/\s+/).join(" ")
+
+      if (names.some((name) => name.startsWith(words))) {
+        expect(["Pages", "Commands"], query).toContain(groups[0].name)
+        expect(groups[0].rows[0].title.toLowerCase().startsWith(words), query).toBe(true)
+      } else if (groups.some((group) => group.name === own[kind].group)) {
+        expect(groups[0].name, query).toBe(own[kind].group)
+      }
+    }
+  })
+})
+
 describe("searching the whole site", () => {
   it.each([
     ["CodeKata", "Posts", "Software Craftsmanship"],
@@ -43,7 +101,10 @@ describe("searching the whole site", () => {
     ["November", "Resume", "Principal Software Engineer, Atlassian"],
     ["Columbus GA", "Resume", "Columbus State University"],
     ["ansible", "Topics", "Ansible"],
-    ["linkedin", "Commands", "Contact and profiles…"],
+    ["linkedin", "Pages", "Connect with me"],
+    ["github", "Pages", "Connect with me"],
+    ["contact", "Pages", "Connect with me"],
+    ["vcard", "Pages", "Connect with me"],
   ])("finds %s among %s", (query, group, title) => {
     expect(titles(step("", query), group)).toContain(title)
   })

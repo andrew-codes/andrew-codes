@@ -2,13 +2,15 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight"
 import CloseIcon from "@mui/icons-material/Close"
 import SearchIcon from "@mui/icons-material/Search"
 import Box from "@mui/joy/Box"
+import posthog from "posthog-js"
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react"
 import { Link as RemixLink, useLocation } from "react-router"
 import { contactCard, profile } from "../../data/profile"
-import { describeStep, groupsFor, needsFile, previewOf, type Row } from "../../libs/palette/model"
+import { describeStep, groupsFor, needsFile, pageKind, previewOf, type PageKind, type Row } from "../../libs/palette/model"
 import { mark, snippet, toWords } from "../../libs/palette/search"
 import { removeTrailingSlash } from "../../libs/utils"
-import { PALETTE_ID, byFinger, coarsePointer, loadSearchFile, openPalette, openedBy, useSearchFile } from "./controller"
+import { ConnectIntro, ConnectPane, ConnectWallet } from "./Connect"
+import { PALETTE_ID, anotherDialogIsOpen, byFinger, coarsePointer, forgetAskedConnect, loadSearchFile, openAskedConnect, openPalette, openedBy, useSearchFile } from "./controller"
 import icons from "./icons"
 import * as styles from "./styles"
 import useShortcutName from "./useShortcutName"
@@ -21,10 +23,9 @@ const closePalette = () => {
   if (!palette?.open) return
   const from = openedBy().element
   palette.close()
+  forgetAskedConnect()
   if (from?.isConnected) from.focus({ preventScroll: true })
 }
-
-const anotherDialogIsOpen = () => document.querySelector(`dialog[open]:not(#${PALETTE_ID}), [role="dialog"], [role="alertdialog"], [aria-modal="true"]`) !== null
 
 const isPlainClick = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
@@ -46,12 +47,16 @@ type StackedStep = { scope: string; query: string; selected: number }
 const rootStep: StackedStep = { scope: "", query: "", selected: 0 }
 
 // What the palette shows once the page's scripts run and it is open.
-const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean }) => {
+const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: boolean; page: PageKind | undefined }) => {
   const search = useSearchFile()
   const file = search.status === "ready" ? search.file : undefined
   const shortcutName = useShortcutName()
   const [touch] = useState(() => openedBy().touch ?? coarsePointer())
-  const [steps, setSteps] = useState<StackedStep[]>([rootStep])
+  // Opened straight into Connect, the way back is still the whole Menu.
+  const [steps, setSteps] = useState<StackedStep[]>(() => {
+    const scope = openedBy().scope
+    return scope ? [rootStep, { ...rootStep, scope }] : [rootStep]
+  })
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState(0)
   const input = useRef<HTMLInputElement>(null)
@@ -62,17 +67,30 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
 
   const step = steps[steps.length - 1]
   const words = toWords(query)
-  const groups = groupsFor(step, query, { file, touch, shortcutName, siteUrl: profile.url })
+  const groups = groupsFor(step, query, { file, touch, shortcutName, siteUrl: profile.url, page })
   const rows = groups.flatMap((group) => group.rows)
   const at = Math.min(selected, Math.max(0, rows.length - 1))
   const current = rows[at]
   const description = describeStep(step.scope, file)
   const preview = previewOf(step.scope, file)
+  const connecting = step.scope === "connect"
   const waiting = !file && (words.length > 0 || needsFile(step.scope))
 
   useEffect(() => {
     loadSearchFile()
   }, [])
+
+  useEffect(() => {
+    if (connecting) posthog.capture("connect_opened")
+  }, [connecting])
+
+  // Each link used in Connect is counted by its name. What is typed is never sent.
+  const countLink = (event: MouseEvent) => {
+    const link = connecting && event.button < 2 ? (event.target as Element).closest("a[href]") : null
+    if (!link) return
+    const name = link.getAttribute("data-link") ?? link.querySelector("[aria-label]")?.getAttribute("aria-label") ?? link.textContent
+    posthog.capture("connect_link_used", { link: name })
+  }
 
   // A finger that opened the palette did not ask for the keyboard, so the box is left for a tap.
   useEffect(() => {
@@ -196,7 +214,8 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
         move(event.key === "ArrowDown" ? 1 : -1)
         return
       case "Enter":
-        if (target.closest("button")) return
+        // A focused button or link of its own does its own thing. The rows are chosen from the box.
+        if (target.closest("button, a:not([role='option'])")) return
         event.preventDefault()
         document.getElementById(`palette-option-${at}`)?.click()
         return
@@ -206,7 +225,7 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
           enter(current.scope, current.keepQuery)
           return
         }
-        const stops = Array.from(getPalette()!.querySelectorAll<HTMLElement>("input, button:not([tabindex='-1'])")).filter((stop) => stop.offsetParent !== null)
+        const stops = Array.from(getPalette()!.querySelectorAll<HTMLElement>("input, button:not([tabindex='-1']), a[href]:not([tabindex='-1'])")).filter((stop) => stop.offsetParent !== null)
         const from = stops.indexOf(document.activeElement as HTMLElement)
         stops[(from + (event.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus()
         return
@@ -227,8 +246,19 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
 
   let index = 0
 
+  const linkProps = (row: Row) => {
+    if (row.href === undefined) return { component: "div" as const }
+    return {
+      ...(row.document ? { component: "a" as const, href: row.href } : { component: RemixLink, to: row.href }),
+      ...(newTabFor(row) && { target: "_blank", rel: "noopener noreferrer" }),
+      ...(row.download && { download: "" }),
+      ...(connecting && { "data-link": row.title }),
+      onClick: (event: MouseEvent) => choose(row, event),
+    }
+  }
+
   return (
-    <Box ref={body} tabIndex={-1} sx={styles.box} onKeyDown={onKeyDown}>
+    <Box ref={body} tabIndex={-1} sx={styles.box} onKeyDown={onKeyDown} onClickCapture={countLink} onAuxClickCapture={countLink}>
       <Box sx={styles.top}>
         <Box component="span" sx={[styles.searchIcon, steps.length > 1 && styles.searchIconInStep]}>
           <SearchIcon aria-hidden />
@@ -274,6 +304,7 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
           // The box keeps the focus while the mouse chooses.
           onMouseDown={(event: MouseEvent) => !touch && event.button === 0 && event.preventDefault()}
         >
+          {connecting && words.length === 0 && <ConnectIntro />}
           <div role="listbox" id="palette-list" aria-label="Results">
             {groups.map((group, groupIndex) => (
               <div role="group" aria-labelledby={`palette-group-${groupIndex}`} key={group.name}>
@@ -286,8 +317,6 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
                   const Icon = row.icon ? icons[row.icon] : undefined
                   const line = row.sub && (words.length > 0 || step.scope) ? snippet(row.title, row.sub, row.body ?? "", words) : ""
                   const isMore = row.keepQuery === true
-                  const newTab = row.href !== undefined && newTabFor(row)
-                  const link = row.href === undefined ? { component: "div" as const } : row.document ? { component: "a" as const, href: row.href } : { component: RemixLink, to: row.href }
                   return (
                     <Box
                       role="presentation"
@@ -297,17 +326,15 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
                       onPointerMove={(event: PointerEvent) => event.pointerType === "mouse" && position !== at && setSelected(position)}
                     >
                       <Box
-                        {...(link as object)}
+                        {...(linkProps(row) as object)}
                         role="option"
                         id={`palette-option-${position}`}
                         tabIndex={-1}
                         aria-selected={position === at}
                         aria-disabled={row.still || undefined}
                         data-more={isMore || undefined}
-                        {...(newTab && { target: "_blank", rel: "noopener noreferrer" })}
-                        {...(row.download && { download: "" })}
+                        {...(row.href === undefined && { onClick: (event: MouseEvent) => choose(row, event) })}
                         sx={styles.option}
-                        onClick={(event: MouseEvent) => choose(row, event)}
                       >
                         {Icon && <Icon aria-hidden />}
                         <Box component="span" sx={styles.optionText}>
@@ -319,7 +346,7 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
                           )}
                         </Box>
                         {row.side && (
-                          <Box component="span" data-side="" sx={{ ml: "auto", fontSize: "0.875rem", color: "#9e9b91" }}>
+                          <Box component="span" data-side="" sx={[{ ml: "auto", fontSize: "0.875rem", color: "#9e9b91" }, connecting && styles.handle]}>
                             {row.side}
                           </Box>
                         )}
@@ -374,7 +401,9 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
               </Box>
             )
           )}
+          {connecting && <ConnectWallet />}
         </Box>
+        {connecting && <ConnectPane linkProps={linkProps} />}
         {preview && (
           <Box sx={styles.pane} data-palette-preview="">
             <p>{preview.title}</p>
@@ -400,6 +429,24 @@ const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean 
             </Box>
             {current?.href ? "open" : "choose"}
           </span>
+          {connecting && (
+            <>
+              <span>
+                <Box component="kbd" sx={styles.kbd}>
+                  Tab
+                </Box>
+                choose
+              </span>
+              {!query && (
+                <span>
+                  <Box component="kbd" sx={styles.kbd}>
+                    ⌫
+                  </Box>
+                  back
+                </span>
+              )}
+            </>
+          )}
           {current?.scope && (
             <span>
               <Box component="kbd" sx={styles.kbd}>
@@ -439,11 +486,11 @@ const PlainMenu = ({ onCard }: { onCard: boolean }) => {
         </Box>
       </Box>
       <Box component="ul" sx={{ ...styles.list, listStyle: "none", m: 0, px: 0 }}>
-        {pages.map(({ key, title, href, icon, newTab }) => {
+        {pages.map(({ key, title, href, fallback, icon, newTab }) => {
           const Icon = icons[icon!]
           return (
             <li key={key}>
-              <Box component="a" href={href} {...((newTab || onCard) && { target: "_blank", rel: "noopener noreferrer" })} sx={styles.option}>
+              <Box component="a" href={href ?? fallback} {...((newTab || onCard) && { target: "_blank", rel: "noopener noreferrer" })} sx={styles.option}>
                 <Icon aria-hidden />
                 <Box component="span" sx={styles.optionText}>
                   {title}
@@ -504,6 +551,13 @@ const CommandPalette = () => {
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
+  // An address ending in #connect asks for Connect. A change made in the address bar may reach no router.
+  useEffect(() => {
+    openAskedConnect()
+    window.addEventListener("hashchange", openAskedConnect)
+    return () => window.removeEventListener("hashchange", openAskedConnect)
+  }, [])
+
   // The page that the scripts start on is not one that was chosen: a Menu opened while they loaded stays open.
   const address = `${location.key}${location.hash}`
   const shownAt = useRef(address)
@@ -512,6 +566,10 @@ const CommandPalette = () => {
     shownAt.current = address
     // After the click that chose the page has closed the palette.
     const timer = setTimeout(() => {
+      if (window.location.hash === "#connect") {
+        openAskedConnect()
+        return
+      }
       getPalette()?.close()
       // A recommendation's whole text opens in a dialog of its own, which takes the focus.
       if (toHeading.current && !location.hash) focusHeading()
@@ -544,6 +602,7 @@ const CommandPalette = () => {
         className="ph-no-capture"
         data-preview={hasPreview || undefined}
         sx={styles.dialog}
+        onCancel={forgetAskedConnect}
         onPointerDown={(event: PointerEvent) => {
           down.current = event.target
         }}
@@ -552,7 +611,7 @@ const CommandPalette = () => {
           if (event.target === event.currentTarget && down.current === event.currentTarget) closePalette()
         }}
       >
-        {hydrated && open ? <PaletteBody onCard={onCard} onCopy={copy} onNavigate={() => (toHeading.current = true)} /> : <PlainMenu onCard={onCard} />}
+        {hydrated && open ? <PaletteBody onCard={onCard} page={pageKind(location.pathname)} onCopy={copy} onNavigate={() => (toHeading.current = true)} /> : <PlainMenu onCard={onCard} />}
       </Box>
       <Box role="status" data-palette-message="" sx={styles.toast}>
         {message}

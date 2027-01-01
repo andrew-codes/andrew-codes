@@ -1,7 +1,6 @@
 import type { MetaDescriptor } from "react-router"
 import { describe, expect, it } from "vitest"
 import { meta as connectMeta } from "../connect"
-import { meta as connectWithMeMeta } from "../connect-with-me"
 import { meta as homeMeta } from "../_index"
 import { meta as postMeta } from "../posts.$id"
 import { meta as postsMeta } from "../posts"
@@ -22,7 +21,6 @@ describe("route meta", () => {
     ["posts", postsMeta, "/posts"],
     ["recommendations", recommendationsMeta, "/recommendations"],
     ["connect", connectMeta, "/connect"],
-    ["connect-with-me", connectWithMeMeta, "/connect-with-me"],
     ["privacy", privacyMeta, "/privacy"],
   ])("%s has a description, canonical, matching og:url and og:type website", (_name, meta, path) => {
     const result = run(meta)
@@ -46,7 +44,6 @@ describe("route meta", () => {
 
   it.each([
     ["connect", connectMeta],
-    ["connect-with-me", connectWithMeMeta],
     ["privacy", privacyMeta],
   ])("does not advertise a markdown twin for %s, which has none", (_name, meta) => {
     expect(at(run(meta), "type", "text/markdown")).toBeUndefined()
