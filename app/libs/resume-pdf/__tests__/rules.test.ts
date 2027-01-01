@@ -192,23 +192,28 @@ const resumes = Array.from({ length: SEEDS }, (_, index) => index + 1).map((seed
   const data = make(r)
   const { tokens, companies } = printed(r, data)
   const readings = Object.fromEntries(READERS.map((reader) => [reader, textOf(r, tokens, companies)]))
-  return { seed, r, data, tokens, companies, readings }
+  return { seed, data, tokens, companies, readings }
 })
+// Each test draws its defects from its own generator, so that a seed gives the
+// same ones whether the test runs alone or with the others.
 
 describe("what the readers give", () => {
   it("passes when every reader gives the site's words in order", () => {
     expect(resumes.flatMap(({ seed, data, readings }) => checkReadings(readings, data).map((finding) => `seed ${seed}: ${finding}`))).toEqual([])
   })
 
-  it("is refused for a character with no meaning in a reader that is not pdf.js", () => {
-    const passed = resumes.flatMap(({ seed, r, data, readings }) =>
-      READERS.slice(1).filter((reader) => {
-        const text = readings[reader]
-        const at = r.below(text.length + 1)
-        const changed = text.slice(0, at) + r.pick(["\uF0B7", "\uE000", "\uFFFD", "\uFB01", "\u0002"]) + text.slice(at)
-        return !checkReadings({ ...readings, [reader]: changed }, data).some((finding) => finding.startsWith("characters: a reader gives 1 x U+"))
-      }).map((reader) => `seed ${seed}, ${reader}`),
-    )
+  it("is refused for a character with no meaning in a reader that is not pdf.js", { timeout: 120_000 }, () => {
+    const passed = resumes.flatMap(({ seed, data, readings }) => {
+      const r = random(seed + 2_000_000)
+      return READERS.slice(1)
+        .filter((reader) => {
+          const text = readings[reader]
+          const at = r.below(text.length + 1)
+          const changed = text.slice(0, at) + r.pick(["\uF0B7", "\uE000", "\uFFFD", "\uFB01", "\u0002"]) + text.slice(at)
+          return !checkReadings({ ...readings, [reader]: changed }, data).some((finding) => finding.startsWith("characters: a reader gives 1 x U+"))
+        })
+        .map((reader) => `seed ${seed}, ${reader}`)
+    })
 
     expect(passed).toEqual([])
   })
@@ -216,7 +221,8 @@ describe("what the readers give", () => {
   it("is refused for any one reader that does not, whatever the defect", { timeout: 120_000 }, () => {
     const passed: string[] = []
     const kinds = new Set<string>()
-    for (const { seed, r, data, tokens, companies, readings } of resumes)
+    for (const { seed, data, tokens, companies, readings } of resumes) {
+      const r = random(seed + 1_000_000)
       for (const reader of READERS)
         for (const [kind, text] of defects(r, tokens, companies)) {
           kinds.add(kind)
@@ -224,6 +230,7 @@ describe("what the readers give", () => {
           expect(findings.join("\n")).not.toMatch(/555|0142|resume@example/)
           if (!findings.length) passed.push(`seed ${seed}, ${reader}: ${kind}`)
         }
+    }
 
     expect(passed).toEqual([])
     expect([...kinds].sort()).toEqual([
@@ -242,8 +249,8 @@ describe("what the readers give", () => {
   })
 })
 
-// The paragraphs of the clean test PDF that can wrap, and each place a page
-// break can fall inside one of its lists.
+// The paragraphs of the clean test PDF that can wrap, and each boundary between
+// two printed lines of one of its lists.
 describe("the paragraphs and lists of the resume", async () => {
   const lines = linesOf((await readPdf(new Uint8Array(readFileSync(new URL("./fixtures/clean.pdf", import.meta.url))))).pages)
   const rules = (changed: typeof lines) => checkParagraphs(changed, facts as ResumeFacts).map((finding) => finding.split(". Fix: ")[0])
@@ -277,22 +284,27 @@ describe("the paragraphs and lists of the resume", async () => {
     expect(paragraphs.length).toBe(39)
   })
 
-  it("are refused when a page break falls anywhere inside a list", () => {
+  it("are refused when a page break falls between any two printed lines of a list", () => {
     const lists = [...experience.map((job) => job.highlights ?? []), talksAndOss.map(({ label }) => label), skills.map(({ group }) => `${group}:`)]
+    // The next heading or company line ends a list.
+    const ends = (line: string) => /^[A-Z ]{8,}$/.test(line) || /\| (January|February|March|April|May|June|July|August|September|October|November|December) \d{4} - /.test(line)
 
     let breaks = 0
-    for (const [number, items] of lists.entries())
-      for (const item of items.slice(1)) {
-        const start = lines.findIndex((line) =>
-          plain(line.text)
-            .replace(/^\u2022\s*/, "")
-            .startsWith(plain(item).split(" ").slice(0, 3).join(" ")),
-        )
-        const changed = lines.map((line, index) => ({ ...line, page: index >= start ? 1 : 0 }))
-        expect(rules(changed).filter((finding) => finding.includes("is split across a page break")).length, `list ${number}, line ${start}`).toBe(1)
+    for (const [number, items] of lists.entries()) {
+      if (!items.length) continue
+      const start = lines.findIndex((line) =>
+        plain(line.text)
+          .replace(/^\u2022\s*/, "")
+          .startsWith(plain(items[0]).split(" ").slice(0, 3).join(" ")),
+      )
+      const after = lines.findIndex((line, index) => index > start && ends(plain(line.text)))
+      for (let at = start + 1; at < after; at++) {
+        const changed = lines.map((line, index) => ({ ...line, page: index >= at ? 1 : 0 }))
+        expect(rules(changed).filter((finding) => finding.includes("is split across a page break")).length, `list ${number}, line ${at}`).toBe(1)
         breaks++
       }
-    expect(breaks).toBe(24)
+    }
+    expect(breaks).toBe(39)
   })
 
   // A technology list is one paragraph, so the break falls between its lines.
