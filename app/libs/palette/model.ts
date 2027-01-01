@@ -141,7 +141,7 @@ const contactRows = (wallet: WalletDevice | undefined): Row[] => [saveContactRow
 
 // A result of the resume that Connect puts forward. `entry` is its place on /resume,
 // and a test keeps the figure in that entry of the resume data.
-const highlight = (figure: string, text: string, entry: string) => ({ figure, text, entry, row: row({ key: `h-${entry}`, title: `${figure} ${text}`, href: `/resume#${entry}` }) })
+const highlight = (figure: string, text: string, entry: string) => ({ figure, text, row: row({ key: `h-${entry}`, title: `${figure} ${text}`, href: `/resume#${entry}` }) })
 
 // Who Connect is about, shown beside its rows.
 const connectCard = {

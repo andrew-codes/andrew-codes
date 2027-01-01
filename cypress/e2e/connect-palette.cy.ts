@@ -152,9 +152,11 @@ describe("Connect in Menu", () => {
       cy.location("hash").should("eq", `#${entry}`)
       cy.focused().should("have.attr", "id", entry)
       cy.get(`#${entry}`).should(([shown]) => {
-        const header = shown.ownerDocument.querySelector("header")!.getBoundingClientRect()
         const { top } = shown.getBoundingClientRect()
-        expect(top, "below the header").to.be.at.least(Math.max(0, header.bottom) - 1)
+        // The bars that stay in view: the header once it shows, and the resume's search and PDF.
+        for (const bar of shown.ownerDocument.querySelectorAll("[data-sticky-header][data-shown], [data-resume-tools]")) {
+          expect(top, "below the bars").to.be.at.least(bar.getBoundingClientRect().bottom - 1)
+        }
         expect(top, "in the window").to.be.lessThan(shown.ownerDocument.defaultView!.innerHeight)
       })
     })
@@ -172,6 +174,28 @@ describe("Connect in Menu", () => {
       highlights().should("not.be.visible")
     })
   }
+
+  describe("by touch, in Chromium", { browser: { family: "chromium" } }, () => {
+    const touch = (enabled: boolean) => cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setTouchEmulationEnabled", params: { enabled } }))
+
+    afterEach(() => {
+      touch(false)
+    })
+
+    for (const [device, width, height] of [
+      ["a phone on its side", 844, 390],
+      ["a large phone on its side", 829, 690],
+    ] as const) {
+      it(`leaves the career highlights out on ${device}`, () => {
+        cy.viewport(width, height)
+        touch(true)
+        openConnect()
+
+        pane().should("be.visible")
+        highlights().should("not.be.visible")
+      })
+    }
+  })
 
   it("puts the download first on the resume page", () => {
     cy.visit("/resume#connect")

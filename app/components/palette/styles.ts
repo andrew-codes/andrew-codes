@@ -234,8 +234,8 @@ const connectPane = { ...sidePane, py: 2.5, overflowWrap: "anywhere" } as const
 // A row's handle in Connect. On a phone its line of text needs the room.
 const handle = { "@media (max-width: 599.95px)": { display: "none" } } as const
 
-// Cards for a computer only: a phone on its side is wide enough for the pane, but short.
-const highlights = { "@media (pointer: coarse) and (max-height: 599.95px)": { display: "none" } } as const
+// Cards for a computer only: a phone on its side, or a large one, is wide enough for the pane.
+const highlights = { "@media (pointer: coarse)": { display: "none" } } as const
 
 const paneLabel = { m: 0, mt: 2, mb: 1, fontSize: "0.8125rem", fontWeight: 700, color: soft } as const
 
@@ -257,7 +257,8 @@ const highlight = {
   color: "#e2e0d8",
   textDecoration: "none",
   "&:hover": { background: "#33312e", borderColor: hot },
-  ...focusRing,
+  // Brighter than elsewhere, to stand out from the card under a pointer.
+  "&:focus-visible": { outline: "3px solid #e9a386", outlineOffset: "-3px" },
 } as const
 
 const figure = { minWidth: "5.75rem", fontSize: "1.375rem", fontWeight: 700, lineHeight: 1.2, color: "#e9a386", whiteSpace: "nowrap" } as const

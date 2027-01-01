@@ -107,19 +107,20 @@ describe("Connect", () => {
   it("keeps each career highlight's number in the resume entry it opens", () => {
     const view = buildResumeView(resume)
     const entries = new Map<string, string>([...view.experience.map((job) => [job.id, [job.company, job.summary, ...job.highlights].join("\n")] as const), ...view.community.map((item) => [item.id, item.label] as const)])
-    const named = ["Microsoft", "Rovo Desktop", "ReactATL"]
+    // Each number with the words around it in the resume, so that 16 teams or under 4K members fails.
+    const claims = [
+      ["2B+", "serving 2B+ users", "Microsoft"],
+      ["6 teams", "across 6 teams", "Rovo Desktop"],
+      ["4K+", "with over 4K members", "ReactATL"],
+    ]
 
-    expect(connectCard.highlights.map(({ figure, entry }) => [figure, entry])).toEqual([
-      ["2B+", "microsoft-2020-12"],
-      ["6 teams", "atlassian-2025-11"],
-      ["4K+", "community-1"],
-    ])
-    connectCard.highlights.forEach(({ figure, entry, row }, index) => {
-      expect(row.href, figure).toBe(`/resume#${entry}`)
-      // The number as the resume writes it, which for members is "over 4K".
-      const number = figure === "4K+" ? "4K members" : figure
-      expect(entries.get(entry), figure).toContain(number)
-      expect(entries.get(entry), figure).toContain(named[index])
+    expect(connectCard.highlights.map(({ figure }) => figure)).toEqual(claims.map(([figure]) => figure))
+    connectCard.highlights.forEach(({ row }, index) => {
+      const [figure, claim, named] = claims[index]
+      const [path, fragment] = row.href!.split("#")
+      expect(path, figure).toBe("/resume")
+      expect(entries.get(fragment), figure).toContain(claim)
+      expect(entries.get(fragment), figure).toContain(named)
     })
   })
 })
