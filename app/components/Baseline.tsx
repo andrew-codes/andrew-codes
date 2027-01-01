@@ -3,6 +3,7 @@ import GlobalStyles from "@mui/joy/GlobalStyles"
 import { useTheme } from "@mui/joy/styles"
 import type { PropsWithChildren } from "react"
 import { STICKY_HEADER_HEIGHT } from "./StickyHeader"
+import { cardWithDepth } from "../theme"
 
 const Baseline = ({ children }: PropsWithChildren) => {
   const theme = useTheme()
@@ -35,6 +36,10 @@ const Baseline = ({ children }: PropsWithChildren) => {
           },
           ".MuiCard-root": {
             border: "none !important",
+          },
+          // Forced colors drop a card's shadow. Written here and not in the theme, where a class would be added to the selector: with no specificity, any other outline on a card wins over this one.
+          "@media (forced-colors: active)": {
+            [`:where(.${cardWithDepth})`]: { outline: "1px solid CanvasText" },
           },
           html: {
             // A link to a spot on a page, or the focus moving up, stops below the sticky header.

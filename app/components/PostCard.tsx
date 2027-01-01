@@ -8,16 +8,26 @@ import Typography from "@mui/joy/Typography"
 import { Link as RemixLink } from "react-router"
 import { FC } from "react"
 import { MdxListItem } from "types"
+import { cardWithDepth, keyboardInside, mouse } from "../theme"
 import { tryFormatDate } from "../libs/utils"
+
+// Only post cards move up, because they open something. The title link's press area keeps reaching down to where the card was, so a mouse on the bottom edge does not drop the card and raise it again.
+const lift = { transform: "translateY(-3px)" }
+const motion = "@media screen and (prefers-reduced-motion: no-preference)"
 
 // `fill` is for a layout that sizes the card itself. Without it, the card takes its share of a wrapping row.
 const PostCard: FC<{ post: MdxListItem; fill?: boolean }> = ({ post, fill = false }) => {
   return (
     <Card
       key={post.slug}
+      className={cardWithDepth}
       sx={(theme) => ({
         display: "flex",
         flexDirection: "column",
+        [motion]: {
+          [mouse]: { "&:hover": { ...lift, "& a::after": { bottom: "-3px" } } },
+          [keyboardInside]: lift,
+        },
         ...(!fill && {
           maxWidth: `calc(33% - ${theme.spacing(2)})`,
           [theme.breakpoints.down("md")]: {
@@ -32,7 +42,7 @@ const PostCard: FC<{ post: MdxListItem; fill?: boolean }> = ({ post, fill = fals
       <CardContent sx={{ flex: 1 }}>
         {/* With enlarged text the two can be wider than the card. The date then takes its own line instead of running past the edge. */}
         <Stack direction="row" flexWrap="wrap" columnGap={2} justifyContent="space-between">
-          <Typography level="body-xs" sx={{ color: "neutral.500", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+          <Typography level="body-xs" sx={{ textTransform: "uppercase", letterSpacing: "0.05em" }}>
             {post.frontmatter.category}
           </Typography>
           {post.frontmatter.date && (
@@ -41,7 +51,13 @@ const PostCard: FC<{ post: MdxListItem; fill?: boolean }> = ({ post, fill = fals
             </Typography>
           )}
         </Stack>
-        <Link component={RemixLink} to={`/posts/${post.slug}`} sx={{ mt: 1, display: "block" }}>
+        {/* Covers the whole card, so a press anywhere on it opens the post. */}
+        <Link
+          component={RemixLink}
+          to={`/posts/${post.slug}`}
+          underline="none"
+          sx={{ mt: 1, display: "block", position: "static", "&::after": { content: '""', position: "absolute", inset: 0 } }}
+        >
           <Typography level="h3" fontSize="lg">
             {post.frontmatter.title}
           </Typography>
@@ -61,11 +77,11 @@ const PostCard: FC<{ post: MdxListItem; fill?: boolean }> = ({ post, fill = fals
         }}
       >
         {post.readTime && (
-          <Typography level="body-xs" sx={{ color: "neutral.500" }}>
+          <Typography level="body-xs">
             {post.readTime.text}
           </Typography>
         )}
-        <Button component={RemixLink} to={`/posts/${post.slug}`} variant="plain" color="primary" size="sm" sx={{ ml: "auto", "&:hover": { backgroundColor: "rgba(201, 122, 88, 0.12)" } }}>
+        <Button component={RemixLink} to={`/posts/${post.slug}`} variant="plain" color="primary" size="sm" sx={{ ml: "auto", position: "relative", zIndex: 1, "&:hover": { backgroundColor: "rgba(201, 122, 88, 0.12)" } }}>
           Read more
         </Button>
       </Stack>

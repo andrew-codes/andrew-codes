@@ -1,5 +1,31 @@
 import { extendTheme } from "@mui/joy/styles"
 
+// A card is raised under a mouse, and while the keyboard is inside it. A tap does not count as a mouse, so it leaves no card raised.
+const mouse = "@media (hover: hover) and (pointer: fine)"
+const keyboardInside = "&:has(:focus-visible)"
+
+// The light line around a card is what shows it on the dark page. A black shadow alone hardly does.
+const restingShadow = "0 -1px 0 rgba(240, 237, 228, 0.12), 0 0 0 1px rgba(158, 155, 145, 0.17), 0 1px 2px rgba(0, 0, 0, 0.45), 0 6px 18px rgba(0, 0, 0, 0.5)"
+const raisedShadow = "0 -1px 0 rgba(240, 237, 228, 0.27), 0 0 0 1px rgba(158, 155, 145, 0.39), 0 1px 2px rgba(0, 0, 0, 0.63), 0 13px 32px rgba(0, 0, 0, 0.7)"
+
+// Post cards and recommendations ask for depth with this class. Other cards, such as around a post's text or a contact link, stay flat.
+const cardWithDepth = "card-depth"
+const cardDepth = {
+  // Keeps what is stacked inside a card from cutting through a neighbor's shadow.
+  isolation: "isolate",
+  transition: "box-shadow 180ms, transform 180ms",
+  "@media (prefers-reduced-motion: reduce)": { transition: "none" },
+  "@media screen": {
+    boxShadow: restingShadow,
+    [mouse]: { "&:hover": { boxShadow: raisedShadow } },
+    [keyboardInside]: { boxShadow: raisedShadow },
+  },
+  // The theme's tint behind a plain button leaves its usual color too faint on a card.
+  "& .MuiButton-variantPlain:hover": { color: "#d08e70" },
+  // Also for a press without hover, as on a touch screen, where the theme's own pressed fill is a light blue.
+  "& .MuiButton-variantPlain:active": { color: "#d08e70", backgroundColor: "rgba(201, 122, 88, 0.16)" },
+} as const
+
 const theme = extendTheme({
   colorSchemes: {
     dark: {
@@ -82,6 +108,7 @@ const theme = extendTheme({
       styleOverrides: {
         root: {
           border: "none",
+          [`&.${cardWithDepth}`]: cardDepth,
         },
       },
     },
@@ -100,8 +127,9 @@ const theme = extendTheme({
           "&:hover": {
             color: "#c97a58",
           },
+          // Not the darker orange, which is too faint to read on a card or a page.
           "&:active": {
-            color: "#b85c38",
+            color: "#c97a58",
           },
         },
       },
@@ -154,3 +182,4 @@ const theme = extendTheme({
 })
 
 export default theme
+export { cardWithDepth, keyboardInside, mouse }

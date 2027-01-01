@@ -112,7 +112,7 @@ const PostRoute = () => {
                   </time>
                 )}
                 {!!readTime && (
-                  <Typography level="body-xs" sx={{ color: "neutral.500" }}>
+                  <Typography level="body-xs">
                     {readTime.text}
                   </Typography>
                 )}

@@ -59,7 +59,8 @@ describe("primary navigation", () => {
   it("navigates from an article to a different article via a shared tag, then back to the first article", () => {
     cy.visit("/")
 
-    cy.contains("h2", "Latest Posts").closest("section").find(".MuiTypography-h3").first().click()
+    // The link covers its whole card, so a press on the title lands on the link and not on the title's own element.
+    cy.contains("h2", "Latest Posts").closest("section").find("a[href^='/posts/']").first().click()
 
     cy.location("pathname").should("match", /^\/posts\/.+/)
     cy.get("article h2")
