@@ -16,9 +16,10 @@ import { readMigrations } from "./wallet-harness"
 //
 // 1. A phone is signalled only when the live card's details differ from those it
 //    was last told, or the site has since handed it others, or may have: a
-//    download names no phone. A phone that has not asked what changed for the
-//    live card since its latest signal is also signalled again, at most once for
-//    each of 1, 6 and 24 hours after that card was first sent.
+//    download names no phone. A phone that was signalled about the live card and
+//    has not asked what changed for it since the first such signal is also
+//    signalled again, at most once for each of 1, 6 and 24 hours after that card
+//    was first sent, and only within the hour from then.
 // 2. Every phone signed up when new details go live is told, whatever fails,
 //    repeats or stops, or the status says that sending failed. A phone the site
 //    handed a card is corrected too when that card is taken back.
@@ -26,8 +27,8 @@ import { readMigrations } from "./wallet-harness"
 //    serves the card everyone was told about.
 // 4. A phone is removed only when it asks, or Apple says the card is not on it.
 // 5. The status says done only when every registered phone has asked for the
-//    live card since its latest signal, or none is registered. Once they all
-//    have and Apple took every signal, it does say done.
+//    live card since its first signal for it, or none is registered. Once they
+//    all have and Apple took every signal, it does say done.
 //
 // From every state that a sequence of up to DEPTH - 1 of the events below can
 // reach, every event runs against the real handlers on SQLite, the engine inside
@@ -46,8 +47,12 @@ const DEPTH = 8
 const DEPTH_WITH_REPEATS = 6
 const NOW = 1_798_700_000
 const DAY = 86_400
-// How long ago the card was first sent: before any repeat, and at each.
-const AGES = [0, 60 * 60, 6 * 60 * 60, DAY]
+const HOUR = 60 * 60
+// How long ago the card was first sent: before any repeat, as each falls due,
+// and after each one's hour.
+const AGES = [0, HOUR, 3 * HOUR, 6 * HOUR, 8 * HOUR, DAY, 2 * DAY]
+// The ages at which a repeat falls due, by their place above.
+const DUE = [1, 3, 5]
 const DEVICES = ["a1".repeat(16), "b2".repeat(16)]
 const tokenOf = (device: string) => device.repeat(2)
 
@@ -57,13 +62,14 @@ type Apple = "accepted" | "unheard" | "refused" | "lost" | "no answer" | "gone" 
 // What the phone and Apple know, which the Worker cannot see. "told" is what
 // Apple accepted a signal for, or what everyone had when the phone signed up.
 // "hasOther" says that the site handed it a card other than that. "isSpared"
-// says that it has had the one extra signal the last download allows. "asked" is
-// the live card it asked about since its latest signal. "isOwed" says that a
-// repeat fell due for it, and "isUnheard" that Apple took a signal it never got
-// and it has downloaded nothing since. Asking alone does not give it the card.
-type Phone = { told: string; holds: Version; hasOther: boolean; isSpared?: boolean; asked?: Version; isOwed?: boolean; isUnheard?: boolean }
-type Row = { device_id: string; told: string | null; served: string | null; asked: string | null }
-type Signal = { seen: string | null; told: string | null; target: string | null; handed: string | null; recalled: "none" | "recent" | "old"; age: "none" | "fresh" | "a day"; failed: number; isBusy: boolean; sent: number | null; repeats: number }
+// says that it has had the one extra signal the last download allows. "signalled"
+// is the card of its first signal for a card, until it is handed another one,
+// "asked" the live card it asked about since, and "repeats" which of that card's
+// repeats it has had. "isUnheard" says that Apple took a signal it never got and
+// it has downloaded nothing since. Asking alone does not give it the card.
+type Phone = { told: string; holds: Version; hasOther: boolean; isSpared?: boolean; signalled?: Version; asked?: Version; repeats?: number[]; isUnheard?: boolean }
+type Row = { device_id: string; told: string | null; served: string | null; asked: string | null; signalled: string | null; repeated: number }
+type Signal = { seen: string | null; told: string | null; target: string | null; handed: string | null; recalled: "none" | "recent" | "old"; age: "none" | "fresh" | "a day"; failed: number; isBusy: boolean; sentCard: string | null; sent: number | null; repeats: number }
 // "out" is what has been downloaded without the site knowing by which phone,
 // "both" for more than one. Once it is not the live card, each phone may be
 // signalled for it, until Apple has accepted one such signal.
@@ -128,10 +134,21 @@ const env: WalletEnv & SignalEnv = {
       const device = DEVICES.find((candidate) => url.endsWith(tokenOf(candidate)))!
       const live = sending
       asked.push(device)
-      delete state.phones[device].asked
       // Rule 1.
-      const isExtra = !state.phones[device].hasOther && state.phones[device].told === details[live]
-      if (isExtra && !state.phones[device].isOwed && ((state.out ?? live) === live || state.phones[device].isSpared)) needless.push(device)
+      const contacted = state.phones[device]
+      const isNeeded = contacted.hasOther || contacted.told !== details[live]
+      const isExtra = !isNeeded && (state.out ?? live) !== live && !contacted.isSpared
+      const isRepeat = !isNeeded && !isExtra
+      if (isRepeat) {
+        const { sent_at } = query("SELECT sent_at FROM card_signal").get() as { sent_at: number | null }
+        const slot = DUE.findIndex((due) => sent_at !== null && NOW - sent_at >= AGES[due] && NOW - sent_at < AGES[due] + HOUR)
+        if (contacted.signalled !== live || contacted.asked === live || slot < 0 || contacted.repeats?.includes(slot)) needless.push(device)
+        contacted.repeats = [...(contacted.repeats ?? []), slot]
+      } else if (contacted.signalled !== live) {
+        contacted.signalled = live
+        delete contacted.asked
+        delete contacted.repeats
+      }
       const answered = apple
       const before = state.phones[device]
       if (meanwhile) {
@@ -162,9 +179,10 @@ const env: WalletEnv & SignalEnv = {
         if (state.live === "unreadable" && state.phones[device]) state.phones[device].holds = live
         apple = answered
       }
-      // Read last: the phone may have been added again, or removed, by now.
+      // Read last: the phone may have been added again, or removed, by now. The
+      // answer to a repeat settles nothing.
       const now = state.phones[device]
-      if (now) {
+      if (now && !isRepeat) {
         const isSameRow = now === before
         // Accepting settles what the phone has only if it fetched what was sent.
         const isAccepted = answered === "accepted" || answered === "unheard"
@@ -173,7 +191,6 @@ const env: WalletEnv & SignalEnv = {
         const hasOther = !isConfirmed && (now.hasOther || (isSameRow && now.holds !== live))
         const isSpared = now.isSpared || (isConfirmed && isExtra)
         state.phones[device] = { ...now, told: isConfirmed ? details[live] : now.told, hasOther, ...(isSpared && { isSpared }) }
-        if (isAccepted && isSameRow) delete state.phones[device].isOwed
       }
       if (answered === "no answer") throw new Error("no answer")
       return new Response(null)
@@ -196,7 +213,8 @@ const addCard = async (device: string) => {
   const { told: everyone } = query("SELECT told FROM card_signal").get() as { told: string }
   const before = state.phones[device]
   const told = known ? before.told : everyone
-  state.phones[device] = { told, holds: state.live, hasOther: (known && before.hasOther) || details[state.live] !== told, ...(known && before.asked && { asked: before.asked }), ...(known && before.isOwed && { isOwed: true }) }
+  const signalled = known && before.signalled === state.live ? before.signalled : undefined
+  state.phones[device] = { told, holds: state.live, hasOther: (known && before.hasOther) || details[state.live] !== told, ...(signalled && { signalled }), ...(known && before.asked && { asked: before.asked }), ...(known && before.repeats && { repeats: before.repeats }) }
 }
 // Wallet asks what changed, and is named the live card. It is the same phone
 // afterwards, so it is changed in place.
@@ -206,6 +224,7 @@ const askWhatChanged = async (device: string) => {
   if (answered.status !== 200 || !phone) return
   const live = state.live as Version
   phone.asked = live
+  if (phone.signalled !== live) delete phone.signalled
   if (details[live] !== phone.told) phone.hasOther = true
 }
 // The download names no phone. What a phone holds comes from the bytes it was
@@ -233,9 +252,9 @@ const removeCard = async (device: string) => {
 
 const write = (next: State) => {
   state = structuredClone(next)
-  const { seen, told, target, handed, recalled, age, failed, isBusy, sent, repeats } = next.signal
+  const { seen, told, target, handed, recalled, age, failed, isBusy, sentCard, sent, repeats } = next.signal
   const code = (version: string | null) => (version !== null && version in details ? details[version as Version] : version)
-  query("UPDATE card_signal SET seen = ?, told = ?, target = ?, handed = ?, recalled = ?, since = ?, failed = ?, busy_until = ?, sent_at = ?, repeats = ?, last_tried = ''").run(
+  query("UPDATE card_signal SET seen = ?, told = ?, target = ?, handed = ?, recalled = ?, since = ?, failed = ?, busy_until = ?, sent_card = ?, sent_at = ?, repeats = ?, last_tried = ''").run(
     code(seen),
     code(told),
     code(target),
@@ -244,18 +263,19 @@ const write = (next: State) => {
     age === "none" ? null : age === "fresh" ? NOW : NOW - DAY,
     failed,
     isBusy ? NOW + 600 : 0,
+    code(sentCard),
     sent === null ? null : NOW - AGES[sent],
     repeats,
   )
   query("DELETE FROM registrations").run()
   // The day's limit on registrations has its own rules.
   query("UPDATE registration_totals SET written = 0").run()
-  const insert = query("INSERT INTO registrations (device_id, push_token, generation, told, served, asked) VALUES (?, ?, ?, ?, ?, ?)")
-  for (const row of next.rows) insert.run(row.device_id, tokenOf(row.device_id), `before-${row.device_id}`, code(row.told), code(row.served), code(row.asked))
+  const insert = query("INSERT INTO registrations (device_id, push_token, generation, told, served, asked, signalled, repeated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+  for (const row of next.rows) insert.run(row.device_id, tokenOf(row.device_id), `before-${row.device_id}`, code(row.told), code(row.served), code(row.asked), code(row.signalled), row.repeated)
   for (const phone of Object.values(state.phones)) phone.told = code(phone.told)!
 }
 const readAll = (): State => {
-  const signal = query("SELECT seen, told, target, handed, recalled, since, failed, busy_until, sent_at, repeats FROM card_signal").get() as Record<string, number & string>
+  const signal = query("SELECT seen, told, target, handed, recalled, since, failed, busy_until, sent_card, sent_at, repeats FROM card_signal").get() as Record<string, number & string>
   return {
     live: state.live,
     read: state.read,
@@ -270,10 +290,11 @@ const readAll = (): State => {
       age: signal.since === null ? "none" : NOW - signal.since >= DAY ? "a day" : "fresh",
       failed: signal.failed,
       isBusy: signal.busy_until > NOW,
+      sentCard: versionOf(signal.sent_card),
       sent: signal.sent_at === null ? null : AGES.filter((age) => NOW - signal.sent_at >= age).length - 1,
       repeats: signal.repeats,
     },
-    rows: (query("SELECT device_id, told, served, asked FROM registrations ORDER BY device_id").all() as Record<string, string>[]).map((row) => ({ device_id: row.device_id, told: versionOf(row.told), served: versionOf(row.served), asked: versionOf(row.asked) })),
+    rows: (query("SELECT device_id, told, served, asked, signalled, repeated FROM registrations ORDER BY device_id").all() as Row[]).map((row) => ({ device_id: row.device_id, told: versionOf(row.told), served: versionOf(row.served), asked: versionOf(row.asked), signalled: versionOf(row.signalled), repeated: row.repeated })),
     phones: Object.fromEntries(DEVICES.filter((device) => state.phones[device]).map((device) => [device, { ...state.phones[device], told: versionOf(state.phones[device].told)! }])),
   }
 }
@@ -284,8 +305,8 @@ const read = (): State => {
   return {
     ...all,
     signal: { ...all.signal, sent: null, repeats: 0 },
-    rows: all.rows.map((row) => ({ ...row, asked: null })),
-    phones: Object.fromEntries(Object.entries(all.phones).map(([device, { asked: _asked, isOwed: _owed, ...phone }]) => [device, phone])),
+    rows: all.rows.map((row) => ({ ...row, asked: null, signalled: null, repeated: 0 })),
+    phones: Object.fromEntries(Object.entries(all.phones).map(([device, { signalled: _signalled, asked: _asked, repeats: _repeats, ...phone }]) => [device, phone])),
   }
 }
 
@@ -299,12 +320,22 @@ const check = async (answer: Apple = "accepted", during?: () => Promise<void> | 
   const before = query("SELECT device_id FROM registrations").all().length
   const first = state.live
   const isHeld = (query("SELECT busy_until FROM card_signal").get() as { busy_until: number }).busy_until > NOW
-  // A repeat falls due for every phone that was told and has not asked since,
-  // unless Apple has by then refused for the 24 hours after which sending stops.
+  // A repeat falls due for every phone that was signalled about the live card
+  // and has not asked since, unless a download may have it signalled anyway.
   const { signal } = read()
-  const isRepeatDue = !isHeld && first !== "unreadable" && first === state.read && first === signal.target && !signal.failed && signal.age !== "a day" && (signal.sent ?? 0) > signal.repeats
-  const owed = isRepeatDue ? DEVICES.filter((device) => state.phones[device]?.told === details[first as Version] && state.phones[device].asked !== first) : []
-  for (const device of owed) state.phones[device].isOwed = true
+  const slot = signal.sent === null ? -1 : DUE.indexOf(signal.sent)
+  const isRepeatDue = !isHeld && first !== "unreadable" && first === state.read && first === signal.target && first === signal.sentCard && slot >= 0 && signal.repeats <= slot && (state.out ?? first) === first
+  const owed = !isRepeatDue
+    ? []
+    : DEVICES.filter((device) => {
+        const phone = state.phones[device]
+        return phone?.signalled === first && phone.told === details[first as Version] && !phone.hasOther && phone.asked !== first && !phone.repeats?.includes(slot)
+      })
+  // A card the Worker before this one sent has no time yet. As this run gives it
+  // one, every phone told of it counts as signalled.
+  if (!isHeld && first !== "unreadable" && first === state.read && first === signal.target && signal.sentCard !== first) {
+    for (const phone of Object.values(state.phones)) if (phone.told === details[first] && !phone.hasOther) Object.assign(phone, { signalled: first })
+  }
   isChecking = true
   try {
     await signalWalletCards(env)
@@ -371,9 +402,17 @@ const events: Event[] = [
     name: "the next repeat falls due",
     act: () => {
       const { sent } = read().signal
-      query("UPDATE card_signal SET sent_at = ?").run(NOW - AGES[sent! + 1])
+      query("UPDATE card_signal SET sent_at = ?, busy_until = 0").run(NOW - AGES[DUE.find((due) => due > sent!)!])
     },
-    isRepeat: (before) => before.signal.sent === null || before.signal.sent === AGES.length - 1,
+    isRepeat: (before) => before.signal.sent === null || before.signal.sent >= DUE.at(-1)!,
+  },
+  {
+    name: "a repeat's hour passes with no check",
+    act: () => {
+      const { sent } = read().signal
+      query("UPDATE card_signal SET sent_at = ?, busy_until = 0").run(NOW - AGES[sent! + 1])
+    },
+    isRepeat: (before) => before.signal.sent === null || !DUE.includes(before.signal.sent),
   },
   // Rule 3.
   ...[
@@ -434,15 +473,15 @@ describe("rules for signalling a changed card, in every order", () => {
     ["rules 1 to 5, with repeats", true, DEPTH_WITH_REPEATS],
   ])("hold from every state that deploys, checks, phones and failures can reach: %s", async (_name, isWithRepeats, deepest) => {
     withRepeats = isWithRepeats
-    const taken_in = events.filter(({ name }) => withRepeats || (name !== "check: unheard" && name !== "the next repeat falls due"))
-    const nothingKnown: Signal = { seen: null, told: null, target: null, handed: null, recalled: "none", age: "none", failed: 0, isBusy: false, sent: null, repeats: 0 }
+    const taken_in = events.filter(({ name }) => withRepeats || (name !== "check: unheard" && name !== "the next repeat falls due" && name !== "a repeat's hour passes with no check"))
+    const nothingKnown: Signal = { seen: null, told: null, target: null, handed: null, recalled: "none", age: "none", failed: 0, isBusy: false, sentCard: null, sent: null, repeats: 0 }
     // As it ships: phones stored by the Worker before, which keeps no marks.
     const starts: State[] = [[], DEVICES.slice(0, 1), DEVICES].map((devices) => ({
       live: "today",
       read: "today",
       standing: "today",
       signal: nothingKnown,
-      rows: devices.map((device_id) => ({ device_id, told: null, served: null, asked: null })),
+      rows: devices.map((device_id) => ({ device_id, told: null, served: null, asked: null, signalled: null, repeated: 0 })),
       phones: Object.fromEntries(devices.map((device) => [device, { told: "today", holds: "today" as const, hasOther: false }])),
     }))
     // The first check comes before any other deploy.
@@ -453,9 +492,18 @@ describe("rules for signalling a changed card, in every order", () => {
       expect(asked).toEqual([])
       const adopted = read()
       reached.set(JSON.stringify(adopted), adopted)
-      // And as the migration that brought repeats left a card sent before it.
-      const migrated = { ...adopted, signal: { ...adopted.signal, sent: 0 } }
-      if (withRepeats) reached.set(JSON.stringify(migrated), migrated)
+      if (!withRepeats) continue
+      // A card the Worker before this one sent, which kept no time for it: its
+      // phones count as signalled.
+      const sentBefore = { ...adopted, signal: { ...adopted.signal, sentCard: null }, phones: Object.fromEntries(Object.entries(adopted.phones).map(([device, phone]) => [device, { ...phone, signalled: "today" as const }])) }
+      reached.set(JSON.stringify(sentBefore), sentBefore)
+      // And a change whose signals Apple took and no phone got, from which every
+      // repeat is within reach.
+      deploy("next")()
+      await check()
+      await check("unheard")
+      const unheard = read()
+      reached.set(JSON.stringify(unheard), unheard)
     }
 
     // A Map also visits what is added while it is read, in the order of the
@@ -475,7 +523,7 @@ describe("rules for signalling a changed card, in every order", () => {
         }
         if (name === "check: accepted") asksApple = asked.length > 0
         const after = read()
-        expect(after.signal.repeats).toBeLessThan(AGES.length)
+        expect(after.signal.repeats).toBeLessThanOrEqual(DUE.length)
         // Rule 5. Asked only when a phone has still to hear, the one case "done"
         // would be wrong.
         if (after.rows.some((row) => row.served !== null || (row.told ?? after.signal.told) !== after.live || (withRepeats && after.phones[row.device_id]?.asked !== after.live))) {
@@ -514,7 +562,8 @@ describe("rules for signalling a changed card, in every order", () => {
     expect(states.some(({ signal }) => signal.failed === 1)).toBe(true)
     expect(states.some(({ signal }) => signal.handed !== null)).toBe(true)
     if (!withRepeats) return
-    expect(states.some(({ signal }) => signal.repeats === AGES.length - 1)).toBe(true)
+    expect(states.some(({ signal }) => signal.repeats === DUE.length)).toBe(true)
+    expect(states.some(({ phones }) => Object.values(phones).some((phone) => phone.repeats?.length === DUE.length))).toBe(true)
     expect(states.some(({ phones }) => Object.values(phones).some((phone) => phone.isUnheard))).toBe(true)
     expect(states.some(({ signal }) => signal.told === "next")).toBe(true)
     expect(states.some(({ signal, rows }) => signal.told === "today" && signal.target === "today" && rows.some((row) => row.told === "next"))).toBe(true)
