@@ -220,7 +220,7 @@ const softText = { m: 0, color: soft, fontSize: "0.875rem" } as const
 
 const walletNote = { ...softText, px: 2, py: 0.5 } as const
 // Tall enough to tap. The link's own pressed color is too faint on the palette's background.
-const walletNoteLink = { display: "inline-flex", alignItems: "center", minHeight: 44, "&:active": { color: "#e9a386" } } as const
+const walletNoteLink = { display: "inline-flex", alignItems: "center", minHeight: 44, fontSize: "inherit", "&:active": { color: "#e9a386" } } as const
 
 const who = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2, overflowWrap: "anywhere" } as const
 const portrait = { borderRadius: "50%", objectFit: "cover", border: "2px solid #b85c38", p: "2px", flexShrink: 0, maxWidth: "100%" } as const
