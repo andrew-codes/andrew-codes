@@ -6,7 +6,7 @@ const genericPhrases = ["click here", "click this", "go", "here", "information",
 
 describe("every built page", () => {
   // Read from the page as the browser shows it: a landmark can be hidden, and so can the words that make a link descriptive.
-  it("has one main landmark around its content, and no link whose text is only a generic phrase", () => {
+  it("has one main landmark below its banner, and no link whose text is only a generic phrase", () => {
     const problems: string[] = []
 
     sitePages().then((paths) => {
@@ -17,8 +17,14 @@ describe("every built page", () => {
         namesOf("main").then((landmarks) => {
           if (landmarks.length !== 1) problems.push(`${path}: ${landmarks.length} main landmarks`)
         })
+        // A page's header is a banner only outside the main landmark. The card page has no header.
+        namesOf("banner").then((landmarks) => {
+          const expected = path === "/connect" ? 0 : 1
+          if (landmarks.length !== expected) problems.push(`${path}: ${landmarks.length} banners, not ${expected}`)
+        })
         cy.document().then((page) => {
-          if (page.querySelectorAll("main h1").length !== 1) problems.push(`${path}: the heading is not in the main landmark`)
+          if (!page.querySelector("main :is(h1, h2)")) problems.push(`${path}: no heading in the main landmark`)
+          if (page.querySelector(":is(h1, h2):not(main *, header *)")) problems.push(`${path}: a heading outside the banner and the main landmark`)
           if (page.querySelector("main [data-sticky-header]")) problems.push(`${path}: the sticky header is in the main landmark`)
 
           const links = Array.from(page.querySelectorAll<HTMLElement>("a[href]"), (link) => ({ text: link.innerText.replace(/\s+/g, " ").trim(), href: link.getAttribute("href") }))

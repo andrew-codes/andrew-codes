@@ -65,14 +65,16 @@ const TagsRoute = () => {
         </Typography>
         <CallToAction />
       </PageHeader>
-      <Section cards>
-        <SectionHeader title={`Posts tagged ${topic.label}`} />
-        <Stack direction="row" flexWrap="wrap" gap={2}>
-          {posts.map((post) => (
-            <PostCard key={post.slug} post={post} />
-          ))}
-        </Stack>
-      </Section>
+      <Stack component="main" direction="column" spacing={4}>
+        <Section cards>
+          <SectionHeader title={`Posts tagged ${topic.label}`} />
+          <Stack direction="row" flexWrap="wrap" gap={2}>
+            {posts.map((post) => (
+              <PostCard key={post.slug} post={post} />
+            ))}
+          </Stack>
+        </Section>
+      </Stack>
     </Stack>
   )
 }

@@ -39,16 +39,18 @@ const PrivacyRoute = () => (
       </Typography>
       <CallToAction />
     </Stack>
-    {privacyTopics.map(({ title, paragraphs }) => (
-      <Section key={title}>
-        <SectionHeader title={title} />
-        <Stack spacing={2} sx={{ pt: 1 }}>
-          {paragraphs.map((paragraph) => (
-            <Typography key={paragraph}>{paragraph}</Typography>
-          ))}
-        </Stack>
-      </Section>
-    ))}
+    <Stack component="main" direction="column" spacing={4}>
+      {privacyTopics.map(({ title, paragraphs }) => (
+        <Section key={title}>
+          <SectionHeader title={title} />
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {paragraphs.map((paragraph) => (
+              <Typography key={paragraph}>{paragraph}</Typography>
+            ))}
+          </Stack>
+        </Section>
+      ))}
+    </Stack>
   </Stack>
 )
 

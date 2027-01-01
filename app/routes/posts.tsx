@@ -54,43 +54,45 @@ const PostsRoute = () => {
         <CallToAction />
       </PageHeader>
 
-      {!isPostPage && (
-        <>
-          <Section cards>
-            <SectionHeader title="Featured" />
-            <Stack
-              direction="row"
-              flexWrap="wrap"
-              gap={2}
-              justifyContent="space-between"
-            >
-              {posts
-                .filter((post) => post.frontmatter.featured)
-                .slice(0, 3)
-                .map((post) => (
+      <Stack component="main" direction="column" spacing={4}>
+        {!isPostPage && (
+          <>
+            <Section cards>
+              <SectionHeader title="Featured" />
+              <Stack
+                direction="row"
+                flexWrap="wrap"
+                gap={2}
+                justifyContent="space-between"
+              >
+                {posts
+                  .filter((post) => post.frontmatter.featured)
+                  .slice(0, 3)
+                  .map((post) => (
+                    <PostCard key={post.slug} post={post} />
+                  ))}
+              </Stack>
+            </Section>
+            <Divider />
+            <Section cards>
+              <SectionHeader title="All" />
+              <Stack
+                direction="row"
+                flexWrap="wrap"
+                gap={2}
+                justifyContent="space-between"
+              >
+                {posts.map((post) => (
                   <PostCard key={post.slug} post={post} />
                 ))}
-            </Stack>
-          </Section>
-          <Divider />
-          <Section cards>
-            <SectionHeader title="All" />
-            <Stack
-              direction="row"
-              flexWrap="wrap"
-              gap={2}
-              justifyContent="space-between"
-            >
-              {posts.map((post) => (
-                <PostCard key={post.slug} post={post} />
-              ))}
-            </Stack>
-          </Section>
-        </>
-      )}
-      <Box>
-        <Outlet />
-      </Box>
+              </Stack>
+            </Section>
+          </>
+        )}
+        <Box>
+          <Outlet />
+        </Box>
+      </Stack>
     </Stack>
   )
 }

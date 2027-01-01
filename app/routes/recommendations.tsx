@@ -56,15 +56,17 @@ const RecommendationsRoute = () => {
         </Typography>
         <CallToAction />
       </PageHeader>
-      <Section cards>
-        <SectionHeader title="Recommendations" fitScreen />
-        <Stack direction="column" spacing={2}>
-          {displayed.map((recommendation) => (
-            // A search result's address asks for the whole text. A plain #id link only goes to the card.
-            <RecommendationCard key={recommendation.id} recommendation={recommendation} openKey={hydrated && query.get("open") === recommendation.id ? location.key : undefined} />
-          ))}
-        </Stack>
-      </Section>
+      <Stack component="main" direction="column" spacing={4}>
+        <Section cards>
+          <SectionHeader title="Recommendations" fitScreen />
+          <Stack direction="column" spacing={2}>
+            {displayed.map((recommendation) => (
+              // A search result's address asks for the whole text. A plain #id link only goes to the card.
+              <RecommendationCard key={recommendation.id} recommendation={recommendation} openKey={hydrated && query.get("open") === recommendation.id ? location.key : undefined} />
+            ))}
+          </Stack>
+        </Section>
+      </Stack>
     </Stack>
   )
 }
