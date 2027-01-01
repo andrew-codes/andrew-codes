@@ -7,12 +7,13 @@ import focusRecommendation from "../libs/recommendations/focus"
 import useHydrated from "../libs/use-hydrated"
 import RecommendationCard from "./RecommendationCard"
 
-// The browser's own scroll restoration runs after load, over a reader who has
-// scrolled meanwhile, and by a card that the featured order is about to move.
-// <ScrollRestoration> restores from its own record without it.
-const restoreOnce = `if(location.hash&&location.search.includes("priority=featured"))history.scrollRestoration="manual";`
 // Places the cards as soon as the browser has parsed them, before it paints them.
-const placeBeforeScriptsLoad = `${restoreOnce}(${watchColumns})(document.currentScript.previousElementSibling,${placeColumns})`
+const placeBeforeScriptsLoad = `(${watchColumns})(document.currentScript.previousElementSibling,${placeColumns})`
+// For a featured-order address that names a card, the browser's own scroll
+// restoration runs after load, over a reader who has scrolled meanwhile, and by
+// a card that the order is about to move. <ScrollRestoration> restores from its
+// own record, so the browser's is turned off only when that record has the place.
+const restoreOnce = `if(new URLSearchParams(location.search).get("priority")==="featured"&&document.getElementById(location.hash.slice(1))?.hasAttribute("data-recommendation"))try{if(typeof JSON.parse(sessionStorage.getItem("react-router-scroll-positions"))[history.state.key]==="number")history.scrollRestoration="manual"}catch{}`
 
 // Two columns from a 768px window, a scrollbar's width included, unless large
 // text leaves the list too few rem. The grid and the placed cards end together.
@@ -82,7 +83,7 @@ const RecommendationList: FC<{
           <RecommendationCard key={recommendation.id} recommendation={recommendation} linked={hydrated && hash === `#${recommendation.id}`} href={linksTo && `${linksTo}#${recommendation.id}`} />
         ))}
       </Box>
-      {!hydrated && <script dangerouslySetInnerHTML={{ __html: placeBeforeScriptsLoad }} />}
+      {!hydrated && <script dangerouslySetInnerHTML={{ __html: linksTo ? placeBeforeScriptsLoad : `${placeBeforeScriptsLoad};${restoreOnce}` }} />}
     </Box>
   )
 }

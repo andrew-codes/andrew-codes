@@ -169,6 +169,46 @@ describe("recommendations page", () => {
     }
   })
 
+  // Runs `read` on the next page load, before the app's scripts have hydrated it.
+  // Registered in the command queue, so that it does not catch an earlier visit.
+  const beforeHydration = (read: (page: Window) => void) => cy.then(() => void cy.once("window:before:load", (page) => page.document.addEventListener("DOMContentLoaded", () => read(page))))
+
+  // The browser keeps its own restoration everywhere but where it loses the reader's place.
+  it("turns off the browser's own restoration only for a featured-order card that is reloaded", () => {
+    cy.viewport(1440, 900)
+    for (const [address, expected] of [
+      ["/recommendations?priority=featured#walker-smith", "manual"],
+      ["/recommendations?priority=featured#nobody", "auto"],
+      ["/recommendations?priority=featured-old#walker-smith", "auto"],
+      ["/recommendations#walker-smith", "auto"],
+      ["/?priority=featured#walker-smith", "auto"],
+    ]) {
+      cy.visit(address)
+      cy.get(".MuiCard-root h3").should("exist")
+      cy.document().its("fonts.status").should("equal", "loaded")
+      // Only a hydrated page records its scroll position as it is left.
+      cy.wait(500)
+      let found = ""
+      beforeHydration((page) => (found = page.history.scrollRestoration))
+      cy.reload()
+      cy.get(".MuiCard-root h3").should(() => expect(found, address).to.equal(expected))
+    }
+  })
+
+  it("does not move a reader back who scrolls while a featured link reloads", () => {
+    cy.viewport(1440, 900)
+    const settled = () => cy.get(".MuiCard-root h3").first().should("have.text", "Denise Architetto")
+    cy.visit("/recommendations?priority=featured#walker-smith")
+    settled()
+    cy.window().then((page) => page.scrollTo({ top: 600, behavior: "instant" }))
+    beforeHydration((page) => page.scrollTo({ top: 1500, behavior: "instant" }))
+    cy.reload()
+    settled()
+    cy.wait(500)
+    // The new order can carry the place along with the cards, but never back.
+    cy.window().its("scrollY").should("not.be.closeTo", 600, 100)
+  })
+
   // Asked for: every published address reaches its own card, which gets a ring.
   it("rings the card that the address names, below the sticky header", () => {
     cy.viewport(1440, 900)

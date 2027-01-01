@@ -18,7 +18,7 @@ import { STICKY_HEADER_HEIGHT } from "./StickyHeader"
 const phoneOrTouchScreen = "@media (max-width: 599.95px), (pointer: coarse), (hover: none)"
 // A card this wide has room for the author beside the text.
 const wideCard = "@container (min-width: 50rem)"
-// The link's target on a phone. It reaches past the line and the card's edge, and takes no height.
+// The link's target on a phone. It reaches past the line into the card's padding, and takes no height.
 const phoneTarget = { flex: "none", width: "44px", height: "44px", margin: "-12px -12px -12px auto" }
 
 const Recommendation: FC<

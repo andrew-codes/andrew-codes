@@ -106,7 +106,7 @@ const watchColumns = (list: Watched, place: typeof placeColumns) => {
     view.removeEventListener("scroll", note)
     // When a reload is then put in a new order, the browser's jump to the card can
     // override the saved position. A reader who has scrolled since is at neither.
-    const back = reordering && view.location.hash ? saved() : undefined
+    const back = reordering && linked() ? saved() : undefined
     return (answer = { there: atTheLink() || (back !== undefined && Math.abs(view.scrollY - back) < 2), back })
   }
   return () => void list.stopColumns!()
