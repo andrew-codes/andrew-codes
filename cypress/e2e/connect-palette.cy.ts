@@ -410,6 +410,29 @@ describe("Connect in Menu", () => {
       setBrowserTextSize(16)
     })
 
+    it("shows every row's second line whole on a 320px screen at 48px text", () => {
+      setBrowserTextSize(48)
+      cy.viewport(320, 690)
+      visitAs("/#connect", IPHONE)
+
+      cy.get("html").should("have.css", "font-size", "48px")
+      titles().should("have.length", rows.length)
+      palette()
+        .find('[role="option"]')
+        .should(($rows) => {
+          for (const row of Array.from($rows)) {
+            const title = row.querySelector("span > span")!.textContent
+            const line = row.querySelector("small")!
+            const { left, right } = line.getBoundingClientRect()
+            expect(line.textContent, `${title}: its line`).not.to.equal("")
+            expect(left, `${title}: inside the screen`).to.be.at.least(0)
+            expect(right, `${title}: inside the screen`).to.be.at.most(320)
+            expect(line.scrollWidth, `${title}: nothing cut off sideways`).to.be.at.most(line.clientWidth)
+            expect(line.scrollHeight, `${title}: nothing cut off below`).to.be.at.most(line.clientHeight)
+          }
+        })
+    })
+
     it("keeps the Wallet row and its line on a 320px screen at 48px text", () => {
       setBrowserTextSize(48)
       cy.viewport(320, 690)
