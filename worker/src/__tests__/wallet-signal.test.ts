@@ -170,13 +170,14 @@ type Statement = ReturnType<WalletDatabase["prepare"]>
 
 // The real check on the running Worker's database and card, run from here so
 // that a test can stop it at a statement or count what each one costs.
-const checkFromHere = async ({ before = () => {}, cost = () => {}, send }: { before?: (sql: string) => unknown; cost?: (meta: Meta) => void; send: SignalEnv["WALLET_SIGNAL"]["fetch"] }) => {
+const checkFromHere = async ({ before = () => {}, after = () => {}, cost = () => {}, send }: { before?: (sql: string) => unknown; after?: (sql: string) => unknown; cost?: (meta: Meta) => void; send: SignalEnv["WALLET_SIGNAL"]["fetch"] }) => {
   const { ASSETS, WALLET_DB } = worker.env()
   const watch = (sql: string, statement: Statement): Statement => {
     const run = async <Row>() => {
       await before(sql)
       const result = (await statement.run<Row>()) as { results: Row[]; meta: Meta }
       cost(result.meta)
+      await after(sql)
       return result
     }
     return { bind: (...values) => watch(sql, statement.bind(...values)), run, first: async <Row>() => (await run<Row>()).results[0] ?? null }
@@ -520,18 +521,34 @@ describe("after a deploy that changes what the card shows", () => {
     }
   })
 
-  // The queue is read, and only then is Apple asked.
-  it("signals a phone again that fetched a newer card after the check had read the queue", async () => {
+  // The queue is read, and only then is Apple asked. A fetch in between shows
+  // up as a download that names no phone, or, through the public link, only as a
+  // registration that the day's limit may refuse.
+  it.each([
+    [
+      "asked and downloaded",
+      async () => {
+        await askSite(whatChanged("phone-0"), serving(cards.third))
+        await download(serving(cards.third))
+      },
+    ],
+    [
+      "added its card again and was refused",
+      async () => {
+        await worker.run("UPDATE registration_totals SET day = date('now'), written = 1000000")
+        expect((await askSite(registrationOf("phone-0"), serving(cards.third), register(tokenOf(1)))).status).toBe(429)
+      },
+    ],
+  ])("signals a phone again that fetched a newer card after the check had read the queue, as it %s", async (_name, fetchNewer) => {
     await install(tokenOf(1))
     await deploy(cards.next)
     await check()
     let isFetched = false
     await checkFromHere({
-      before: async (sql) => {
-        if (isFetched || !sql.includes("since = coalesce(since")) return
+      after: async (sql) => {
+        if (isFetched || !sql.includes("WITH queue")) return
         isFetched = true
-        await askSite(whatChanged("phone-0"), serving(cards.third))
-        await download(serving(cards.third))
+        await fetchNewer()
       },
       send: async () => new Response(null),
     })
@@ -587,10 +604,14 @@ describe("after a deploy that changes what the card shows", () => {
 
   // The public link names no phone and Wallet's registration does, but a day's
   // limit can refuse it, which leaves the registration that is being signalled.
-  it("keeps the note of a card added while Apple was accepting, though the registration was refused", async () => {
+  it.each([
+    ["the first time", false],
+    ["again, after it was noted", true],
+  ])("keeps the note of a card added while Apple was accepting, though the registration was refused, %s", async (_name, isNoted) => {
     await install(tokenOf(1))
     await deploy(cards.next)
     await check()
+    if (isNoted) await askSite(whatChanged("phone-0"), serving(cards.third))
     let refused = 0
     await checkFromHere({
       send: async () => {

@@ -40,8 +40,7 @@ const KEEP_FOR_SECONDS = 30 * 24 * 60 * 60
 const GONE = ["410 Unregistered", "410 ExpiredToken", "400 BadDeviceToken", "400 DeviceTokenNotForTopic"]
 
 type Signal = { seen: string | null; told: string | null; target: string | null; handed: string | null; may_recall: number; since: number | null; failed: number; last_tried: string }
-// "rows" pairs each registration's generation with its note as read here.
-type Phone = { push_token: string; turn: string; rows: string }
+type Phone = { push_token: string; turn: string; generations: string }
 
 // Nothing when a card's bytes are not a card that can be read.
 const readDetails = async (card: ArrayBuffer) => {
@@ -99,25 +98,19 @@ const signalPhone = async (env: SignalEnv, token: string) => {
 }
 
 // Only the rows read before asking: a phone that registers meanwhile is new.
-const OF_THIS_ATTEMPT = "push_token = ?1 AND generation IN (SELECT value ->> 0 FROM json_each(?2))"
+const OF_THIS_ATTEMPT = "push_token = ?1 AND generation IN (SELECT value FROM json_each(?2))"
 
-const tell = async (env: SignalEnv, live: string, { push_token, rows }: Phone) => {
+const tell = async (env: SignalEnv, live: string, sends: number, { push_token, generations }: Phone) => {
   const answer = await signalPhone(env, push_token)
   const save = (sql: string, ...values: unknown[]) =>
     env.WALLET_DB.prepare(sql)
-      .bind(push_token, rows, ...values)
+      .bind(push_token, generations, ...values)
       .run()
   // Saved phone by phone, so a run that stops repeats at most what was in flight.
   if (answer === "gone") return save(`DELETE FROM registrations WHERE ${OF_THIS_ATTEMPT}`)
-  // A card handed out after the rows were read may have reached the phone after
-  // the signalled one, so its note stays unless it names only that one.
-  if (answer === "accepted")
-    return save(
-      `UPDATE registrations SET told = ?3,
-         served = CASE WHEN served IS ?3 OR EXISTS (SELECT 1 FROM json_each(?2) WHERE value ->> 0 = generation AND value ->> 1 IS served) THEN NULL ELSE served END
-       WHERE ${OF_THIS_ATTEMPT}`,
-      live,
-    )
+  // A card handed out during this send may have reached the phone after the
+  // signalled one, so the phone goes on waiting.
+  if (answer === "accepted") return save(`UPDATE registrations SET told = ?3, served = NULL WHERE ${OF_THIS_ATTEMPT} AND overtaken_in IS NOT ?4`, live, sends)
   // Any other answer writes nothing, so that refusals all day cost no writes per
   // phone. A signal that reached the phone without an answer still makes it ask
   // what changed, and servedNotes() marks what it gets then.
@@ -130,16 +123,20 @@ const tell = async (env: SignalEnv, live: string, { push_token, rows }: Phone) =
 // checks have read it. Before the first check there is nothing to take it back
 // to. A card that cannot be read is noted as empty, which matches none.
 //
-// The note lists each such card once, so that the answer to a signal can tell
-// whether another was handed out while Apple was being asked. The card being
-// sent is not added to a phone that waits already: its signal settles that.
-// Anyone can repeat these requests, and one that adds no card writes nothing.
+// A card other than the one a running check sends also marks that send, even
+// for a card noted before, so that its answer does not settle the phone. Anyone
+// can repeat these requests: a phone is written for its first such card, and
+// once more for each send it overtakes.
+const DIFFERS = "(SELECT coalesce(registrations.told, card_signal.told) FROM card_signal) IS NOT ?2"
+const OVERTAKES = "(SELECT busy_until > unixepoch() AND target IS NOT ?2 FROM card_signal)"
 const servedNotes = (database: WalletDatabase, deviceId: string, live = "") => [
   database
     .prepare(
-      `UPDATE registrations SET served = coalesce(served || ' ', '') || ?2
+      `UPDATE registrations SET
+         served = coalesce(served, CASE WHEN ${DIFFERS} THEN ?2 END),
+         overtaken_in = CASE WHEN ${OVERTAKES} THEN (SELECT sends FROM card_signal) ELSE overtaken_in END
        WHERE device_id = ?1 AND (SELECT told FROM card_signal) IS NOT NULL
-         AND CASE WHEN served IS NULL THEN (SELECT coalesce(registrations.told, card_signal.told) FROM card_signal) IS NOT ?2 ELSE instr(served, ?2) = 0 AND ?2 IS NOT (SELECT target FROM card_signal) END`,
+         AND ((served IS NULL AND ${DIFFERS}) OR (${OVERTAKES} AND overtaken_in IS NOT (SELECT sends FROM card_signal)))`,
     )
     .bind(deviceId, live),
   // So that the next check looks for it.
@@ -200,6 +197,11 @@ const send = async (env: SignalEnv, signal: Signal) => {
 
   if (!isNewTarget && !isWithdrawn && (signal.failed || (signal.since === null && signal.told === live))) return
 
+  // Counted before the queue is read, so that a card handed out from here on
+  // marks this send.
+  const attempt = await database.prepare("UPDATE card_signal SET sends = sends + 1, since = coalesce(since, unixepoch()) RETURNING sends, unixepoch() - since AS seconds").first<{ sends: number; seconds: number }>()
+  if (!attempt) return
+
   // One phone can hold two device codes with one push token. The queue carries
   // on from where the last run left it, and then starts again.
   const { results: phones } = await database
@@ -208,22 +210,21 @@ const send = async (env: SignalEnv, signal: Signal) => {
          SELECT push_token, min(generation) AS turn FROM registrations, card_signal WHERE ${WAITING}
          GROUP BY push_token ORDER BY turn <= ?3, turn LIMIT ?2
        )
-       SELECT push_token, turn, json_group_array(json_array(generation, served)) AS rows
+       SELECT push_token, turn, json_group_array(generation) AS generations
        FROM queue JOIN registrations USING (push_token) GROUP BY push_token ORDER BY turn <= ?3, turn`,
     )
     .bind(live, PHONES_PER_RUN, signal.last_tried)
     .run<Phone>()
 
   if (phones.length > 0) {
-    const waited = await database.prepare("UPDATE card_signal SET since = coalesce(since, unixepoch()) RETURNING unixepoch() - since AS seconds").first<{ seconds: number }>()
-    if (waited && waited.seconds >= GIVE_UP_AFTER_SECONDS) {
+    if (attempt.seconds >= GIVE_UP_AFTER_SECONDS) {
       await database.prepare("UPDATE card_signal SET failed = 1").run()
       return
     }
     for (let next = 0; next < phones.length; next += AT_ONCE) {
       const group = phones.slice(next, next + AT_ONCE)
       // Every send ends before this check can, so that none runs beside the next.
-      const failed = (await Promise.allSettled(group.map((phone) => tell(env, live, phone)))).find((outcome) => outcome.status === "rejected")
+      const failed = (await Promise.allSettled(group.map((phone) => tell(env, live, attempt.sends, phone)))).find((outcome) => outcome.status === "rejected")
       if (failed) throw failed.reason
     }
     await database.prepare("UPDATE card_signal SET last_tried = ?1").bind(phones.at(-1)!.turn).run()

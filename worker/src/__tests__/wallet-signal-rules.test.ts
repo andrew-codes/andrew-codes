@@ -54,7 +54,9 @@ type Signal = { seen: string | null; told: string | null; target: string | null;
 // "out" is what has been downloaded without the site knowing by which phone,
 // "both" for more than one. Once it is not the live card, each phone may be
 // signalled for it, until Apple has accepted one such signal.
-type State = { live: Live; signal: Signal; rows: Row[]; phones: Record<string, Phone>; out?: Version | "both" }
+// "read" is what the last check read, and "standing" the card that two checks in
+// a row read with every phone, also when there is none, told it.
+type State = { live: Live; signal: Signal; rows: Row[]; phones: Record<string, Phone>; out?: Version | "both"; read: Live; standing: Version }
 
 let folder: string
 let database: DatabaseSync
@@ -196,7 +198,8 @@ const download = async (device?: string) => {
   const phone = device === undefined ? undefined : state.phones[device]
   if (phone) phone.holds = sent
   const phones = Object.values(state.phones)
-  const isSettled = phones.length > 0 && !(isChecking && sent !== sending) && sent === state.live && phones.every((other) => !other.hasOther && other.told === details[sent])
+  // With no phone signed up, only the checks say that a card is the settled one.
+  const isSettled = (phones.length > 0 || sent === state.standing) && !(isChecking && sent !== sending) && sent === state.live && phones.every((other) => !other.hasOther && other.told === details[sent])
   if (isSettled) return
   for (const other of phones) delete other.isSpared
   state.out = state.out === undefined || state.out === sent ? sent : "both"
@@ -231,6 +234,8 @@ const read = (): State => {
   const signal = query("SELECT seen, told, target, handed, recalled, since, failed, busy_until FROM card_signal").get() as Record<string, number & string>
   return {
     live: state.live,
+    read: state.read,
+    standing: state.standing,
     ...(state.out && { out: state.out }),
     signal: {
       seen: versionOf(signal.seen),
@@ -255,11 +260,21 @@ const check = async (answer: Apple = "accepted", during?: () => Promise<void> | 
   sending = state.live as Version
   needless = []
   const before = query("SELECT device_id FROM registrations").all().length
+  const first = state.live
+  const isHeld = (query("SELECT busy_until FROM card_signal").get() as { busy_until: number }).busy_until > NOW
   isChecking = true
   try {
     await signalWalletCards(env)
+    // A check that another holds off reads nothing, and one that is stopped
+    // confirms nothing.
+    if (!isHeld) {
+      const isToldAll = Object.values(state.phones).every((phone) => !phone.hasOther && phone.told === details[first as Version])
+      if (first !== "unreadable" && first === state.read && isToldAll) state.standing = first
+      state.read = first
+    }
   } catch (error) {
     if ((error as Error).message !== "stopped") throw error
+    state.read = first
   } finally {
     isChecking = false
   }
@@ -350,7 +365,7 @@ beforeAll(async () => {
 
   database = new DatabaseSync(":memory:")
   database.function("unixepoch", () => NOW)
-  database.function("date", () => "2026-12-31")
+  database.function("date", { varargs: true }, () => "2026-12-31")
   for (const statement of await readMigrations()) database.exec(statement)
 })
 afterAll(async () => {
@@ -364,6 +379,8 @@ describe("rules for signalling a changed card, in every order", () => {
     // As it ships: phones stored by the Worker before, which keeps no marks.
     const starts: State[] = [[], DEVICES.slice(0, 1), DEVICES].map((devices) => ({
       live: "today",
+      read: "today",
+      standing: "today",
       signal: nothingKnown,
       rows: devices.map((device_id) => ({ device_id, told: null, served: null })),
       phones: Object.fromEntries(devices.map((device) => [device, { told: "today", holds: "today" as const, hasOther: false }])),

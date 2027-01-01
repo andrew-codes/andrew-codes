@@ -21,6 +21,8 @@ CREATE TABLE card_signal (
   -- none does, so a check with nothing to do reads no phones.
   since INTEGER,
   failed INTEGER NOT NULL DEFAULT 0,
+  -- How many times the queue of waiting phones has been read to send to it.
+  sends INTEGER NOT NULL DEFAULT 0,
   -- Where the queue of waiting phones was left, so that phones Apple refuses
   -- take turns and cannot keep others waiting. It is a random code of this
   -- site's own, which says nothing about a phone once the phone is gone.
@@ -34,10 +36,13 @@ INSERT INTO card_signal (id) VALUES (1);
 -- The details this phone was last told. Without any, it counts as told what
 -- every phone was: the Worker from before this migration stores none.
 ALTER TABLE registrations ADD COLUMN told TEXT;
--- Details of the cards the site handed this phone, or may have, from the first
--- one it was not told of, separated by spaces and kept until Apple accepts a
--- signal. Empty for a card that could not be read.
+-- Details of the first card the site handed this phone, or may have, that it
+-- was not told of, kept until Apple accepts a signal. Empty for a card that
+-- could not be read.
 ALTER TABLE registrations ADD COLUMN served TEXT;
+-- The send (card_signal.sends) during which the site last handed this phone a
+-- card other than the one being sent.
+ALTER TABLE registrations ADD COLUMN overtaken_in INTEGER;
 
 -- A check looks phones up by push token, and reads of the whole table for each
 -- would use up the database's daily allowance.
