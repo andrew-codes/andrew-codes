@@ -69,7 +69,7 @@ const App: FC = () => {
       <Baseline>
         <StickyHeader />
         {/* As wide as the page without its scrollbar, which 100vw would include. Wide tables on a post measure the page by this box, in cqw. The box is not `body`, because older browsers place what is fixed to the window, such as an opened picture, inside such a box instead. */}
-        <Box sx={{ containerType: "inline-size" }}>
+        <Box component="main" sx={{ containerType: "inline-size" }}>
           <Box
             sx={{
               [theme.breakpoints.down("lg")]: {

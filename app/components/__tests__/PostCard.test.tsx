@@ -38,6 +38,12 @@ describe("PostCard", () => {
     expect(html).toContain('href="/posts/my-post"')
   })
 
+  it("names the post in the text of the Read more link", () => {
+    const html = renderPostCard(post)
+
+    expect(html.replace(/<style.*?<\/style>|<[^>]+>/g, "")).toContain("Read more about My Post")
+  })
+
   it("omits the date when the post has none", () => {
     const html = renderPostCard({ ...post, frontmatter: { ...post.frontmatter, date: undefined } })
 

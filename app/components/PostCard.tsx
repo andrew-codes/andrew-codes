@@ -5,6 +5,7 @@ import Divider from "@mui/joy/Divider"
 import Link from "@mui/joy/Link"
 import Stack from "@mui/joy/Stack"
 import Typography from "@mui/joy/Typography"
+import { visuallyHidden } from "@mui/utils"
 import { Link as RemixLink } from "react-router"
 import { FC } from "react"
 import { MdxListItem } from "types"
@@ -82,7 +83,8 @@ const PostCard: FC<{ post: MdxListItem; fill?: boolean }> = ({ post, fill = fals
           </Typography>
         )}
         <Button component={RemixLink} to={`/posts/${post.slug}`} variant="plain" color="primary" size="sm" sx={{ ml: "auto", position: "relative", zIndex: 1, "&:hover": { backgroundColor: "rgba(201, 122, 88, 0.12)" } }}>
-          Read more
+          {/* Text and not an aria-label, because Lighthouse judges a link by its text alone. */}
+          Read more <span style={visuallyHidden}>about {post.frontmatter.title}</span>
         </Button>
       </Stack>
     </Card>

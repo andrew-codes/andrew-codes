@@ -114,7 +114,8 @@ describe("the end of a post", () => {
             .should(($cards) => {
               $cards.each((_, card) => {
                 const { left, right } = card.getBoundingClientRect()
-                const texts = Array.from(card.querySelectorAll<HTMLElement>(".MuiTypography-root, time, a")).filter((element) => element.textContent)
+                // Each element's own text, which leaves out the end of Read more that only screen readers get.
+                const texts = Array.from(card.querySelectorAll(".MuiTypography-root, time, a")).flatMap((element) => Array.from(element.childNodes).filter((node): node is Text => node.nodeName === "#text"))
                 expect(getComputedStyle(card.querySelector("time")!).fontSize, "enlarged text").to.equal("24px")
                 texts.flatMap(textLines).forEach((line) => {
                   expect(line.left, `left edge of text in a card on ${path}`).to.be.at.least(left - 0.5)
