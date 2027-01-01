@@ -115,10 +115,11 @@ const register = async (request: Request, env: WalletEnv, limits: typeof LIMITS,
       // A new phone has no mark of its own, so it counts as told what every
       // phone was. A known phone keeps its mark. The notes after this say
       // whether the card this phone was handed is another one.
+      // Adding the card hands it over, so no earlier signal is left to ask for.
       `INSERT INTO registrations (device_id, push_token, generation)
        SELECT ?1, ?2, hex(randomblob(16)) FROM registration_totals
        WHERE (phones < ?3 OR EXISTS (SELECT 1 FROM registrations WHERE device_id = ?1)) AND (day < date('now') OR written < ?4)
-       ON CONFLICT (device_id) DO UPDATE SET push_token = excluded.push_token, generation = excluded.generation
+       ON CONFLICT (device_id) DO UPDATE SET push_token = excluded.push_token, generation = excluded.generation, receipt = NULL
        RETURNING 1`,
     ).bind(deviceId, pushToken, limits.devices, limits.writesPerDay),
     ...notes,
