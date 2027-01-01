@@ -1,5 +1,32 @@
 import { setBrowserTextSize } from "../support/text"
-import { ANDROID, expectNoSpaceFor, IPHONE, visitAs, waitForStartup } from "../support/commands"
+import { ANDROID, IPHONE, visitAs } from "../support/commands"
+
+const WALLET = "Add my card to Apple Wallet"
+const SUBS = { iphone: "Keeps my details and links on your phone", mac: "Your iPhone gets it through iCloud" }
+
+const engine = "AppleWebKit/605.1.15 (KHTML, like Gecko)"
+const onIPhoneAs = (browser: string) => `Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) ${engine} ${browser}`
+const onMacAs = (browser: string) => `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${engine} ${browser}`
+const MAC = onMacAs("Version/27.0 Safari/605.1.15")
+
+const supported = [
+  ["Safari on an iPhone", IPHONE, SUBS.iphone],
+  ["Chrome on an iPhone", onIPhoneAs("CriOS/155.0.0.0 Mobile/15E148 Safari/604.1"), SUBS.iphone],
+  ["Firefox on an iPhone", onIPhoneAs("FxiOS/150.0 Mobile/15E148 Safari/605.1.15"), SUBS.iphone],
+  ["Safari on a Mac", MAC, SUBS.mac],
+  ["Chrome on a Mac", onMacAs("Chrome/155.0.0.0 Safari/537.36"), SUBS.mac],
+  ["Firefox on a Mac", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:150.0) Gecko/20100101 Firefox/150.0", SUBS.mac],
+] as const
+
+// The last value is the engine's answer on -webkit-touch-callout, which only iOS and iPadOS know.
+const unsupported = [
+  ["an iPad as a computer", MAC, true],
+  ["an iPad as a tablet", `Mozilla/5.0 (iPad; CPU OS 18_7 like Mac OS X) ${engine} Version/27.0 Mobile/15E148 Safari/604.1`, true],
+  ["Android", ANDROID, false],
+  ["Windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36", false],
+  ["Linux", "Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0", false],
+  ["an app's browser on an iPhone", onIPhoneAs("Mobile/15E148 Instagram 400.0.0"), true],
+] as const
 
 // Intent: "replace the connect with me page with the command capabilities of the
 // menu", laid out with "a right side pane with a profile picture, a short blurb".
@@ -13,7 +40,26 @@ describe("Connect in Menu", () => {
     palette()
       .find('[role="option"]')
       .then(($rows) => Array.from($rows, (row) => row.querySelector("span > span")!.textContent))
-  const rows = ["LinkedIn", "GitHub", "Save my contact", "Download resume", "Read the resume", "Contact card"]
+  const rows = ["LinkedIn", "GitHub", "Save my contact", WALLET, "Download resume", "Read the resume", "Contact card"]
+  const status = () => palette().find('[role="status"]')
+  const walletRow = () => palette().find('a[role="option"][href="/andrew-smith.pkpass"]')
+  const walletNote = () => palette().contains("p", "Wallet then asks this site for changes to the card.")
+  // The line shows exactly when the row does.
+  const expectWallet = (listed: boolean) => {
+    walletRow().should(listed ? "have.length" : "not.exist", listed ? 1 : undefined)
+    if (listed) walletNote().should("exist")
+    else palette().should("not.contain.text", "Wallet then asks")
+    palette()
+      .find('a[href="/privacy/"]')
+      .should(listed ? "have.length" : "not.exist", listed ? 1 : undefined)
+  }
+
+  // The same device wherever the suite runs, and one the card can be added on.
+  beforeEach(() => {
+    cy.on("window:before:load", (page) => {
+      if (!Object.getOwnPropertyDescriptor(page.navigator, "userAgent")) Object.defineProperty(page.navigator, "userAgent", { value: MAC, configurable: true })
+    })
+  })
 
   // PostHog sends JSON as it is, gzipped, or as a base64 form field. Cypress
   // parses the first where the request says it is JSON.
@@ -37,7 +83,7 @@ describe("Connect in Menu", () => {
     chip().should("be.visible")
     box().should("have.attr", "placeholder", "Filter links")
     titles().should("deep.eq", rows)
-    palette().find('[role="status"]').should("have.text", "Connect, 6 choices")
+    palette().find('[role="status"]').should("have.text", "Connect, 7 choices")
     pane().should("be.visible").and("contain.text", "Andrew Smith").and("contain.text", "Principal Software Engineer")
     pane().find('img[src="/images/andrew-smith.webp"]').should("be.visible")
     intro().should("not.be.visible")
@@ -63,6 +109,8 @@ describe("Connect in Menu", () => {
     // From the box: Close, then the first link of the pane. Enter on a link is the link's own.
     box().trigger("keydown", { key: "Tab", force: true })
     cy.focused().should("have.attr", "aria-label", "Close").trigger("keydown", { key: "Tab", force: true })
+    // The line under the list comes before the pane, as it does on screen.
+    cy.focused().should("have.attr", "href", "/privacy/").trigger("keydown", { key: "Tab", force: true })
     cy.focused().should("have.attr", "href", "https://linkedin.com/in/JamesAndrewSmith")
   })
 
@@ -101,8 +149,8 @@ describe("Connect in Menu", () => {
       },
     })
 
-    palette().find('[role="status"]').should("have.text", "Connect, 6 choices")
-    cy.wrap(said).should("deep.eq", ["", "Connect, 6 choices"])
+    palette().find('[role="status"]').should("have.text", "Connect, 7 choices")
+    cy.wrap(said).should("deep.eq", ["", "Connect, 7 choices"])
   })
 
   it("steps into Connect when #connect is asked for while Menu is open", () => {
@@ -160,64 +208,106 @@ describe("Connect in Menu", () => {
     pane().contains("a", "Connect on LinkedIn").should("have.attr", "target", "_blank")
   })
 
-  it("counts each opening and each link used, never the words typed", () => {
-    const sent: string[] = []
-    cy.intercept("/afph/**", (request) => {
-      return readEvents(request.body).then((events) => {
-        sent.push(events)
-        request.reply({ statusCode: 200, body: {}, headers: { "server-timing": "cypress" } })
+  for (const name of ["GitHub", WALLET]) {
+    it(`counts the opening and one press of ${name}, never the words typed`, () => {
+      const sent: string[] = []
+      cy.intercept("/afph/**", (request) => {
+        return readEvents(request.body).then((events) => {
+          sent.push(events)
+          request.reply({ statusCode: 200, body: {}, headers: { "server-timing": "cypress" } })
+        })
       })
-    })
-    // PostHog sends nothing for a browser that says it is automated.
-    visitAs("/", IPHONE.replace("iPhone; CPU iPhone OS", "Macintosh; Intel Mac OS X"), (page) => {
-      Object.defineProperty(page.navigator, "webdriver", { value: false })
-      page.open = () => null
-    })
-    cy.contains("a", "Connect / Resume").click()
-    box().type("zebra{selectall}{backspace}")
-    // Kept on this page, so that the events are sent from it.
-    palette()
-      .find('[role="option"]')
-      .contains("GitHub")
-      .then(([row]) => row.closest("a")!.addEventListener("click", (event) => event.preventDefault()))
-    palette().find('[role="option"]').contains("GitHub").click()
+      // PostHog sends nothing for a browser that says it is automated.
+      visitAs("/", MAC, (page) => {
+        Object.defineProperty(page.navigator, "webdriver", { value: false })
+        page.open = () => null
+      })
+      cy.contains("a", "Connect / Resume").click()
+      box().type("zebra{selectall}{backspace}")
+      // Kept on this page, so that the events are sent from it.
+      palette()
+        .find('[role="option"]')
+        .contains(name)
+        .then(([row]) => row.closest("a")!.addEventListener("click", (event) => event.preventDefault()))
+      palette().find('[role="option"]').contains(name).click()
 
-    const events = () => sent.join("\n")
-    cy.wrap(null, { timeout: 20000 }).should(() => {
-      expect(events().match(/"event":"connect_opened"/g), "openings").to.have.length(1)
-      expect(events().match(/"event":"connect_link_used"/g), "links used").to.have.length(1)
-      expect(events()).to.contain('"link":"GitHub"')
+      const events = () => sent.join("\n")
+      cy.wrap(null, { timeout: 20000 }).should(() => {
+        expect(events().match(/"event":"connect_opened"/g), "openings").to.have.length(1)
+        expect(events().match(/"event":"connect_link_used"/g), "links used").to.have.length(1)
+        expect(events()).to.contain(`"link":"${name}"`)
+      })
+      cy.then(() => expect(events()).not.to.contain("zebra"))
     })
-    cy.then(() => expect(events()).not.to.contain("zebra"))
+  }
+
+  // Intent: "the connect command palette should have an item to add my business
+  // card to your digital wallet, if on a supported platform to do so".
+  for (const [device, userAgent, sub] of supported) {
+    it(`lists the Wallet card once, with its line and no Apple button, in ${device}`, () => {
+      visitAs("/#connect", userAgent)
+
+      titles().should("deep.eq", rows)
+      walletRow().should("contain.text", WALLET).and("contain.text", sub).and("not.have.attr", "target")
+      walletRow().should("not.have.attr", "download")
+      expectWallet(true)
+      walletNote().find("a").should("have.text", "Privacy").and("have.attr", "target", "_blank")
+      walletNote().find("a").invoke("outerHeight").should("be.at.least", 44)
+      palette().find('[aria-label="Add to Apple Wallet"]').should("not.exist")
+    })
+  }
+
+  for (const [device, userAgent, touchCallout] of unsupported) {
+    it(`offers no Wallet card, line or space on ${device}`, () => {
+      visitAs("/#connect", userAgent, (page) => {
+        const supports = page.CSS.supports.bind(page.CSS)
+        cy.stub(page.CSS, "supports").callsFake((property: string, value: string) => (property === "-webkit-touch-callout" ? touchCallout : supports(property, value)))
+      })
+
+      titles().should(
+        "deep.eq",
+        rows.filter((title) => title !== WALLET),
+      )
+      status().should("have.text", "Connect, 6 choices")
+      expectWallet(false)
+      palette().find('[aria-label="Add to Apple Wallet"]').should("not.exist")
+      box().type("wallet")
+      expectWallet(false)
+    })
+  }
+
+  it("keeps the line with its row through a filter and through Menu's search", () => {
+    openConnect()
+
+    box().type("wallet")
+    titles().should("deep.eq", [WALLET])
+    status().should("have.text", "1 result")
+    expectWallet(true)
+    box().clear().type("git")
+    titles().should("deep.eq", ["GitHub"])
+    expectWallet(false)
+    box().clear().type("{esc}")
+    expectWallet(false)
+    box().type("business card")
+    palette().contains('[role="group"]', "Commands").should("contain.text", WALLET)
+    expectWallet(true)
   })
 
-  // Intent: "Andrew codes connect page should include adding my card to users'
-  // wallets", on iPhones only, where Connect ends.
-  it("ends the list with the Wallet card and what the site keeps, on an iPhone", () => {
-    cy.viewport(393, 690)
-    visitAs("/#connect", IPHONE)
+  for (const path of ["/", "/connect"]) {
+    it(`opens the card file in the same tab, by the keys, from ${path}`, () => {
+      const opened: [string | null, string | null][] = []
+      cy.visit(path)
+      cy.get("[data-page-menu]").click()
+      palette().contains('[role="option"]', "Connect with me").click()
+      walletRow().then(([link]) =>
+        link.addEventListener("click", (event) => {
+          event.preventDefault()
+          opened.push([link.getAttribute("href"), link.getAttribute("target")])
+        }),
+      )
 
-    palette().find('a[href$=".pkpass"]').scrollIntoView().should("be.visible").next("a").should("have.text", "Privacy").and("have.attr", "href", "/privacy/").and("have.attr", "target", "_blank")
-    palette()
-      .find('a[href$=".pkpass"]')
-      .should(([link]) => {
-        const last = Array.from(link.closest("#command-palette")!.querySelectorAll('[role="option"]')).at(-1)!
-        expect(link.getBoundingClientRect().top, "after the last row").to.be.at.least(last.getBoundingClientRect().bottom)
-      })
-  })
-
-  for (const [device, userAgent] of [
-    ["Android", ANDROID],
-    ["a desktop", undefined],
-  ] as const) {
-    it(`offers no Wallet card on ${device}`, () => {
-      if (userAgent) visitAs("/#connect", userAgent)
-      else cy.visit("/#connect")
-
-      waitForStartup()
-      chip().should("be.visible")
-      expectNoSpaceFor('#command-palette a[href$=".pkpass"]')
-      expectNoSpaceFor('#command-palette a[href="/privacy/"]')
+      box().type("{downarrow}{downarrow}{downarrow}{enter}")
+      cy.wrap(opened).should("deep.eq", [["/andrew-smith.pkpass", null]])
     })
   }
 
@@ -226,19 +316,21 @@ describe("Connect in Menu", () => {
       setBrowserTextSize(16)
     })
 
-    it("keeps the Wallet badge on a 320px screen at 48px text", () => {
+    it("keeps the Wallet row and its line on a 320px screen at 48px text", () => {
       setBrowserTextSize(48)
       cy.viewport(320, 690)
       visitAs("/#connect", IPHONE)
 
       cy.get("html").should("have.css", "font-size", "48px")
-      cy.get<SVGSVGElement>('#command-palette [aria-label="Add to Apple Wallet"] svg').should(([badge]) => {
-        const { left, right, width, height } = badge.getBoundingClientRect()
-        expect(left).to.be.at.least(0)
-        expect(right).to.be.at.most(320)
-        const artwork = badge.viewBox.baseVal
-        expect(width / height, "Apple's proportions").to.be.closeTo(artwork.width / artwork.height, 0.05)
-      })
+      walletRow().scrollIntoView()
+      for (const element of [walletRow, walletNote]) {
+        element().should(([shown]) => {
+          const { left, right } = shown.getBoundingClientRect()
+          expect(left).to.be.at.least(0)
+          expect(right).to.be.at.most(320)
+          expect(shown.scrollWidth, "nothing cut off sideways").to.be.at.most(shown.clientWidth)
+        })
+      }
     })
   })
 })

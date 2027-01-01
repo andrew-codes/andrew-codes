@@ -1,9 +1,11 @@
 // What the palette lists: the rows of each step, and the steps a row leads to.
 import { contactCard, getSocialLink, profile } from "../../data/profile"
+import { walletCard } from "../../data/wallet-card"
 import { tryFormatDate } from "../utils"
 import { resumeHref } from "../resume"
 import { postAddress, sharePlaces, type SharedPost } from "../share"
 import { find, score, toWords, type Fields } from "./search"
+import type { WalletDevice } from "../wallet-device"
 import type { SearchFile, SearchPost, SearchRecommendation } from "./types"
 
 type Row = {
@@ -47,7 +49,8 @@ type Step = { scope: string }
 type PageKind = "posts" | "recommendations" | "resume"
 
 // `post` is the post being read, and `shareSheet` says that a touch screen has a share sheet of its own.
-type Context = { file: SearchFile | undefined; touch: boolean; shortcutName: string; siteUrl: string; page?: PageKind; post?: SharedPost; shareSheet?: boolean }
+// `wallet` is set on a device that can add the Wallet card.
+type Context = { file: SearchFile | undefined; touch: boolean; shortcutName: string; siteUrl: string; page?: PageKind; post?: SharedPost; shareSheet?: boolean; wallet?: WalletDevice }
 
 const row = (entry: Omit<Row, "fields"> & { keywords?: string; fields?: Fields }): Row => {
   const { keywords = "", fields, ...rest } = entry
@@ -115,8 +118,19 @@ const contactCardRow = row({ key: "k-card", icon: "qr", title: "Contact card", h
 
 const saveContactRow = row({ key: "k-save", icon: "person", title: "Save my contact", href: contactCard.path, document: true, sub: "Adds Andrew to your phone's contacts", keywords: "vcard phone" })
 
-const reachOut: Row[] = [
+const WALLET_KEY = "k-wallet"
+
+const walletSubs: Record<WalletDevice, string> = { iphone: "Keeps my details and links on your phone", mac: "Your iPhone gets it through iCloud" }
+
+// A list of one row, or of none where the card cannot be added.
+const walletRows = (wallet: WalletDevice | undefined): Row[] =>
+  wallet ? [row({ key: WALLET_KEY, icon: "wallet", title: "Add my card to Apple Wallet", href: walletCard.path, document: true, sub: walletSubs[wallet], keywords: "business card digital pass phone iphone" })] : []
+
+const listsWallet = (rows: readonly Row[]) => rows.some((entry) => entry.key === WALLET_KEY)
+
+const reachOut = (wallet: WalletDevice | undefined): Row[] => [
   saveContactRow,
+  ...walletRows(wallet),
   row({ key: "k-download", icon: "download", title: "Download resume", href: resumeHref, document: true, download: true, sub: "Save the PDF", keywords: "cv" }),
   row({ key: "k-read", icon: "resume", title: "Read the resume", href: "/resume", sub: "Open the resume page of this site", keywords: "cv" }),
   contactCardRow,
@@ -279,11 +293,11 @@ const firstStep = (page: PageKind | undefined, post: SharedPost | undefined): Gr
   ]
 }
 
-const searchEverything = (query: string, { file, page, post }: Context): Group[] => {
+const searchEverything = (query: string, { file, page, post, wallet }: Context): Group[] => {
   const words = toWords(query)
   const lists = [
     { scope: "", name: "Pages", rows: [...pages, ...morePages(file), contactCardRow] },
-    { scope: "", name: "Commands", rows: commandsFor(post) },
+    { scope: "", name: "Commands", rows: [...commandsFor(post), ...walletRows(wallet)] },
     ...(file ? Object.entries(collections(file)).map(([scope, { name, rows }]) => ({ scope, name, rows: rows() })) : []),
   ]
   const startsName = (entry: Row) => entry.title.toLowerCase().startsWith(words.join(" "))
@@ -311,7 +325,7 @@ const listStep = (query: string, name: string, rows: readonly Row[]): Group => {
 }
 
 const stepGroups = ({ scope }: Step, query: string, context: Context): Group[] => {
-  const { file, touch, shortcutName, siteUrl, page, post, shareSheet } = context
+  const { file, touch, shortcutName, siteUrl, page, post, shareSheet, wallet } = context
   const typed = toWords(query).length > 0
   const [kind, id] = scope.split(":")
   switch (kind) {
@@ -320,7 +334,7 @@ const stepGroups = ({ scope }: Step, query: string, context: Context): Group[] =
     case "share":
       return post ? [listStep(query, post.title, shareRows(post, shareSheet))] : []
     case "connect":
-      return [listStep(query, "Profiles", profiles), listStep(query, "Reach out", reachOut)]
+      return [listStep(query, "Profiles", profiles), listStep(query, "Reach out", reachOut(wallet))]
     case "help": {
       const help = listStep(
         query,
@@ -408,5 +422,5 @@ const previewOf = (scope: string, file: SearchFile | undefined): Preview | undef
   return undefined
 }
 
-export { connectCard, describeStep, groupsFor, needsFile, pageKind, previewOf }
+export { connectCard, describeStep, groupsFor, listsWallet, needsFile, pageKind, previewOf }
 export type { Context, Group, PageKind, Preview, Row, Step }

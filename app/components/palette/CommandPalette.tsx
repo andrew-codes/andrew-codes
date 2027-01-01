@@ -6,11 +6,13 @@ import posthog from "posthog-js"
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react"
 import { Link as RemixLink, useLocation, useMatches } from "react-router"
 import { contactCard, profile } from "../../data/profile"
-import { describeStep, groupsFor, needsFile, pageKind, previewOf, type PageKind, type Row } from "../../libs/palette/model"
+import { walletCard } from "../../data/wallet-card"
+import { describeStep, groupsFor, listsWallet, needsFile, pageKind, previewOf, type PageKind, type Row } from "../../libs/palette/model"
 import { mark, snippet, toWords } from "../../libs/palette/search"
 import { postAddress, type SharedPost } from "../../libs/share"
 import { removeTrailingSlash } from "../../libs/utils"
-import { ConnectIntro, ConnectPane, ConnectWallet } from "./Connect"
+import { walletDevice } from "../../libs/wallet-device"
+import { ConnectIntro, ConnectPane, WalletNote } from "./Connect"
 import { PALETTE_ID, STEP_EVENT, anotherDialogIsOpen, byFinger, coarsePointer, forgetAskedConnect, loadSearchFile, openAskedConnect, openPalette, openedBy, useSearchFile } from "./controller"
 import icons from "./icons"
 import * as styles from "./styles"
@@ -51,6 +53,9 @@ const focusChosen = (hash: string) => {
 
 const Marked = ({ text, words }: { text: string; words: string[] }) => <>{mark(text, words).map(({ text: part, hit }, index) => (hit ? <mark key={index}>{part}</mark> : part))}</>
 
+// What the status says aloud.
+const counted = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
+
 type Chosen = { onNavigate: () => void; onCopy: (address: string) => void; onShare: (data: ShareData) => void }
 
 type StackedStep = { scope: string; query: string; selected: number }
@@ -62,6 +67,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
   const search = useSearchFile()
   const file = search.status === "ready" ? search.file : undefined
   const shortcutName = useShortcutName()
+  const [wallet] = useState(walletDevice)
   const [touch] = useState(() => openedBy().touch ?? coarsePointer())
   // A computer's own share sheet is left alone.
   const [shareSheet] = useState(() => coarsePointer() && typeof navigator.share === "function")
@@ -82,7 +88,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
 
   const step = steps[steps.length - 1]
   const words = toWords(query)
-  const groups = groupsFor(step, query, { file, touch, shortcutName, siteUrl: profile.url, page, post, shareSheet })
+  const groups = groupsFor(step, query, { file, touch, shortcutName, siteUrl: profile.url, page, post, shareSheet, wallet })
   const rows = groups.flatMap((group) => group.rows)
   const at = Math.min(selected, Math.max(0, rows.length - 1))
   const current = rows[at]
@@ -110,7 +116,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
   const countLink = (event: MouseEvent) => {
     const link = connecting && event.button < 2 ? (event.target as Element).closest("a[href]") : null
     if (!link) return
-    const name = link.getAttribute("data-link") ?? link.querySelector("[aria-label]")?.getAttribute("aria-label") ?? link.textContent
+    const name = link.getAttribute("data-link") ?? link.textContent
     posthog.capture("connect_link_used", { link: name })
   }
 
@@ -202,7 +208,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
     setSelected((at + by + rows.length) % rows.length)
   }
 
-  const newTabFor = (row: Row) => row.newTab || (onCard && !row.download && row.href !== contactCard.path)
+  const newTabFor = (row: Row) => row.newTab || (onCard && !row.download && row.href !== contactCard.path && row.href !== walletCard.path)
 
   const choose = (row: Row, event: MouseEvent) => {
     if (row.still) return
@@ -441,7 +447,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
               </Box>
             )
           )}
-          {connecting && <ConnectWallet />}
+          {listsWallet(rows) && <WalletNote />}
         </Box>
         {connecting && <ConnectPane linkProps={linkProps} />}
         {preview && (
@@ -505,7 +511,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
       )}
 
       <Box role="status" sx={styles.hidden}>
-        {waiting || !entered ? "" : words.length === 0 ? `${connecting ? "Connect, " : ""}${rows.length} choices` : rows.length === 0 ? "No results" : `${found} results`}
+        {waiting || !entered ? "" : words.length === 0 ? `${connecting ? "Connect, " : ""}${counted(rows.length, "choice")}` : rows.length === 0 ? "No results" : counted(found, "result")}
       </Box>
     </Box>
   )

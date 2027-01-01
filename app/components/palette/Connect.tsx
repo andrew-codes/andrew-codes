@@ -1,10 +1,9 @@
-// What Connect shows around its rows: who it is about, and on an iPhone the Wallet card.
+// What Connect shows around its rows: who it is about, and what the Wallet card keeps.
 import Box from "@mui/joy/Box"
+import Link from "@mui/joy/Link"
 import type { FC } from "react"
 import { profile } from "../../data/profile"
-import { onIPhone } from "../../libs/iphone"
 import { connectCard, type Row } from "../../libs/palette/model"
-import AddToWalletBadge from "../AddToWalletBadge"
 import icons from "./icons"
 import * as styles from "./styles"
 
@@ -77,12 +76,14 @@ const ConnectPane: FC<{ linkProps: (row: Row) => object }> = ({ linkProps }) => 
   </Box>
 )
 
-// The end of the list, on iPhones only.
-const ConnectWallet = () => (
-  // The Privacy link's pressed color is too faint on the palette's background.
-  <Box sx={{ display: "none", [onIPhone]: { display: "flex" }, flexDirection: "column", px: 2, pb: 1, "& a[href='/privacy/']:active": { color: "#e9a386" } }}>
-    <AddToWalletBadge withPrivacyLink />
+// Under the list while it holds the Wallet row: a card that is added asks this site for changes.
+const WalletNote = () => (
+  <Box component="p" sx={styles.walletNote}>
+    Wallet then asks this site for changes to the card.{" "}
+    <Link href="/privacy/" target="_blank" rel="noopener" aria-label="Privacy (opens in a new tab)" underline="always" sx={styles.walletNoteLink}>
+      Privacy
+    </Link>
   </Box>
 )
 
-export { ConnectIntro, ConnectPane, ConnectWallet }
+export { ConnectIntro, ConnectPane, WalletNote }
