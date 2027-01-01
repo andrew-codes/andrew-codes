@@ -59,8 +59,7 @@ const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: bo
   })
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState(0)
-  // A screen reader says what changes in the status, not what it mounts with. Opened straight into a step,
-  // the status stays empty until the dialog has been announced.
+  // A live status is meant for changes. Opened straight into a step, it starts empty and is filled after it has mounted.
   const [entered, setEntered] = useState(() => !openedBy().scope)
   const input = useRef<HTMLInputElement>(null)
   // Holds the focus where the input must not, inside what listens for keys.
@@ -589,7 +588,8 @@ const CommandPalette = () => {
     // After the click that chose the page has closed the palette.
     const timer = setTimeout(() => {
       if (window.location.hash === "#connect") {
-        openAskedConnect()
+        // An open Menu heard the change itself. Asking again could undo a step back made since.
+        if (!getPalette()?.open) openAskedConnect()
         return
       }
       getPalette()?.close()

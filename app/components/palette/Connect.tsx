@@ -79,7 +79,8 @@ const ConnectPane: FC<{ linkProps: (row: Row) => object }> = ({ linkProps }) => 
 
 // The end of the list, on iPhones only.
 const ConnectWallet = () => (
-  <Box sx={{ display: "none", [onIPhone]: { display: "flex" }, flexDirection: "column", px: 2, pb: 1 }}>
+  // The Privacy link's pressed color is too faint on the palette's background.
+  <Box sx={{ display: "none", [onIPhone]: { display: "flex" }, flexDirection: "column", px: 2, pb: 1, "& a[href='/privacy/']:active": { color: "#e9a386" } }}>
     <AddToWalletBadge withPrivacyLink />
   </Box>
 )

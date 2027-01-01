@@ -90,7 +90,7 @@ describe("Connect in Menu", () => {
     chip().should("be.visible")
   })
 
-  it("fills the status after opening straight into Connect, so that it is announced", () => {
+  it("starts the status empty on opening straight into Connect, and fills it once mounted", () => {
     const said: string[] = []
     cy.visit("/#connect", {
       onBeforeLoad: (page) => {
