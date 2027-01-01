@@ -24,12 +24,14 @@ stop_server() {
   local server=$!
   set -u
   [ -n "$server" ] || return 0
-  kill -- "-$server" 2>/dev/null || return 0
-  for _ in $(seq 1 50); do
-    kill -0 -- "-$server" 2>/dev/null || return 0
-    sleep 0.1
+  for signal in TERM KILL; do
+    kill "-$signal" -- "-$server" 2>/dev/null || return 0
+    for _ in $(seq 1 50); do
+      kill -0 -- "-$server" 2>/dev/null || return 0
+      sleep 0.1
+    done
   done
-  kill -KILL -- "-$server" 2>/dev/null || true
+  echo "Static server is still running on $URL (process group $server)" >&2
 }
 trap stop_server EXIT
 

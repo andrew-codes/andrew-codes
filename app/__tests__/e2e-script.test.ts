@@ -36,6 +36,10 @@ describe("scripts/e2e.sh", () => {
   let dir: string
   let pidFile: string
 
+  // 0 when no server wrote its number. process.kill(0) would stop the test
+  // runner's own process group.
+  const serverPid = () => (existsSync(pidFile) && Number(readFileSync(pidFile, "utf8"))) || 0
+
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "e2e-script-"))
     pidFile = join(dir, "server.pid")
@@ -43,10 +47,8 @@ describe("scripts/e2e.sh", () => {
   })
 
   afterEach(() => {
-    if (existsSync(pidFile)) {
-      const pid = Number(readFileSync(pidFile, "utf8"))
-      if (isRunning(pid)) process.kill(pid)
-    }
+    const pid = serverPid()
+    if (pid > 0 && isRunning(pid)) process.kill(pid)
     rmSync(dir, { recursive: true })
   })
 
@@ -68,8 +70,8 @@ describe("scripts/e2e.sh", () => {
       })
 
       expect(status).toBe(exitCode)
-      const pid = Number(readFileSync(pidFile, "utf8"))
-      expect(isRunning(pid)).toBe(false)
+      expect(serverPid()).toBeGreaterThan(0)
+      expect(isRunning(serverPid())).toBe(false)
     },
     30_000,
   )
