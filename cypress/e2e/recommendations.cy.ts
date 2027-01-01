@@ -1,5 +1,5 @@
 import { recommendations } from "../../app/data/recommendations"
-import { namesOf, pressEnter, pressTab } from "../support/accessibility"
+import { namesOf } from "../support/accessibility"
 import { showScrollbar } from "../support/scrollbar"
 import { enlargeText, textLines } from "../support/text"
 
@@ -260,7 +260,7 @@ describe("a recommendation card on the home page", () => {
         featured.forEach(({ id, author }) => {
           if (way === "the keyboard") {
             cy.get(`[id="${id}"] [data-card-link]`).focus()
-            pressEnter()
+            cy.press(Cypress.Keyboard.Keys.ENTER)
           } else {
             cy.get(`[id="${id}"]`).then(([card]) => {
               card.scrollIntoView({ behavior: "instant" })
@@ -288,10 +288,10 @@ describe("a recommendation card on the home page", () => {
     cy.visit("/")
     cy.contains("section", "Recommendations").contains("a", "View All").focus()
     featured.forEach(({ id, author }) => {
-      pressTab()
+      cy.press(Cypress.Keyboard.Keys.TAB)
       cy.focused().should("have.text", `${author.name}’s recommendation`)
       cy.get(`[id="${id}"] h3`).should("have.css", "outline-style", "solid")
-      pressTab()
+      cy.press(Cypress.Keyboard.Keys.TAB)
       cy.focused().should("have.attr", "aria-label", `${author.name} on LinkedIn (opens in a new tab)`)
     })
   })

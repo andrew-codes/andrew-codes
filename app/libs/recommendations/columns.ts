@@ -18,13 +18,15 @@ const placeColumns = (heights: readonly number[], gap: number) => {
 
 // Places the cards of `list` whenever CSS gives it two columns, and again when a
 // card's size changes. With one column, and in print, the grid lays them out.
-// `stopColumns` answers whether the reader was then at the card that the
-// address names.
-type Watched = HTMLElement & { stopColumns?: () => boolean }
+// `stopColumns` answers whether the reader was then where the browser or the
+// site put them for the card that the address names, and before a new order, the
+// position to keep.
+type Held = { there: boolean; back?: number }
+type Watched = HTMLElement & { stopColumns?: (reordering?: boolean) => Held }
 
 const watchColumns = (list: Watched, place: typeof placeColumns) => {
   // The page's first script leaves a watcher, which React's takes over from.
-  let carried = list.stopColumns?.() ?? false
+  let carried = list.stopColumns?.()
   const view = list.ownerDocument.defaultView!
   const root = list.ownerDocument.documentElement
   // Only the cards: before React loads, the prerendered page holds style tags between them.
@@ -47,8 +49,7 @@ const watchColumns = (list: Watched, place: typeof placeColumns) => {
   let leads: ReturnType<typeof target>
   const note = () => void (leads = target())
   const atTheLink = () => leads !== undefined && leads.hash === view.location.hash && Math.abs(view.scrollY - leads.top) < 2
-  // Where <ScrollRestoration> saved the reader, on a reload or a return. The
-  // browser's own jump to the card in the address can override it.
+  // Where <ScrollRestoration> saved the reader before a reload, by its own key.
   const saved = (): number | undefined => {
     try {
       return JSON.parse(view.sessionStorage.getItem("react-router-scroll-positions")!)[view.history.state.key]
@@ -56,12 +57,12 @@ const watchColumns = (list: Watched, place: typeof placeColumns) => {
       return undefined
     }
   }
-  let kept = saved()
 
   const arrange = () => {
     // A reader still where the link led is brought there again. One who has scrolled on is not.
-    const held = carried || atTheLink()
-    carried = false
+    const held = carried?.there || atTheLink()
+    const back = carried?.back
+    carried = undefined
     // A media query cannot see this size, and an author's line covers too much at it.
     list.toggleAttribute("data-large-text", parseFloat(view.getComputedStyle(root).fontSize) >= 24)
     const style = view.getComputedStyle(list)
@@ -76,9 +77,10 @@ const watchColumns = (list: Watched, place: typeof placeColumns) => {
       list.setAttribute("data-placed", "")
     } else list.removeAttribute("data-placed")
     arranged = sizes()
-    if (kept !== undefined) view.scrollTo({ top: kept, behavior: "instant" })
-    else if (held) linked()?.scrollIntoView({ behavior: "instant" })
-    kept = undefined
+    if (held) {
+      if (back === undefined) linked()?.scrollIntoView({ behavior: "instant" })
+      else view.scrollTo({ top: back, behavior: "instant" })
+    }
     note()
   }
 
@@ -96,13 +98,16 @@ const watchColumns = (list: Watched, place: typeof placeColumns) => {
   observe()
 
   // Asked once: a later call gets the first answer, from before the cards moved.
-  let answer: boolean | undefined
-  list.stopColumns = () => {
-    if (answer !== undefined) return answer
+  let answer: Held | undefined
+  list.stopColumns = (reordering) => {
+    if (answer) return answer
     view.cancelAnimationFrame(frame)
     observer.disconnect()
     view.removeEventListener("scroll", note)
-    return (answer = atTheLink())
+    // When a reload is then put in a new order, the browser's jump to the card can
+    // override the saved position. A reader who has scrolled since is at neither.
+    const back = reordering && view.location.hash ? saved() : undefined
+    return (answer = { there: atTheLink() || (back !== undefined && Math.abs(view.scrollY - back) < 2), back })
   }
   return () => void list.stopColumns!()
 }

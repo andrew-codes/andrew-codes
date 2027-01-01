@@ -51,7 +51,7 @@ const RecommendationList: FC<{
   return (
     // The list counts its columns by this box's width, in rem, so that large text gets one.
     <Box sx={{ containerType: "inline-size" }}>
-      <BeforeNewOrder order={order} read={() => list.current?.stopColumns?.()} />
+      <BeforeNewOrder order={order} read={() => list.current?.stopColumns?.(true)} />
       <Box
         ref={list}
         // The first script places the cards before React reads them.

@@ -18,19 +18,13 @@ export const namesOf = (role: string, selector = ":root") =>
     return names
   })
 
-// Real key presses. Chromium browsers only, Electron included.
-const press = (key: { key: string; code: string; windowsVirtualKeyCode: number; modifiers?: number; text?: string }) =>
+// A real key press, which cy.press() can send only without Shift. Chromium browsers only, Electron included.
+export const pressShiftTab = () =>
   cy.then(async () => {
-    for (const type of [key.text ? "keyDown" : "rawKeyDown", "keyUp"]) {
-      await devtools("Input.dispatchKeyEvent", { type, ...key })
+    for (const type of ["rawKeyDown", "keyUp"]) {
+      await devtools("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: 8 })
     }
   })
-
-export const pressTab = () => press({ key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 })
-// cy.press() can send Tab only without Shift.
-export const pressShiftTab = () => press({ key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: 8 })
-// A link ignores the Enter that cy.type makes up.
-export const pressEnter = () => press({ key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" })
 
 // Whatever shows a focus ring for this element: itself, or something inside it.
 export const ringedIn = (element: HTMLElement) =>
