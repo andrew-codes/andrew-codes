@@ -72,7 +72,9 @@ describe("page header in a low window", () => {
     cy.viewport(844, 390)
     cy.visit("/")
 
-    cy.get("main h2").first().should(($heading) => expect($heading[0].getBoundingClientRect().top, "top of the first section's heading").to.be.at.most(191))
+    cy.get("main h2")
+      .first()
+      .should(($heading) => expect($heading[0].getBoundingClientRect().top, "top of the first section's heading").to.be.at.most(191))
     cy.get("header").should(($header) => {
       const [title] = textLines($header.find(`p:contains("${profile.currentRole.title}")`)[0])
       const [company] = textLines($header.find(`p:contains("@ ${profile.currentRole.company}")`)[0])
