@@ -53,7 +53,22 @@ jobs:
           node-version-file: .node-version
       - run: corepack enable
       - run: yarn install --immutable
+      # The image of the four readers that are not pdf.js, which
+      # yarn check:resume builds when it is missing.
+      - uses: actions/cache@v4
+        id: readers
+        with:
+          path: /tmp/resume-readers.tar
+          key: resume-readers-${{ runner.arch }}-${{ hashFiles('scripts/resume-readers/**') }}
+      - if: steps.readers.outputs.cache-hit == 'true'
+        run: docker load --input /tmp/resume-readers.tar
       - run: yarn check:resume
+      - name: Check that the readers still read the test PDF as recorded
+        env:
+          RESUME_READERS: "1"
+        run: yarn test app/libs/resume-pdf/__tests__/readers.container.test.ts
+      - if: steps.readers.outputs.cache-hit != 'true'
+        run: docker save --output /tmp/resume-readers.tar $(docker images resume-readers --format '{{.Repository}}:{{.Tag}}')
 
   e2e-tests:
     name: E2E tests (Cypress)

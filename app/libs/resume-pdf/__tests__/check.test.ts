@@ -4,15 +4,18 @@
 // would print it.
 import { execFile } from "node:child_process"
 import { readFileSync } from "node:fs"
+import { delimiter } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import { checkAddressLinks, checkLines, checkResumePdf, checkText, linesOf, readBodies, readPdf, type ResumeFacts } from "../check"
 import { brokenLayouts, layoutOf } from "./layouts"
 import facts from "./fixtures/facts.json"
+import { recorded } from "./recorded"
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.pdf`, import.meta.url))
 const read = (name: string) => new Uint8Array(readFileSync(fixture(name)))
 const clean = read("clean")
+const cleanReaders = recorded("clean")
 
 // The made-up contact details every fixture carries.
 const SECRETS = /555\D{0,3}555|0142|resume@example/
@@ -21,50 +24,57 @@ const rulesOf = (findings: string[]) => [...new Set(findings.map((finding) => fi
 
 const BROKEN: [string, string[]][] = [
   ["symbol-bullets", ["characters"]],
-  ["no-text-mapping", ["characters", "contact", "headings"]],
-  ["page-header", ["header"]],
-  ["contact-in-header", ["contact", "header"]],
-  ["two-columns", ["facts", "lines", "order"]],
-  ["skills-table", ["facts", "order", "table"]],
-  ["wrong-title", ["facts", "lines"]],
-  ["spaced-heading", ["headings"]],
+  ["no-text-mapping", ["characters", "contact", "fonts", "headings", "layout", "readers"]],
+  ["page-header", ["header", "readers"]],
+  ["contact-in-header", ["contact", "header", "layout", "readers"]],
+  ["two-columns", ["facts", "layout", "lines", "order", "pages", "readers"]],
+  ["skills-table", ["facts", "layout", "lines", "order", "readers", "table"]],
+  ["wrong-title", ["facts", "layout", "lines", "readers"]],
+  ["spaced-heading", ["headings", "readers"]],
   ["scan", ["images", "tags", "text"]],
   ["picture", ["images"]],
   ["untagged", ["tags"]],
   ["fonts-not-embedded", ["fonts"]],
-  ["three-pages", ["facts", "pages"]],
+  ["three-pages", ["facts", "pages", "readers"]],
   ["password", ["opens"]],
-  ["ligature", ["characters", "facts", "lines"]],
+  ["ligature", ["characters", "facts", "layout", "lines", "readers"]],
   ["one-colour-mask", ["images"]],
   // The addresses as plain text, the way the resume printed them before.
-  ["plain-addresses", ["addresses"]],
+  ["plain-addresses", ["addresses", "layout", "readers"]],
   ["two-website-links", ["addresses"]],
   ["wide-website-link", ["addresses"]],
   // Unlinked, and read as two pieces of text.
   ["split-website-unlinked", ["addresses"]],
   // Two of the earlier roles follow the role above without the space before.
   ["run-together", ["lines"]],
-  ["joined-title", ["lines"]],
+  ["joined-title", ["layout", "lines"]],
   // Every finding that can be made without the scanned page is made.
   ["scan-and-symbol-bullets", ["characters", "images", "text"]],
+  // The layout before this one: readers take the dates for a second column.
+  ["right-edge-dates", ["readers"]],
+  // A bar before the dates without the wider space a resume parser needs.
+  ["plain-bar", ["gap"]],
+  ["one-word-line", ["layout"]],
+  ["split-list", ["layout", "lines"]],
+  ["hidden-character", ["characters"]],
 ]
 
 describe("checkResumePdf", () => {
   it("passes the resume the fixtures are made from", async () => {
-    expect((await checkResumePdf(clean, facts)).findings).toEqual([])
+    expect((await checkResumePdf(clean, facts, cleanReaders)).findings).toEqual([])
   })
 
   it.each(BROKEN)("refuses %s", async (name, rules) => {
-    const { findings } = await checkResumePdf(read(name), facts)
+    const { findings } = await checkResumePdf(read(name), facts, recorded(name))
 
     expect(rulesOf(findings)).toEqual(rules)
     expect(findings.join("\n")).not.toMatch(SECRETS)
   })
 
   it("names each of the three addresses a resume with plain text gets wrong", async () => {
-    const { findings } = await checkResumePdf(read("plain-addresses"), facts)
+    const { findings } = await checkResumePdf(read("plain-addresses"), facts, recorded("plain-addresses"))
 
-    expect(findings.map((finding) => finding.split(". Fix: ")[0])).toEqual([
+    expect(findings.filter((finding) => finding.startsWith("addresses:")).map((finding) => finding.split(". Fix: ")[0])).toEqual([
       "addresses: the LinkedIn address is not printed with https:// and nothing else added",
       "addresses: the GitHub address is not printed with https:// and nothing else added",
       "addresses: the website address is not a link to it",
@@ -75,7 +85,7 @@ describe("checkResumePdf", () => {
     const padded = new Uint8Array(2.6 * 1024 * 1024).fill(32)
     padded.set(clean)
 
-    expect(rulesOf((await checkResumePdf(padded, facts)).findings)).toEqual(["size"])
+    expect(rulesOf((await checkResumePdf(padded, facts, cleanReaders)).findings)).toEqual(["size"])
   })
 })
 
@@ -141,7 +151,7 @@ describe("every printed fact", () => {
   const refuses = async (cases: [string, ResumeFacts][]) => {
     const passed: string[] = []
     for (const [label, data] of cases) {
-      const { findings } = await checkResumePdf(clean, data)
+      const { findings } = await checkResumePdf(clean, data, cleanReaders)
       if (!findings.length) passed.push(label)
       expect(findings.join("\n")).not.toMatch(SECRETS)
     }
@@ -307,7 +317,7 @@ describe("the lines of the resume", () => {
   })
 
   it("refuses a title and a description printed on one row", async () => {
-    const { findings } = await checkResumePdf(read("joined-title"), facts)
+    const { findings } = await checkResumePdf(read("joined-title"), facts, recorded("joined-title"))
 
     expect(findings.map((finding) => finding.split(". Fix: ")[0])).toContain("lines: resume.experience[1].title is not a printed line of its own")
   })
@@ -390,8 +400,10 @@ describe("the web addresses", async () => {
 describe("yarn check:resume", () => {
   const script = fileURLToPath(new URL("../../../../scripts/check-resume-pdf.ts", import.meta.url))
   const frozen = fileURLToPath(new URL("./fixtures/facts.json", import.meta.url))
+  // The script starts Docker itself, which the fake one stands in for.
+  const env = { ...process.env, PATH: `${fileURLToPath(new URL("./fake-docker", import.meta.url))}${delimiter}${process.env.PATH}` }
   const run = (path: string) =>
-    new Promise<{ code: number; output: string }>((resolve) => execFile(process.execPath, [script, path, frozen], (error, stdout, stderr) => resolve({ code: error ? Number(error.code) : 0, output: stdout + stderr })))
+    new Promise<{ code: number; output: string }>((resolve) => execFile(process.execPath, [script, path, frozen], { env }, (error, stdout, stderr) => resolve({ code: error ? Number(error.code) : 0, output: stdout + stderr })))
 
   it("passes the resume the fixtures are made from", async () => {
     const { code, output } = await run(fixture("clean"))
