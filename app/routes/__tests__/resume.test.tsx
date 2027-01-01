@@ -74,7 +74,13 @@ describe("resume route", () => {
   it("has a place for every result that Menu's Search resume can open, and it is that result's own", async () => {
     const { resume: results } = await buildSearchFile(await getSiteGraph(), getPostMarkdown)
 
-    expect(results).toHaveLength(held.length)
+    expect(results.map(({ title }) => title)).toEqual([
+      "Summary",
+      ...resume.experience.map((job) => `${job.title}, ${job.company.name}`),
+      ...resume.talksAndOss.map(({ label }) => label),
+      ...resume.skills.map(({ group }) => group),
+      ...resume.education.map(({ school }) => school),
+    ])
     expect(missingFrom(results.map(({ id }) => id))).toEqual([])
   })
 })
