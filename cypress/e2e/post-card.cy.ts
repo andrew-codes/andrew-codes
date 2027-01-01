@@ -44,3 +44,55 @@ describe("post cards with text enlarged to 200%", () => {
     })
   })
 })
+
+describe("a post card", () => {
+  beforeEach(() => {
+    cy.visit("/posts")
+  })
+
+  it("opens its post on a press away from its links", () => {
+    cy.get(".MuiCard-root")
+      .first()
+      .find("a")
+      .first()
+      .invoke("attr", "href")
+      .then((href) => {
+        // The corner holds no text and no link of its own. cy.click fails where another element covers the target, so the press goes to whatever is there.
+        cy.get(".MuiCard-root").first().scrollIntoView()
+        cy.get(".MuiCard-root")
+          .first()
+          .then(([card]) => {
+            const { left, top } = card.getBoundingClientRect()
+            ;(card.ownerDocument.elementFromPoint(left + 4, top + 4) as HTMLElement).click()
+          })
+        cy.location("pathname").should("equal", href)
+      })
+  })
+
+  it("shows its category and reading time with at least 4.5:1 contrast", () => {
+    const luminance = (color: string) => {
+      const [r, g, b] = color
+        .match(/\d+/g)!
+        .slice(0, 3)
+        .map((value) => {
+          const part = Number(value) / 255
+          return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4
+        })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    cy.get(".MuiCard-root")
+      .first()
+      .then(([card]) => {
+        const win = card.ownerDocument.defaultView!
+        const behind = luminance(win.getComputedStyle(card).backgroundColor)
+        const labels = [...card.querySelectorAll<HTMLElement>("span, p")].filter((element) => /min read$/.test(element.textContent ?? "") && element.children.length === 0)
+        labels.push(card.querySelector<HTMLElement>(".MuiCardContent-root .MuiTypography-root")!)
+        expect(labels, "the reading time and the category").to.have.length(2)
+        labels.forEach((label) => {
+          const [light, dark] = [luminance(win.getComputedStyle(label).color), behind].sort((a, b) => b - a)
+          expect((light + 0.05) / (dark + 0.05), label.textContent ?? "").to.be.at.least(4.5)
+        })
+      })
+  })
+})

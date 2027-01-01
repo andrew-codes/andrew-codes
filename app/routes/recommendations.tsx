@@ -56,7 +56,7 @@ const RecommendationsRoute = () => {
         </Typography>
         <CallToAction />
       </PageHeader>
-      <Section>
+      <Section cards>
         <SectionHeader title="Recommendations" fitScreen />
         <Stack direction="column" spacing={2}>
           {displayed.map((recommendation) => (

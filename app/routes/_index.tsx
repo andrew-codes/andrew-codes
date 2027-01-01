@@ -54,7 +54,7 @@ const HomeRoute = () => {
         </Typography>
         <CallToAction />
       </PageHeader>
-      <Section>
+      <Section cards>
         <SectionHeader title="Recommendations" fitScreen>
           <Button
             variant="plain"
@@ -75,7 +75,7 @@ const HomeRoute = () => {
         </Stack>
       </Section>
       <Divider />
-      <Section>
+      <Section cards>
         <SectionHeader title="Latest Posts">
           <Button
             variant="plain"

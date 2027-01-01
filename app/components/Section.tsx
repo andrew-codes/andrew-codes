@@ -42,9 +42,10 @@ const SectionHeader: FC<PropsWithChildren<{ title: string; fitScreen?: boolean }
   )
 }
 
-const Section = ({ children }: { children: React.ReactNode }) => {
+// `cards` is for a section whose heading is followed by cards. A raised card needs the room to stay clear of the heading's bar.
+const Section = ({ children, cards = false }: { children: React.ReactNode; cards?: boolean }) => {
   return (
-    <Stack component="section" spacing={0.5} direction="column">
+    <Stack component="section" spacing={cards ? 1.5 : 0.5} direction="column">
       {children}
     </Stack>
   )

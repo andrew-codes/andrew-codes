@@ -56,7 +56,7 @@ const PostsRoute = () => {
 
       {!isPostPage && (
         <>
-          <Section>
+          <Section cards>
             <SectionHeader title="Featured" />
             <Stack
               direction="row"
@@ -73,7 +73,7 @@ const PostsRoute = () => {
             </Stack>
           </Section>
           <Divider />
-          <Section>
+          <Section cards>
             <SectionHeader title="All" />
             <Stack
               direction="row"

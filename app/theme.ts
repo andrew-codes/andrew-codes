@@ -1,5 +1,30 @@
 import { extendTheme } from "@mui/joy/styles"
 
+// A card is raised under a mouse, and while the keyboard is inside it. A tap does not count as a mouse, so it leaves no card raised.
+const mouse = "@media (hover: hover) and (pointer: fine)"
+const keyboardInside = "&:has(:focus-visible)"
+
+// The light line around a card is what shows it on the dark page. A black shadow alone hardly does.
+const restingShadow = "0 -1px 0 rgba(240, 237, 228, 0.12), 0 0 0 1px rgba(158, 155, 145, 0.17), 0 1px 2px rgba(0, 0, 0, 0.45), 0 6px 18px rgba(0, 0, 0, 0.5)"
+const raisedShadow = "0 -1px 0 rgba(240, 237, 228, 0.27), 0 0 0 1px rgba(158, 155, 145, 0.39), 0 1px 2px rgba(0, 0, 0, 0.63), 0 13px 32px rgba(0, 0, 0, 0.7)"
+
+// For the outlined card, which is one item of a list. A plain card, as around a post's text, stays flat.
+const cardDepth = {
+  // Keeps what is stacked inside a card from cutting through a neighbor's shadow.
+  isolation: "isolate",
+  transition: "box-shadow 180ms, transform 180ms",
+  "@media (prefers-reduced-motion: reduce)": { transition: "none" },
+  "@media screen": {
+    boxShadow: restingShadow,
+    [mouse]: { "&:hover": { boxShadow: raisedShadow } },
+    [keyboardInside]: { boxShadow: raisedShadow },
+  },
+  // Forced colors drop shadows. With no specificity of its own, any other outline on a card wins over this one.
+  "@media (forced-colors: active)": { ":where(&)": { outline: "1px solid CanvasText" } },
+  // The theme's tint behind a plain button leaves its usual color too faint on a card.
+  "& .MuiButton-variantPlain:hover": { color: "#d08e70" },
+} as const
+
 const theme = extendTheme({
   colorSchemes: {
     dark: {
@@ -80,9 +105,10 @@ const theme = extendTheme({
   components: {
     JoyCard: {
       styleOverrides: {
-        root: {
+        root: ({ ownerState }) => ({
           border: "none",
-        },
+          ...(ownerState.variant === "outlined" && cardDepth),
+        }),
       },
     },
     JoyListItem: {
@@ -100,8 +126,9 @@ const theme = extendTheme({
           "&:hover": {
             color: "#c97a58",
           },
+          // Not the darker orange, which is too faint to read on a card or a page.
           "&:active": {
-            color: "#b85c38",
+            color: "#c97a58",
           },
         },
       },
@@ -154,3 +181,4 @@ const theme = extendTheme({
 })
 
 export default theme
+export { keyboardInside, mouse }
