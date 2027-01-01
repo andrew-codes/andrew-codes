@@ -368,7 +368,7 @@ describe("posts", () => {
       it(`keep a gap of ${gap}px on a ${width}px screen when the browser's text size is ${textSize}px`, () => {
         visitWithTextSize("agile-forecasting", textSize, width)
         cy.get("article header h2").should(([title]) => {
-          const date = title.parentElement!.querySelector("time")!
+          const date = title.closest("header")!.querySelector("time")!
           expect(date.getBoundingClientRect().top - title.getBoundingClientRect().bottom, "gap").to.be.at.least(gap - 0.1)
         })
       })

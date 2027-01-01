@@ -227,9 +227,9 @@ describe("command palette", () => {
     box().type("codekata")
     palette().find('button[aria-label="Details of Software Craftsmanship"]').click()
     options().contains("Copy link").click()
-    cy.get("@copy").should("have.been.calledOnceWith", "https://andrew.codes/posts/software-craftsmanship")
+    cy.get("@copy").should("have.been.calledOnceWith", "https://andrew.codes/posts/software-craftsmanship/")
     palette().should("not.be.visible")
-    cy.get("[data-palette-message]").should("have.text", "Copied andrew.codes/posts/software-craftsmanship")
+    cy.get("[data-palette-message]").should("have.text", "Copied andrew.codes/posts/software-craftsmanship/")
   })
 
   // Intent: nothing scrolls sideways on a narrow phone, with large text too.

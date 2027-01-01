@@ -1,3 +1,4 @@
+import { postAddress, sharePlaces } from "../../share"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -19,6 +20,31 @@ afterEach(() => {
 })
 
 describe("scanText", () => {
+  const shareLink = (slug: string) => sharePlaces.find((place) => place.id === "email")!.address({ title: `Tom & Jerry's "quoted" post`, url: postAddress(slug) }).replace(/&/g, "&amp;")
+
+  it("passes a post's own Share by email link, which names no one", () => {
+    expect(scanText("posts/a-post/index.html", `<a href="${shareLink("a-post")}">Email</a>`)).toEqual([])
+  })
+
+  it.each([
+    ["another post's page", "posts/b-post/index.html", `<a href="${shareLink("a-post")}">`],
+    ["a text file", "llms.txt", `<a href="${shareLink("a-post")}">`],
+    ["text outside an href", "posts/a-post/index.html", `write to ${shareLink("a-post")}`],
+    ["an href outside a link", "posts/a-post/index.html", `write to href="${shareLink("a-post")}"`],
+    ["an href that goes on", "posts/a-post/index.html", `<a href="${shareLink("a-post")}&amp;bcc=someone">`],
+    ["a recipient", "posts/a-post/index.html", `<a href="${shareLink("a-post").replace("mailto:?", "mailto:?to=someone&amp;")}">`],
+  ])("catches that link in %s", (_, file, text) => {
+    expect(scanText(file, text).map((violation) => violation.kind)).toEqual(["mailto/tel link"])
+  })
+
+  it.each([
+    ["email", "someone@example.com"],
+    ["phone", "555 555 0142"],
+  ])("still reads that link's subject for a planted %s", (kind, planted) => {
+    const text = `<a href="mailto:?subject=${planted}&amp;body=${shareLink("a-post").split("body=")[1]}">Email</a>`
+    expect(scanText("posts/a-post/index.html", text).map((violation) => violation.kind)).toEqual([kind])
+  })
+
   it.each([
     ["email", "reach me at someone@example.com"],
     ["mailto/tel link", `<a href="mailto:someone@example.com">`],
