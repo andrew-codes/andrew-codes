@@ -4,10 +4,19 @@
 // broken in two or a character that does not show. Made-up resumes are printed
 // here by this file's own template, not by the check's, from a fixed seed.
 import { readFileSync } from "node:fs"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { linesOf, readPdf, type ResumeFacts } from "../check"
 import { checkDateGap, checkParagraphs, checkReadings } from "../rules"
 import facts from "./fixtures/facts.json"
+
+// Each case gives the rules all five readings, four of them unaltered, so the
+// same texts and dates come back thousands of times. Both functions stay the
+// real ones and keep each answer, which depends on their one argument alone.
+vi.mock("../shared", async (importOriginal) => {
+  const { memoize } = await import("lodash-es")
+  const shared = await importOriginal<typeof import("../shared")>()
+  return { ...shared, month: memoize(shared.month), normalize: memoize(shared.normalize) }
+})
 
 const SEEDS = 300
 const READERS = ["pdf.js", "Poppler, file order", "Poppler, reading order", "pdfminer.six", "pypdf"]
@@ -218,19 +227,23 @@ describe("what the readers give", () => {
     expect(passed).toEqual([])
   })
 
-  it("is refused for any one reader that does not, whatever the defect", { timeout: 120_000 }, () => {
+  const altered = resumes.map(({ seed, tokens, companies }) => {
+    const r = random(seed + 1_000_000)
+    return Object.fromEntries(READERS.map((reader) => [reader, defects(r, tokens, companies)]))
+  })
+
+  // The time left is the rules judging every case, so each reader's cases have a
+  // limit of their own.
+  it.each(READERS)("is refused when %s alone does not, whatever the defect", { timeout: 120_000 }, (reader) => {
     const passed: string[] = []
     const kinds = new Set<string>()
-    for (const { seed, data, tokens, companies, readings } of resumes) {
-      const r = random(seed + 1_000_000)
-      for (const reader of READERS)
-        for (const [kind, text] of defects(r, tokens, companies)) {
-          kinds.add(kind)
-          const findings = checkReadings({ ...readings, [reader]: text }, data)
-          expect(findings.join("\n")).not.toMatch(/555|0142|resume@example/)
-          if (!findings.length) passed.push(`seed ${seed}, ${reader}: ${kind}`)
-        }
-    }
+    for (const [index, { seed, data, readings }] of resumes.entries())
+      for (const [kind, text] of altered[index][reader]) {
+        kinds.add(kind)
+        const findings = checkReadings({ ...readings, [reader]: text }, data)
+        expect(findings.join("\n")).not.toMatch(/555|0142|resume@example/)
+        if (!findings.length) passed.push(`seed ${seed}, ${reader}: ${kind}`)
+      }
 
     expect(passed).toEqual([])
     expect([...kinds].sort()).toEqual([
