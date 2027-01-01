@@ -10,6 +10,10 @@ const raisedShadow = "0 -1px 0 rgba(240, 237, 228, 0.27), 0 0 0 1px rgba(158, 15
 
 // Post cards and recommendations ask for depth with this class. Other cards, such as around a post's text or a contact link, stay flat.
 const cardWithDepth = "card-depth"
+
+// Also for a press without hover, as on a touch screen, where the theme's own pressed fill is a light blue.
+const pressedPlainButton = { color: "#d08e70", backgroundColor: "rgba(201, 122, 88, 0.16)" }
+
 const cardDepth = {
   // Keeps what is stacked inside a card from cutting through a neighbor's shadow.
   isolation: "isolate",
@@ -22,8 +26,7 @@ const cardDepth = {
   },
   // The theme's tint behind a plain button leaves its usual color too faint on a card.
   "& .MuiButton-variantPlain:hover": { color: "#d08e70" },
-  // Also for a press without hover, as on a touch screen, where the theme's own pressed fill is a light blue.
-  "& .MuiButton-variantPlain:active": { color: "#d08e70", backgroundColor: "rgba(201, 122, 88, 0.16)" },
+  "& .MuiButton-variantPlain:active": pressedPlainButton,
 } as const
 
 const theme = extendTheme({
@@ -33,8 +36,9 @@ const theme = extendTheme({
         primary: {
           plainColor: "#c97a58",
           solidBg: "#b85c38",
-          solidHoverBg: "#c97a58",
-          solidActiveBg: "#b85c38",
+          // Darker, not lighter: white text on the lighter orange is too faint.
+          solidHoverBg: "#a34f2f",
+          solidActiveBg: "#8f4426",
           mainChannel: "210 70 4",
         },
         background: {
@@ -63,8 +67,8 @@ const theme = extendTheme({
         primary: {
           plainColor: "#c97a58",
           solidBg: "#b85c38",
-          solidHoverBg: "#c97a58",
-          solidActiveBg: "#b85c38",
+          solidHoverBg: "#a34f2f",
+          solidActiveBg: "#8f4426",
         },
         background: {
           body: "#1a1917",
@@ -159,11 +163,11 @@ const theme = extendTheme({
           boxShadow: "0 1px 0 0 rgba(27, 31, 35, 0.04)",
           transition: "80ms cubic-bezier(0.33, 1, 0.68, 1)",
           transitionProperty: "color,background-color,box-shadow,border-color",
-          // neutral outlined: solid bg on hover with dark text (e.g. header CTA buttons)
+          // neutral outlined: solid bg with dark text on hover, and on a press without hover, such as with Space (e.g. header CTA buttons)
           ...(ownerState.color === "neutral" &&
             ownerState.variant === "outlined" && {
               "&:active": { boxShadow: "none" },
-              "&:hover": {
+              "&:hover, &:active": {
                 backgroundColor: "#ffffff",
                 color: "rgb(26, 25, 23)",
               },
@@ -174,6 +178,7 @@ const theme = extendTheme({
               backgroundColor: "rgba(201, 122, 88, 0.12)",
               color: "#c97a58",
             },
+            "&:active": pressedPlainButton,
           }),
         }),
       },
