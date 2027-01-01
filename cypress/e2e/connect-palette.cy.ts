@@ -90,6 +90,21 @@ describe("Connect in Menu", () => {
     chip().should("be.visible")
   })
 
+  it("fills the status after opening straight into Connect, so that it is announced", () => {
+    const said: string[] = []
+    cy.visit("/#connect", {
+      onBeforeLoad: (page) => {
+        new page.MutationObserver(() => {
+          const status = page.document.querySelector('#command-palette [role="status"]')
+          if (status && said.at(-1) !== status.textContent) said.push(status.textContent!)
+        }).observe(page.document, { subtree: true, childList: true, characterData: true })
+      },
+    })
+
+    palette().find('[role="status"]').should("have.text", "Connect, 5 choices")
+    cy.wrap(said).should("deep.eq", ["", "Connect, 5 choices"])
+  })
+
   it("steps into Connect when #connect is asked for while Menu is open", () => {
     cy.visit("/")
     cy.get("[data-page-menu]").click()
@@ -104,10 +119,13 @@ describe("Connect in Menu", () => {
 
   it("does not ask for Connect again on going back from a page chosen in it", () => {
     cy.visit("/#connect")
-    pane().contains("a", "andrew.codes").click()
+    palette().contains('[role="option"]', "Contact card").click()
 
     palette().should("not.be.visible")
-    cy.go("back")
+    cy.location("pathname").should("eq", "/connect")
+    // The page's own history: Cypress stalls the next test after cy.go here.
+    cy.window().then((page) => page.history.back())
+    cy.location("pathname").should("eq", "/")
     cy.location("hash").should("eq", "")
     palette().should("not.be.visible")
   })
@@ -138,7 +156,8 @@ describe("Connect in Menu", () => {
     palette().contains('[role="option"]', "Contact card").should("have.attr", "target", "_blank")
     palette().contains('[role="option"]', "Save my contact").should("not.have.attr", "target")
     palette().contains('[role="option"]', "Download resume").should("have.attr", "download")
-    pane().contains("a", "andrew.codes").should("have.attr", "target", "_blank")
+    pane().contains("a", "Save my contact").should("not.have.attr", "target")
+    pane().contains("a", "Connect on LinkedIn").should("have.attr", "target", "_blank")
   })
 
   it("counts each opening and each link used, never the words typed", () => {

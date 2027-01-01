@@ -49,6 +49,7 @@ describe("clicking a link while the page starts", () => {
 
     visit()
     cy.get(links).then(($links) => {
+      if (path === "/") expect($links.text()).to.contain("Connect / Resume")
       // Cypress fails a test whose held request outlives its command timeout.
       start()
       Cypress._.times($links.length, (index) => {
@@ -60,7 +61,10 @@ describe("clicking a link while the page starts", () => {
             const { search, textContent } = link
             const pathname = removeTrailingSlash(link.pathname)
             link.scrollIntoView({ block: "center", behavior: "instant" })
-            const opensDialog = scriptsRun && link.getAttribute("aria-haspopup") === "dialog"
+            // Named here, not read from the link, which would then decide what is right for it.
+            const isConnect = textContent!.includes("Connect / Resume")
+            if (isConnect) expect(link.getAttribute("href"), "where Connect / Resume leads without scripts").to.eq("/connect")
+            const opensDialog = scriptsRun && isConnect
             click(centerOf(link))
             if (opensDialog) {
               cy.get("#command-palette").should("be.visible").and("contain", "Reach out")

@@ -59,6 +59,9 @@ const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: bo
   })
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState(0)
+  // A screen reader says what changes in the status, not what it mounts with. Opened straight into a step,
+  // the status stays empty until the dialog has been announced.
+  const [entered, setEntered] = useState(() => !openedBy().scope)
   const input = useRef<HTMLInputElement>(null)
   // Holds the focus where the input must not, inside what listens for keys.
   const body = useRef<HTMLDivElement>(null)
@@ -84,6 +87,12 @@ const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: bo
   useEffect(() => {
     if (connecting) posthog.capture("connect_opened")
   }, [connecting])
+
+  useEffect(() => {
+    if (entered) return
+    const timer = setTimeout(() => setEntered(true), 500)
+    return () => clearTimeout(timer)
+  }, [entered])
 
   // Each link used in Connect is counted by its name. What is typed is never sent.
   const countLink = (event: MouseEvent) => {
@@ -478,7 +487,7 @@ const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: bo
       )}
 
       <Box role="status" sx={styles.hidden}>
-        {waiting ? "" : words.length === 0 ? `${connecting ? "Connect, " : ""}${rows.length} choices` : rows.length === 0 ? "No results" : `${found} results`}
+        {waiting || !entered ? "" : words.length === 0 ? `${connecting ? "Connect, " : ""}${rows.length} choices` : rows.length === 0 ? "No results" : `${found} results`}
       </Box>
     </Box>
   )

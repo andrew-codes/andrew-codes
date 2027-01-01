@@ -87,8 +87,10 @@ const profiles: Row[] = [profileRow("linkedin", "Send me a connection request"),
 // Also found by a search of the whole site, being a page of its own.
 const contactCardRow = row({ key: "k-card", icon: "qr", title: "Contact card", href: "/connect", sub: "A QR code to show or scan" })
 
+const saveContactRow = row({ key: "k-save", icon: "person", title: "Save my contact", href: contactCard.path, document: true, sub: "Adds Andrew to your phone's contacts", keywords: "vcard phone" })
+
 const reachOut: Row[] = [
-  row({ key: "k-save", icon: "person", title: "Save my contact", href: contactCard.path, document: true, sub: "Adds Andrew to your phone's contacts", keywords: "vcard phone" }),
+  saveContactRow,
   row({ key: "k-download", icon: "download", title: "Download resume", href: resumeHref, document: true, download: true, sub: "Save the PDF", keywords: "cv" }),
   contactCardRow,
 ]
@@ -101,8 +103,8 @@ const connectCard = {
   profiles,
   ways: [
     ["Message", row({ key: "w-message", title: "Connect on LinkedIn", href: getSocialLink("linkedin").url, document: true, newTab: true })],
+    ["Contact", saveContactRow],
     ["Resume", row({ key: "w-resume", title: "Download the PDF", href: resumeHref, document: true, download: true })],
-    ["Website", row({ key: "w-site", title: new URL(profile.url).host, href: "/" })],
   ] as const,
 }
 
