@@ -1,6 +1,5 @@
 import Box from "@mui/joy/Box"
 import { CssVarsProvider } from "@mui/joy/styles"
-import InitColorSchemeScript from "@mui/material/InitColorSchemeScript"
 import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router"
 import { type FC } from "react"
 import { useAnalytics } from "./analytics/useAnalytics"
@@ -13,8 +12,7 @@ import theme from "./theme"
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
-    // InitColorSchemeScript sets an attribute here before React starts, which React would report in development. This covers the attributes of <html> only, not what is inside.
-    <html lang="en-US" {...iPhoneAttribute()} suppressHydrationWarning>
+    <html lang="en-US" {...iPhoneAttribute()}>
       <head>
         {/*
           Charset must be declared as a literal tag here, as the first child of
@@ -66,7 +64,6 @@ const App: FC = () => {
 
   return (
     <CssVarsProvider theme={theme}>
-      <InitColorSchemeScript defaultMode="dark" />
       <Baseline>
         <StickyHeader />
         {/* As wide as the page without its scrollbar, which 100vw would include. Wide tables on a post measure the page by this box, in cqw. The box is not `body`, because older browsers place what is fixed to the window, such as an opened picture, inside such a box instead. */}
