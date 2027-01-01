@@ -17,7 +17,13 @@ describe("the Google Wallet pass", () => {
     expect(object.header.defaultValue.value).toBe(profile.displayName)
     expect(object.barcode.value).toBe("https://andrew.codes/connect/")
     expect(object.textModulesData.map((module) => module.body)).toEqual([profile.currentRole.title, profile.currentRole.company, "January 2027"])
-    expect(object.linksModuleData.uris.map((link) => link.uri)).toEqual(["https://andrew.codes/connect/", getSocialLink("linkedin").url, getSocialLink("github").url, "https://andrew.codes/posts/"])
+    expect(object.linksModuleData.uris.map((link) => link.uri)).toEqual([
+      "https://andrew.codes/connect/",
+      getSocialLink("linkedin").url,
+      getSocialLink("github").url,
+      "https://andrew.codes/posts/",
+      "https://andrew.codes/resume/",
+    ])
     expect(JSON.stringify([buildClass(DEMO_IDS), object])).not.toMatch(/image|logo|\.pdf|mailto:|tel:/i)
   })
 

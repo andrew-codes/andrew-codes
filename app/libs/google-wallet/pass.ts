@@ -31,9 +31,8 @@ const buildClass = ({ classId }: PassIds) => ({
 
 const buildObject = ({ classId, objectId }: PassIds) => {
   const card = businessCard()
-  // No resume: the only one the site has now is the PDF with private contact
-  // details.
-  const { website, linkedin, github, posts } = card.links
+  // The resume page, never the PDF with private contact details.
+  const { website, linkedin, github, posts, resumePage } = card.links
   const detail = (id: string, header: string, body: string) => ({ id, header, body })
 
   return {
@@ -44,7 +43,7 @@ const buildObject = ({ classId, objectId }: PassIds) => {
     cardTitle: words("andrew.codes"),
     header: words(card.name),
     textModulesData: [detail("title", "Title", card.title), detail("company", "Company", card.company), detail("updated", "Card updated", card.updated)],
-    linksModuleData: { uris: [website, linkedin, github, posts].map(({ key, url, words }) => ({ id: key, uri: url, description: words })) },
+    linksModuleData: { uris: [website, linkedin, github, posts, resumePage].map(({ key, url, words }) => ({ id: key, uri: url, description: words })) },
     barcode: { type: "QR_CODE", value: card.pageUrl },
     hexBackgroundColor: BACKGROUND,
   }

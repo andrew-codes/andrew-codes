@@ -30,7 +30,8 @@ const businessCard = () => {
       linkedin: link("linkedin", linkedin.label, linkedin.url, linkedin.action),
       github: link("github", github.label, github.url, github.action),
       posts: link("posts", "Blog", toCanonicalUrl("/posts"), "Read my posts"),
-      // The PDF, which also carries private contact details.
+      // The page, and the PDF, which also carries private contact details.
+      resumePage: link("resume", "Resume", toCanonicalUrl("/resume"), "View my resume"),
       resumePdf: link("resume", "Resume", toAbsoluteUrl(profile.resumeUrl), "View my resume"),
     },
     updated: CARD_UPDATED,
