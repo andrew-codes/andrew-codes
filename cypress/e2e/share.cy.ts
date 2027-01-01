@@ -62,7 +62,8 @@ describe("sharing a post", () => {
       palette().should("not.be.visible")
       // Long enough for the refusal to arrive, well inside the 3 seconds the message stays.
       cy.wait(300)
-      cy.get("[data-palette-message]").should("have.text", message)
+      // Read once: a retry would wait until a wrong message had gone.
+      cy.get("[data-palette-message]").then(($message) => expect($message.text()).to.equal(message))
     })
   }
 
