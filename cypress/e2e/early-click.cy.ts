@@ -4,6 +4,7 @@ import { waitForStartup } from "../support/commands"
 // Intent: a click on a home page link made right after the page loads always
 // navigates, wherever the page's startup falls within that click. The posts page
 // lost early clicks for the same reason, so its first Read more is here too.
+// A link that opens a dialog once scripts run opens it instead.
 describe("clicking a link while the page starts", () => {
   const homeLinks = 'a[href^="/"]:not([target]):not([download]):visible'
 
@@ -35,7 +36,7 @@ describe("clicking a link while the page starts", () => {
     waitForStartup()
   }
 
-  const clickEach = (path: string, links: string, click: (at: Point) => void) => {
+  const clickEach = (path: string, links: string, click: (at: Point) => void, { scriptsRun = true } = {}) => {
     const visit = () => {
       cy.then(() => {
         started = new Promise((resolve) => (start = resolve))
@@ -59,7 +60,13 @@ describe("clicking a link while the page starts", () => {
             const { search, textContent } = link
             const pathname = removeTrailingSlash(link.pathname)
             link.scrollIntoView({ block: "center", behavior: "instant" })
+            const opensDialog = scriptsRun && link.getAttribute("aria-haspopup") === "dialog"
             click(centerOf(link))
+            if (opensDialog) {
+              cy.get("#command-palette").should("be.visible").and("contain", "Reach out")
+              cy.location("pathname").should("eq", path)
+              return
+            }
             // Cloudflare adds a trailing slash when the browser loads the page
             // itself, and every page's canonical address ends in one.
             cy.location().should((location) => {
@@ -96,11 +103,16 @@ describe("clicking a link while the page starts", () => {
   }
 
   it("follows every home page link when the click comes before startup", () => {
-    clickEach("/", homeLinks, (at) => {
-      mouse("mousePressed", at)
-      mouse("mouseReleased", at)
-      cy.then(() => start())
-    })
+    clickEach(
+      "/",
+      homeLinks,
+      (at) => {
+        mouse("mousePressed", at)
+        mouse("mouseReleased", at)
+        cy.then(() => start())
+      },
+      { scriptsRun: false },
+    )
   })
 
   it("follows every home page link when startup happens between press and release", () => {

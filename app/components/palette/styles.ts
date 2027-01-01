@@ -248,9 +248,18 @@ const profileCard = {
   ...focusRing,
 } as const
 
-const ways = { display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 2.5, rowGap: 0.75, m: 0 } as const
+const ways = { display: "grid", gridTemplateColumns: "auto 1fr", alignItems: "center", columnGap: 2.5, rowGap: 0.75, m: 0 } as const
 
-const wayLink = { color: "inherit", textDecoration: "underline", textDecorationColor: hot, textUnderlineOffset: "3px", "&:hover": { color: "#e9a386" }, ...focusRing, "&:focus-visible": { outline: "3px solid #b85c38" } } as const
+const wayLink = {
+  color: "inherit",
+  textDecoration: "underline",
+  textDecorationColor: hot,
+  textUnderlineOffset: "3px",
+  "&:hover": { color: "#e9a386" },
+  ...focusRing,
+  "&:focus-visible": { outline: "3px solid #b85c38" },
+  [touchScreen]: { display: "inline-flex", alignItems: "center", minHeight: 44, minWidth: 44 },
+} as const
 
 const foot = {
   display: "flex",
@@ -286,4 +295,38 @@ const toast = {
 
 const hidden = { position: "absolute", top: 0, left: 0, width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" } as const
 
-export { blurb, box, chip, connectPane, dialog, foot, groupName, handle, hidden, input, into, intro, kbd, list, middle, note, option, optionText, pane, paneLabel, plainButton, portrait, profileCard, row, searchIcon, searchIconInStep, softText, toast, top, wayLink, ways, who, whoName }
+export {
+  blurb,
+  box,
+  chip,
+  connectPane,
+  dialog,
+  foot,
+  groupName,
+  handle,
+  hidden,
+  input,
+  into,
+  intro,
+  kbd,
+  list,
+  middle,
+  note,
+  option,
+  optionText,
+  pane,
+  paneLabel,
+  plainButton,
+  portrait,
+  profileCard,
+  row,
+  searchIcon,
+  searchIconInStep,
+  softText,
+  toast,
+  top,
+  wayLink,
+  ways,
+  who,
+  whoName,
+}

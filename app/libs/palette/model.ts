@@ -100,7 +100,7 @@ const connectCard = {
   blurb: `${profile.bio} I like meeting people who care about building software well. Say hello, or follow along.`,
   profiles,
   ways: [
-    ["Message", row({ key: "w-message", title: "Send a message on LinkedIn", href: getSocialLink("linkedin").url, document: true, newTab: true })],
+    ["Message", row({ key: "w-message", title: "Connect on LinkedIn", href: getSocialLink("linkedin").url, document: true, newTab: true })],
     ["Resume", row({ key: "w-resume", title: "Download the PDF", href: resumeHref, document: true, download: true })],
     ["Website", row({ key: "w-site", title: new URL(profile.url).host, href: "/" })],
   ] as const,
@@ -264,15 +264,12 @@ const searchEverything = (query: string, file: SearchFile | undefined, page: Pag
   if (named) named.rows.sort((a, b) => Number(startsName(b)) - Number(startsName(a)))
   const lead = named ?? matched.find((list) => page !== undefined && list.scope === page)
 
-  return (
-    (lead ? [lead, ...matched.filter((list) => list !== lead)] : matched)
-      .map(({ scope, name, rows }) => {
-        if (!scope) return { name, rows }
-        const shown = rows.slice(0, SHOWN_PER_GROUP)
-        if (rows.length > SHOWN_PER_GROUP) shown.push(row({ key: `more-${scope}`, icon: "search", title: `Show all ${rows.length} in ${name.toLowerCase()}`, scope, keepQuery: true }))
-        return { name, rows: shown, found: rows.length }
-      })
-  )
+  return (lead ? [lead, ...matched.filter((list) => list !== lead)] : matched).map(({ scope, name, rows }) => {
+    if (!scope) return { name, rows }
+    const shown = rows.slice(0, SHOWN_PER_GROUP)
+    if (rows.length > SHOWN_PER_GROUP) shown.push(row({ key: `more-${scope}`, icon: "search", title: `Show all ${rows.length} in ${name.toLowerCase()}`, scope, keepQuery: true }))
+    return { name, rows: shown, found: rows.length }
+  })
 }
 
 const listStep = (query: string, name: string, rows: readonly Row[]): Group => {

@@ -25,11 +25,21 @@ const byFinger = (event: PointerEvent) => {
   return pointer ? pointer !== "mouse" : coarsePointer()
 }
 
+// Tells a palette that is already open to go into the step now asked for.
+const STEP_EVENT = "palette-step"
+
 const openPalette = (from: HTMLElement | null, touch = false, scope?: string) => {
   const dialog = palette()
-  if (!dialog || dialog.open) return
+  if (!dialog) return
+  if (dialog.open) {
+    if (!scope) return
+    opener = { ...opener, scope }
+    dialog.dispatchEvent(new Event(STEP_EVENT))
+    return
+  }
   opener = { element: from, touch, scope }
-  loadSearchFile()
+  // Connect's links are all in the page's scripts, so it does not wait for the search.
+  if (scope !== "connect") loadSearchFile()
   dialog.showModal()
 }
 
@@ -106,8 +116,6 @@ const connectLinkProps = {
     event.preventDefault()
     openPalette(event.currentTarget, byFinger(event.nativeEvent as PointerEvent), "connect")
   },
-  onPointerEnter: loadSearchFile,
-  onFocus: loadSearchFile,
 }
 
-export { PALETTE_ID, anotherDialogIsOpen, byFinger, coarsePointer, connectLinkProps, forgetAskedConnect, loadSearchFile, menuButtonProps, openAskedConnect, openPalette, openedBy, useSearchFile }
+export { PALETTE_ID, STEP_EVENT, anotherDialogIsOpen, byFinger, coarsePointer, connectLinkProps, forgetAskedConnect, loadSearchFile, menuButtonProps, openAskedConnect, openPalette, openedBy, useSearchFile }

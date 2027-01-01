@@ -10,7 +10,7 @@ import { describeStep, groupsFor, needsFile, pageKind, previewOf, type PageKind,
 import { mark, snippet, toWords } from "../../libs/palette/search"
 import { removeTrailingSlash } from "../../libs/utils"
 import { ConnectIntro, ConnectPane, ConnectWallet } from "./Connect"
-import { PALETTE_ID, anotherDialogIsOpen, byFinger, coarsePointer, forgetAskedConnect, loadSearchFile, openAskedConnect, openPalette, openedBy, useSearchFile } from "./controller"
+import { PALETTE_ID, STEP_EVENT, anotherDialogIsOpen, byFinger, coarsePointer, forgetAskedConnect, loadSearchFile, openAskedConnect, openPalette, openedBy, useSearchFile } from "./controller"
 import icons from "./icons"
 import * as styles from "./styles"
 import useShortcutName from "./useShortcutName"
@@ -74,11 +74,12 @@ const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: bo
   const description = describeStep(step.scope, file)
   const preview = previewOf(step.scope, file)
   const connecting = step.scope === "connect"
-  const waiting = !file && (words.length > 0 || needsFile(step.scope))
+  // Only the whole-site search and the steps that list the site's content wait for the file.
+  const waiting = !file && (step.scope ? needsFile(step.scope) : words.length > 0)
 
   useEffect(() => {
-    loadSearchFile()
-  }, [])
+    if (!connecting) loadSearchFile()
+  }, [connecting])
 
   useEffect(() => {
     if (connecting) posthog.capture("connect_opened")
@@ -152,6 +153,16 @@ const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: bo
     list.current?.scrollTo({ top: 0 })
   }
 
+  useEffect(() => {
+    const palette = getPalette()!
+    const follow = () => {
+      const { scope } = openedBy()
+      if (scope && scope !== step.scope) enter(scope)
+    }
+    palette.addEventListener(STEP_EVENT, follow)
+    return () => palette.removeEventListener(STEP_EVENT, follow)
+  })
+
   const back = () => {
     if (steps.length < 2) {
       closePalette()
@@ -187,6 +198,8 @@ const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: bo
     // A click that opens another tab or window leaves the palette as it is.
     if (!isPlainClick(event)) return
     const leaves = !row.document && !newTabFor(row)
+    // Before the router moves on, so that going back does not open Connect again.
+    if (leaves) forgetAskedConnect()
     // After the click has done its work: a link that is taken off the page before then goes nowhere.
     setTimeout(() => {
       if (leaves) {
@@ -435,7 +448,7 @@ const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: bo
                 <Box component="kbd" sx={styles.kbd}>
                   Tab
                 </Box>
-                choose
+                move focus
               </span>
               {!query && (
                 <span>
@@ -465,7 +478,7 @@ const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: bo
       )}
 
       <Box role="status" sx={styles.hidden}>
-        {waiting ? "" : words.length === 0 ? `${rows.length} choices` : rows.length === 0 ? "No results" : `${found} results`}
+        {waiting ? "" : words.length === 0 ? `${connecting ? "Connect, " : ""}${rows.length} choices` : rows.length === 0 ? "No results" : `${found} results`}
       </Box>
     </Box>
   )

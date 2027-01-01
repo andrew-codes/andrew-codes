@@ -9,7 +9,10 @@ describe("Connect in Menu", () => {
   const chip = () => palette().find('button[aria-label="Leave Connect"]')
   const pane = () => palette().find("[data-connect-pane]")
   const intro = () => palette().find("[data-connect-intro]")
-  const titles = () => palette().find('[role="option"]').then(($rows) => Array.from($rows, (row) => row.querySelector("span > span")!.textContent))
+  const titles = () =>
+    palette()
+      .find('[role="option"]')
+      .then(($rows) => Array.from($rows, (row) => row.querySelector("span > span")!.textContent))
   const rows = ["LinkedIn", "GitHub", "Save my contact", "Download resume", "Contact card"]
 
   // PostHog sends JSON as it is, gzipped, or as a base64 form field. Cypress
@@ -34,6 +37,7 @@ describe("Connect in Menu", () => {
     chip().should("be.visible")
     box().should("have.attr", "placeholder", "Filter links")
     titles().should("deep.eq", rows)
+    palette().find('[role="status"]').should("have.text", "Connect, 5 choices")
     pane().should("be.visible").and("contain.text", "Andrew Smith").and("contain.text", "Principal Software Engineer")
     pane().find('img[src="/images/andrew-smith.webp"]').should("be.visible")
     intro().should("not.be.visible")
@@ -86,6 +90,37 @@ describe("Connect in Menu", () => {
     chip().should("be.visible")
   })
 
+  it("steps into Connect when #connect is asked for while Menu is open", () => {
+    cy.visit("/")
+    cy.get("[data-page-menu]").click()
+    palette().should("be.visible")
+    cy.window().then((page) => (page.location.hash = "connect"))
+
+    chip().should("be.visible")
+    box().type("{esc}")
+    chip().should("not.exist")
+    palette().should("be.visible")
+  })
+
+  it("does not ask for Connect again on going back from a page chosen in it", () => {
+    cy.visit("/#connect")
+    pane().contains("a", "andrew.codes").click()
+
+    palette().should("not.be.visible")
+    cy.go("back")
+    cy.location("hash").should("eq", "")
+    palette().should("not.be.visible")
+  })
+
+  it("filters its links when the site search cannot load", () => {
+    cy.intercept("/search-index.json", { statusCode: 500 })
+    openConnect()
+    box().type("git")
+
+    titles().should("deep.eq", ["GitHub"])
+    palette().should("not.contain.text", "Loading search").and("not.contain.text", "Search could not load")
+  })
+
   it("leads to /connect while the scripts have not loaded", () => {
     cy.intercept("**/*.js", { statusCode: 404 })
     cy.visit("/")
@@ -122,7 +157,10 @@ describe("Connect in Menu", () => {
     cy.contains("a", "Connect / Resume").click()
     box().type("zebra{selectall}{backspace}")
     // Kept on this page, so that the events are sent from it.
-    palette().find('[role="option"]').contains("GitHub").then(([row]) => row.closest("a")!.addEventListener("click", (event) => event.preventDefault()))
+    palette()
+      .find('[role="option"]')
+      .contains("GitHub")
+      .then(([row]) => row.closest("a")!.addEventListener("click", (event) => event.preventDefault()))
     palette().find('[role="option"]').contains("GitHub").click()
 
     const events = () => sent.join("\n")
@@ -140,21 +178,19 @@ describe("Connect in Menu", () => {
     cy.viewport(393, 690)
     visitAs("/#connect", IPHONE)
 
+    palette().find('a[href$=".pkpass"]').scrollIntoView().should("be.visible").next("a").should("have.text", "Privacy").and("have.attr", "href", "/privacy/").and("have.attr", "target", "_blank")
     palette()
       .find('a[href$=".pkpass"]')
-      .scrollIntoView()
-      .should("be.visible")
-      .next("a")
-      .should("have.text", "Privacy")
-      .and("have.attr", "href", "/privacy/")
-      .and("have.attr", "target", "_blank")
-    palette().find('a[href$=".pkpass"]').should(([link]) => {
-      const last = Array.from(link.closest("#command-palette")!.querySelectorAll('[role="option"]')).at(-1)!
-      expect(link.getBoundingClientRect().top, "after the last row").to.be.at.least(last.getBoundingClientRect().bottom)
-    })
+      .should(([link]) => {
+        const last = Array.from(link.closest("#command-palette")!.querySelectorAll('[role="option"]')).at(-1)!
+        expect(link.getBoundingClientRect().top, "after the last row").to.be.at.least(last.getBoundingClientRect().bottom)
+      })
   })
 
-  for (const [device, userAgent] of [["Android", ANDROID], ["a desktop", undefined]] as const) {
+  for (const [device, userAgent] of [
+    ["Android", ANDROID],
+    ["a desktop", undefined],
+  ] as const) {
     it(`offers no Wallet card on ${device}`, () => {
       if (userAgent) visitAs("/#connect", userAgent)
       else cy.visit("/#connect")
