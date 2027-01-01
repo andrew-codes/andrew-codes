@@ -1,5 +1,6 @@
 import { MCP_ROUTE, handleMcp } from "./mcp"
 import { WALLET_ROUTE_PREFIX, handleWallet, type WalletEnv } from "./wallet"
+import { signalWalletCards, type SignalEnv } from "./wallet-signal"
 
 const API_HOST = "us.i.posthog.com"
 const ASSET_HOST = "us-assets.i.posthog.com"
@@ -67,5 +68,9 @@ export default {
     }
 
     return env.ASSETS.fetch(request)
+  },
+
+  async scheduled(_controller: unknown, env: SignalEnv): Promise<void> {
+    await signalWalletCards(env)
   },
 }

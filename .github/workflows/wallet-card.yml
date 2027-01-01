@@ -1,0 +1,29 @@
+name: Wallet card
+
+# The Worker signals phones on its own schedule after a deploy changes the Apple
+# Wallet card. This fails, and so says, when that has not finished.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - app/public/andrew-smith.pkpass
+
+permissions:
+  contents: read
+
+# A newer card replaces the one being waited for.
+concurrency:
+  group: wallet-card
+  cancel-in-progress: true
+
+jobs:
+  signalled:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: node scripts/wait-for-wallet-signal.ts

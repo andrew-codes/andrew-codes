@@ -3,6 +3,8 @@ import { createHash, X509Certificate } from "node:crypto"
 import { closeSync, openSync, unlinkSync, writeSync } from "node:fs"
 import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
+import sharp from "sharp"
+import { readCardDetails, readCardEntry } from "./details.ts"
 import { buildPassImages } from "./images.server.ts"
 import { buildPass, type PassIdentity } from "./pass.ts"
 
@@ -25,20 +27,53 @@ const identityOf = (certificate: string): PassIdentity => {
   return { passTypeIdentifier, teamIdentifier }
 }
 
-// Writes the signed card: a zip of pass.json, the pictures, a manifest of their
-// SHA-1 digests and a detached signature of that manifest.
-const writeWalletCard = async (output: string, { certificate, intermediate, privateKey }: SigningMaterial) => {
-  const files: Record<string, Buffer | string> = {
-    "pass.json": JSON.stringify(buildPass(identityOf(certificate)), null, 2),
-    ...(await buildPassImages()),
+// Edges are smoothed a little differently from one system to another. No color
+// value of a redraw of the same picture has been seen to move by more than this.
+const REDRAW_TOLERANCE = 2
+
+const isSamePicture = async (before: Uint8Array, after: Buffer) => {
+  const [old, drawn] = await Promise.all([before, after].map((picture) => sharp(picture).ensureAlpha().raw().toBuffer({ resolveWithObject: true })))
+  return old.info.width === drawn.info.width && old.info.height === drawn.info.height && drawn.data.every((value, at) => Math.abs(value - old.data[at]) <= REDRAW_TOLERANCE)
+}
+
+// Every file the card holds but the signature. A picture that only looks redrawn
+// keeps the bytes of the previous card, so that signing on another computer does
+// not read as a change to the card and signal every phone.
+const buildCardFiles = async (identity: PassIdentity, previous?: ArrayBuffer) => {
+  const files: Record<string, Uint8Array | string> = { "pass.json": JSON.stringify(buildPass(identity), null, 2) }
+  for (const [name, drawn] of Object.entries(await buildPassImages())) {
+    const kept = previous && (await readCardEntry(previous, name))
+    files[name] = kept && (await isSamePicture(kept, drawn)) ? kept : drawn
   }
   files["manifest.json"] = JSON.stringify(Object.fromEntries(Object.entries(files).map(([name, content]) => [name, createHash("sha1").update(content).digest("hex")])))
+  return files
+}
+
+const readPrevious = async (path: string) => {
+  try {
+    // A copy, whose buffer holds the file and nothing else.
+    return new Uint8Array(await readFile(path)).buffer
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
+    throw error
+  }
+}
+
+// Writes the signed card: a zip of pass.json, the pictures, a manifest of their
+// SHA-1 digests and a detached signature of that manifest. A card that would
+// list the same files as the one there is left alone, unless it is to be signed
+// again, as for a renewed certificate. Says whether it wrote.
+const writeWalletCard = async (output: string, { certificate, intermediate, privateKey }: SigningMaterial, { renew = false } = {}) => {
+  const target = resolve(output)
+  const previous = await readPrevious(target)
+  const files = await buildCardFiles(identityOf(certificate), previous)
+  const manifest = new TextEncoder().encode(files["manifest.json"] as string)
+  if (!renew && previous && (await readCardDetails(previous)) === Buffer.from(await crypto.subtle.digest("SHA-256", manifest)).toString("hex")) return false
 
   // openssl and zip have no use for the key in their environment.
   const env = { ...process.env }
   delete env[KEY_VARIABLE]
 
-  const target = resolve(output)
   // One private folder per run, so that one run cannot remove another's archive.
   // It sits outside the published folder and on the card's filesystem: the served
   // card is replaced only by renaming a run's own finished archive over it.
@@ -68,6 +103,7 @@ const writeWalletCard = async (output: string, { certificate, intermediate, priv
     const archive = join(work, "card.pkpass")
     execFileSync("zip", ["-X", "-q", archive, ...Object.keys(files), "signature"], { cwd: work, env, stdio: "pipe" })
     await rename(archive, target)
+    return true
   } finally {
     await rm(work, { recursive: true, force: true })
   }
@@ -75,4 +111,4 @@ const writeWalletCard = async (output: string, { certificate, intermediate, priv
 
 const readCertificate = (name: string) => readFile(join("app/libs/wallet-card/certificates", name), "utf8")
 
-export { identityOf, KEY_VARIABLE, readCertificate, writeWalletCard }
+export { buildCardFiles, identityOf, KEY_VARIABLE, readCertificate, writeWalletCard }

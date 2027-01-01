@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { walletCard } from "../../../app/data/wallet-card"
 import { handleWallet, type WalletEnv } from "../wallet"
-import { readMigration, startWalletWorker, type Registration, type Totals, type WalletWorker } from "./wallet-harness"
+import { readMigrations, startWalletWorker, type Registration, type Totals, type WalletWorker } from "./wallet-harness"
 
 // Rules that hold whatever phones and strangers send, and in whatever order.
 // They come from what was asked of the update service and from the privacy page:
@@ -48,7 +48,7 @@ describe("rules 1 to 3, in every order", () => {
     database = new DatabaseSync(":memory:")
     // The database's own clock decides the day, so this sets that clock.
     database.function("date", { varargs: true }, () => TODAY)
-    for (const statement of await readMigration()) database.exec(statement)
+    for (const statement of await readMigrations()) database.exec(statement)
     const prepare = (sql: string, values: (string | number)[] = []): ReturnType<WalletEnv["WALLET_DB"]["prepare"]> => ({
       bind: (...bound) => prepare(sql, bound as (string | number)[]),
       first: async <Row>() => (database.prepare(sql).get(...values) as Row) ?? null,
@@ -66,7 +66,7 @@ describe("rules 1 to 3, in every order", () => {
   })
   const setState = ({ registrations, totals }: State) => {
     database.exec("DELETE FROM registrations")
-    for (const row of registrations) database.prepare("INSERT INTO registrations VALUES (?, ?, ?)").run(row.device_id, row.push_token, `before-${row.device_id}`)
+    for (const row of registrations) database.prepare("INSERT INTO registrations (device_id, push_token, generation) VALUES (?, ?, ?)").run(row.device_id, row.push_token, `before-${row.device_id}`)
     database.prepare("UPDATE registration_totals SET day = ?, written = ?").run(totals.day, totals.written)
   }
   const generationOf = (phone: string) => read<{ device_id: string; generation: string }>("SELECT device_id, generation FROM registrations").find((row) => row.device_id === phone)?.generation
