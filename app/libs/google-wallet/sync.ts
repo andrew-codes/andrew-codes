@@ -9,14 +9,24 @@ type Synced = { outcome: "created" | "unchanged" } | { outcome: "patched"; field
 
 const API = "https://walletobjects.googleapis.com/walletobjects/v1"
 
+// Google takes GENERIC_OTHER and gives back genericOther, its older spelling of
+// the same value. Only the fields that hold such a value are read that loosely.
+const ENUMS = ["multipleDevicesAndHoldersAllowedStatus", "genericType", "state", "type"]
+
+const same = (field: string, live: unknown, wanted: unknown) => {
+  if (!ENUMS.includes(field) || typeof live !== "string" || typeof wanted !== "string") return live === wanted
+  const spelling = (value: string) => value.replaceAll("_", "").toLowerCase()
+  return spelling(live) === spelling(wanted)
+}
+
 // Google adds fields of its own, such as "kind", to what it gives back. Only
 // what this site sets is compared; a list must be as long as this site's.
-const holds = (live: unknown, wanted: unknown): boolean => {
-  if (Array.isArray(wanted)) return Array.isArray(live) && live.length === wanted.length && wanted.every((item, at) => holds(live[at], item))
+const holds = (live: unknown, wanted: unknown, field: string): boolean => {
+  if (Array.isArray(wanted)) return Array.isArray(live) && live.length === wanted.length && wanted.every((item, at) => holds(live[at], item, field))
   if (wanted !== null && typeof wanted === "object") {
-    return live !== null && typeof live === "object" && Object.entries(wanted).every(([field, value]) => holds((live as Record<string, unknown>)[field], value))
+    return live !== null && typeof live === "object" && Object.entries(wanted).every(([inner, value]) => holds((live as Record<string, unknown>)[inner], value, inner))
   }
-  return live === wanted
+  return same(field, live, wanted)
 }
 
 const client = (kind: Kind, id: string, token: string, request: typeof fetch) => {
@@ -45,7 +55,7 @@ const syncResource = async (kind: Kind, wanted: Resource, token: string, request
     await create(wanted)
     return { outcome: "created" }
   }
-  const changed = Object.entries(wanted).filter(([field, value]) => !holds(live[field], value))
+  const changed = Object.entries(wanted).filter(([field, value]) => !holds(live[field], value, field))
   if (changed.length === 0) return { outcome: "unchanged" }
   await patch(Object.fromEntries(changed))
   return { outcome: "patched", fields: changed.map(([field]) => field) }
@@ -75,7 +85,7 @@ const strays = (live: unknown, wanted: unknown, path: string): string[] => {
   if (Array.isArray(wanted)) {
     return Array.isArray(live) && live.length === wanted.length ? wanted.flatMap((item, at) => strays(live[at], item, `${path}[${at}]`)) : [path]
   }
-  if (wanted === null || typeof wanted !== "object") return live === wanted ? [] : [path]
+  if (wanted === null || typeof wanted !== "object") return same(path.slice(path.lastIndexOf(".") + 1), live, wanted) ? [] : [path]
   if (live === null || typeof live !== "object") return [path]
   const [given, set] = [live as Record<string, unknown>, wanted as Record<string, unknown>]
   return Object.keys({ ...set, ...given }).flatMap((field) => {

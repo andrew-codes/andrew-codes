@@ -54,10 +54,12 @@ describe("publishing to Google", () => {
   type Fields = Record<string, unknown>
   const API = "https://walletobjects.googleapis.com/walletobjects/v1"
 
-  // Google answers with fields of its own beside the ones it was given.
+  // Google answers some values in their old spellings, and with fields of its
+  // own beside the ones it was given.
+  const OLD: Record<string, string> = { MULTIPLE_HOLDERS: "multipleHolders", GENERIC_OTHER: "genericOther", ACTIVE: "active", QR_CODE: "qrCode" }
   const annotated = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(annotated)
-    if (value === null || typeof value !== "object") return value
+    if (value === null || typeof value !== "object") return typeof value === "string" ? (OLD[value] ?? value) : value
     return { ...Object.fromEntries(Object.entries(value).map(([field, inner]) => [field, annotated(inner)])), kind: "walletobjects#added" }
   }
   const stale = (value: unknown): unknown => {
@@ -111,7 +113,7 @@ describe("publishing to Google", () => {
 
         expect(first, name).toEqual(differing.length ? { outcome: "patched", fields: differing } : { outcome: "unchanged" })
         expect(store.writes, name).toEqual(differing.length ? [{ method: "PATCH", url: `${API}/${kind}/${wanted.id}`, body: Object.fromEntries(differing.map((field) => [field, (wanted as Fields)[field]])) }] : [])
-        expect(store.live, name).toMatchObject(wanted as Fields)
+        expect(store.live, name).toMatchObject(annotated(wanted) as Fields)
         expect(again, name).toEqual({ outcome: "unchanged" })
       }
     }
