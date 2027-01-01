@@ -1,9 +1,19 @@
 import { resume } from "../../app/data/resume"
 import { resumeHref } from "../../app/libs/resume"
+import { enlargeText } from "../support/text"
 
 // Intent: "I want users to be able ot read it online without opening it as a
 // PDF", with a way to download and search it that also shows outside the
 // command palette, and both first in the palette on that page.
+// An analytics request's address or body as text: plain, gzipped, or base64 in a form field.
+const readable = async (sent: string | ArrayBuffer) => {
+  const bytes = typeof sent === "string" ? new TextEncoder().encode(sent) : new Uint8Array(sent)
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text()
+  const text = new TextDecoder().decode(bytes)
+  if (!text.startsWith("data=")) return text
+  return new TextDecoder().decode(Uint8Array.from(atob(decodeURIComponent(text.slice(5))), (char) => char.charCodeAt(0)))
+}
+
 describe("resume page", () => {
   const palette = () => cy.get("#command-palette")
   const box = () => palette().find('input[role="combobox"]')
@@ -65,14 +75,19 @@ describe("resume page", () => {
     cy.get('button[aria-label="Clear search"]').click()
     search().should("have.value", "").and("be.focused")
     cy.get("article").should("have.length", resume.experience.length)
-    status().should("not.be.visible")
+    // Still there for a screen reader to watch, and taking no room.
+    status().should(([element]) => {
+      expect(element.textContent).to.eq("")
+      expect(getComputedStyle(element).display).to.not.eq("none")
+      expect(element.getBoundingClientRect().height).to.be.at.most(1)
+    })
 
     search().type("jest{esc}")
     search().should("have.value", "")
     search().parents(".ph-no-capture").should("exist")
   })
 
-  it("downloads the PDF from the button that stays in view", () => {
+  it("links the button that stays in view to the served PDF, as a download", () => {
     cy.visit("/resume")
 
     tools().contains("a", "PDF").should("have.attr", "href", resumeHref).and("have.attr", "download")
@@ -113,7 +128,7 @@ describe("resume page", () => {
       options().first().click()
       cy.location("hash").should("eq", medSeek)
       palette().should("not.be.visible")
-      cy.get(medSeek).should("have.attr", "data-here")
+      cy.get(medSeek).should("have.focus").and("have.attr", "data-here")
       expectInView(medSeek)
     }
 
@@ -130,6 +145,54 @@ describe("resume page", () => {
     options().first().click()
     search().should("have.value", "")
     expectInView(medSeek)
+  })
+
+  it("leaves room to type and to clear on the narrowest phone with text enlarged to 200%", () => {
+    cy.viewport(280, 653)
+    cy.visit("/resume")
+    enlargeText()
+    search().type("zebra")
+
+    search().should(([input]) => {
+      expect(input.getBoundingClientRect().width, "width of the field").to.be.at.least(100)
+      expect(input.getBoundingClientRect().height, "height of the field").to.be.at.least(44)
+      expect(input.scrollWidth, "the typed word is all in view").to.be.at.most(input.clientWidth)
+    })
+    box_('button[aria-label="Clear search"]').should((clear) => {
+      expect(clear.width).to.be.at.least(44)
+      expect(clear.height).to.be.at.least(44)
+    })
+    tools().contains("a", "PDF").should("be.visible")
+    cy.document().then((page) => expect(page.documentElement.scrollWidth).to.be.at.most(280))
+  })
+
+  it("sends none of the words typed in its search to analytics", () => {
+    const sent: string[] = []
+    // Answered here, as the whole suite's analytics requests are, so that nothing reaches the live service.
+    cy.intercept("/afph/**", async (request) => {
+      sent.push(await readable(request.url), await readable(request.body))
+      // The live service's settings turn on the capture of clicks, which reads the text clicked.
+      const settings = /\/(flags\/|config(\?|$))/.test(request.url)
+      request.reply({ statusCode: settings ? 200 : 404, headers: { "server-timing": "cypress" }, body: settings ? { autocapture_opt_out: false, featureFlags: {}, supportedCompression: [] } : "" })
+    })
+    // Analytics drops everything a test browser does, so the page is shown an ordinary one.
+    cy.visit("/resume", {
+      onBeforeLoad: (win) => {
+        Object.defineProperty(win.navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15" })
+        Object.defineProperty(win.navigator, "userAgentData", { value: undefined })
+        Object.defineProperty(win.navigator, "webdriver", { value: false })
+      },
+    })
+
+    search().type("zzqxvunmatched{enter}")
+    status().should("contain.text", "zzqxvunmatched").click()
+    cy.get('button[aria-label="Clear search"]').click()
+    // A click that analytics does record, made after the typing: its event shows that reports were read.
+    cy.get("[data-page-menu]").click()
+
+    cy.wrap(sent, { timeout: 10000 }).should((requests) => expect(requests.join("\n"), "the click was reported").to.contain("$autocapture"))
+    cy.wait(4000)
+    cy.then(() => expect(sent.join("\n")).to.not.contain("zzqxv"))
   })
 
   it("shows the whole resume and the download without scripts", () => {

@@ -37,7 +37,7 @@ const soft = "#9e9b91"
 const bright = "#e2e0d8"
 const line = "rgba(158, 155, 145, 0.28)"
 // Clears the search bar, below the room the page already keeps for the sticky header.
-const clearsSearch = "72px"
+const clearsSearch = "max(72px, calc(2.75rem + 26px))"
 
 const linkedIn = getSocialLink("linkedin")
 const gitHub = getSocialLink("github")
@@ -96,9 +96,8 @@ const Tools = ({ query, onSearch }: { query: string; onSearch: (query: string) =
           position: "sticky",
           top: STICKY_HEADER_HEIGHT,
           zIndex: 999,
-          display: "flex",
-          alignItems: "center",
-          gap: 1.5,
+          // The bar's own width in its own text size decides what fits, on a narrow phone or with enlarged text.
+          containerType: "inline-size",
           mx: -3,
           px: 3,
           py: 1,
@@ -107,24 +106,32 @@ const Tools = ({ query, onSearch }: { query: string; onSearch: (query: string) =
           "@media print": { display: "none" },
         }}
       >
-        <SearchField label="Search this resume" value={query} onChange={onSearch} />
-        <Button
-          component="a"
-          href={resumeHref}
-          download=""
-          startDecorator={<DownloadIcon aria-hidden />}
-          // Darker under the pointer: the site's lighter orange is too faint behind white text.
-          sx={{ flexShrink: 0, minHeight: 44, "&:hover, &:active": { backgroundColor: "#a34f2f", color: "#ffffff" } }}
-        >
-          {/* A phone has room for "PDF" beside the icon. The button's name stays whole. */}
-          <Box
-            component="span"
-            sx={{ position: { xs: "absolute", sm: "static" }, width: { xs: "1px", sm: "auto" }, height: { xs: "1px", sm: "auto" }, overflow: "hidden", clipPath: { xs: "inset(50%)", sm: "none" }, whiteSpace: "pre" }}
+        <Box sx={{ display: "flex", alignItems: "stretch", gap: 1.5, "@container (max-width: 13em)": { gap: 1 } }}>
+          <SearchField label="Search this resume" value={query} onChange={onSearch} />
+          <Button
+            component="a"
+            href={resumeHref}
+            download=""
+            startDecorator={<DownloadIcon aria-hidden />}
+            // Darker under the pointer: the site's lighter orange is too faint behind white text.
+            sx={{
+              flexShrink: 0,
+              minHeight: 44,
+              "&:hover, &:active": { backgroundColor: "#a34f2f", color: "#ffffff" },
+              // Where the typed words would have no room, the button is its icon alone. Its name stays.
+              "@container (max-width: 13em)": { minWidth: 44, p: 0, fontSize: 0, "& > span:first-of-type": { m: 0 } },
+            }}
           >
-            {"Download "}
-          </Box>
-          PDF
-        </Button>
+            {/* A phone has room for "PDF" beside the icon. The button's name stays whole. */}
+            <Box
+              component="span"
+              sx={{ position: { xs: "absolute", sm: "static" }, width: { xs: "1px", sm: "auto" }, height: { xs: "1px", sm: "auto" }, overflow: "hidden", clipPath: { xs: "inset(50%)", sm: "none" }, whiteSpace: "pre" }}
+            >
+              {"Download "}
+            </Box>
+            PDF
+          </Button>
+        </Box>
       </Box>
     </>
   )
@@ -274,7 +281,11 @@ const ResumeRoute = () => {
       >
         <Tools query={query} onSearch={search} />
         <Stack spacing={3} sx={{ pt: 1 }}>
-          <Box role="status" className="ph-no-capture" sx={{ color: soft, "&:empty": { display: "none" }, "@media print": { display: "none" } }}>
+          <Box
+            role="status"
+            className="ph-no-capture" // Kept while empty, so that the first words put in it are announced. Empty, it takes no room.
+            sx={{ color: soft, "&:empty": { position: "absolute", width: "1px", height: "1px", overflow: "hidden" }, "@media print": { display: "none" } }}
+          >
             {words.length === 0 ? "" : count ? `Found ${count}` : `Nothing in the resume matches “${query.trim()}”.`}
           </Box>
           <Contact />

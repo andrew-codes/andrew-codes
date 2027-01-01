@@ -6,7 +6,6 @@ import { privacySummary, privacyTopics } from "../../data/privacy"
 import type { Resume } from "../../data/resume"
 import type { SearchFile, SearchResumeEntry } from "../palette/types"
 import { buildResumeView } from "../resume-view"
-import { formatPeriod } from "./resume"
 import type { SiteGraph } from "./site-graph.server"
 
 const parser = unified().use(remarkParse).use(remarkGfm)
@@ -43,27 +42,21 @@ const textOf = (node: Nodes): string => {
 
 const plainText = (markdown: string): string => textOf(parser.parse(markdown))
 
-// `id` names the entry's place on the /resume page.
+// The /resume page's own entries, so that `id` names each result's place on it.
 const resumeEntries = (resume: Resume): SearchResumeEntry[] => {
   const view = buildResumeView(resume)
   return [
-    { id: view.summary[0].id, title: "Summary", detail: resume.summary, keywords: "", body: resume.summary },
-    ...resume.experience.map((job, index) => ({
-      id: view.experience[index].id,
-      title: `${job.title}, ${job.company.name}`,
-      detail: [formatPeriod(job), job.summary || job.technologies?.join(", ")].filter(Boolean).join(". "),
-      keywords: job.technologies?.join(", ") ?? "",
-      body: [job.summary, ...(job.highlights ?? [])].filter(Boolean).join("\n"),
+    ...view.summary.map(({ id, text }) => ({ id, title: "Summary", detail: text, keywords: "", body: text })),
+    ...view.experience.map((job) => ({
+      id: job.id,
+      title: `${job.title}, ${job.company}`,
+      detail: [[job.period, job.location].filter(Boolean).join(", "), job.summary || job.technologies].filter(Boolean).join(". "),
+      keywords: job.technologies,
+      body: [job.summary, ...job.highlights].filter(Boolean).join("\n"),
     })),
-    ...resume.talksAndOss.map(({ label }, index) => ({ id: view.community[index].id, title: label, detail: "", keywords: "", body: label })),
-    ...resume.skills.map(({ group, items }, index) => ({ id: view.skills[index].id, title: group, detail: items.join(", "), keywords: items.join(", "), body: items.join(", ") })),
-    ...resume.education.map(({ school, degree, field, location }, index) => ({
-      id: view.education[index].id,
-      title: school,
-      detail: `${degree} in ${field}, ${location}`,
-      keywords: "",
-      body: `${degree} in ${field}, ${location}`,
-    })),
+    ...view.community.map(({ id, label }) => ({ id, title: label, detail: "", keywords: "", body: label })),
+    ...view.skills.map(({ id, group, items }) => ({ id, title: group, detail: items, keywords: items, body: items })),
+    ...view.education.map(({ id, degree, school, location }) => ({ id, title: school, detail: `${degree}, ${location}`, keywords: "", body: `${degree}, ${location}` })),
   ]
 }
 

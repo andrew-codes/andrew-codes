@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 import { resume } from "../../data/resume"
-import { toWords } from "../palette/search"
 import { buildResumeView, searchResume } from "../resume-view"
 
 // Rule: for any words typed, the resume page keeps exactly the roles, skill
@@ -63,8 +62,10 @@ describe("searching the resume", () => {
     let missed = 0
 
     for (let index = 0; index < 5000; index++) {
-      const query = pick(["", " "]) + Array.from({ length: Math.floor(next() * 4) }, word).join(pick([" ", "  "]))
-      const words = toWords(query)
+      // The words are known before they are typed, so the code under test has no part in the expected answer.
+      const typed = Array.from({ length: Math.floor(next() * 4) }, word)
+      const query = pick(["", " "]) + typed.join(pick([" ", "  "]))
+      const words = typed.map((part) => part.toLowerCase())
       const expected = Object.fromEntries(Object.entries(entries).map(([kind, list]) => [kind, list.flatMap((fields, at) => (holdsAll(fields, words) ? [view[kind as keyof typeof view][at].id] : []))]))
       const kept = ids(searchResume(view, query))
 

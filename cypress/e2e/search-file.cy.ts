@@ -124,7 +124,8 @@ describe("search file", () => {
 
       cy.request("/resume.md").then(({ body }) => expect(file.resume.map(({ id: _id, ...shown }) => shown)).to.deep.eq(resumeEntries(body)))
       pageAt("/resume").then((page) => {
-        for (const { id, title } of file.resume) expect(page.getElementById(id), title).to.not.eq(null)
+        // Each result's own entry, and not only some place on the page. The summary's entry has no title of its own.
+        for (const { id, title, body } of file.resume) expectLines([id === "summary" ? body : title], page.getElementById(id)?.textContent ?? "", `/resume#${id}`)
       })
 
       pageAt("/privacy").then((page) => expectLines([file.privacy], page.body.textContent!, "/privacy"))

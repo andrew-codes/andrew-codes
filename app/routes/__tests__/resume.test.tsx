@@ -14,20 +14,32 @@ const html = renderToStaticMarkup(<Stub initialEntries={["/resume"]} />)
 const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#x27;": "'" }
 const read = (markup: string) => markup.replace(/<[^>]+>/g, "\n").replace(/&(amp|lt|gt|quot|#x27);/g, (entity) => ENTITIES[entity])
 const text = read(html)
+// Each entry's own text: from its tag to the next entry or heading.
+const entries = new Map(
+  html
+    .split(/(?=<[a-z0-9]+ [^<>]*data-entry)/)
+    .slice(1)
+    .map((part) => [part.match(/^<[^<>]* id="([^"]+)"/)![1], read(part.split("<h2")[0])]),
+)
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const month = (value: string) => (value === "present" ? "Present" : `${MONTHS[Number(value.slice(5)) - 1]} ${value.slice(0, 4)}`)
+// What each entry of the resume data holds, in the order of the page.
+const held = [
+  [resume.summary],
+  ...resume.experience.map((job) => [`${month(job.start)} - ${month(job.end)}`, job.title, job.company.name, job.location ?? "", job.summary ?? "", (job.technologies ?? []).join(", "), ...(job.highlights ?? [])]),
+  ...resume.talksAndOss.map(({ label }) => [label]),
+  ...resume.skills.map(({ group, items }) => [group, items.join(", ")]),
+  ...resume.education.map(({ school, degree, field, location }) => [`${degree} in ${field}`, school, location]),
+]
+const missingFrom = (ids: string[]) => held.flatMap((values, at) => values.filter((value) => !entries.get(ids[at])?.includes(value)).map((value) => `${ids[at]}: ${value}`))
 
 // Rules: every role, skill and school in app/data/resume.ts is on the resume
 // page, and no phone number or email is.
 describe("resume route", () => {
-  it("shows everything the resume data holds", () => {
-    const held = [
-      resume.summary,
-      ...resume.experience.flatMap((job) => [job.title, job.company.name, job.location ?? "", job.summary ?? "", ...(job.technologies ?? []), ...(job.highlights ?? [])]),
-      ...resume.talksAndOss.map(({ label }) => label),
-      ...resume.skills.flatMap(({ group, items }) => [group, ...items]),
-      ...resume.education.flatMap(({ school, degree, field, location }) => [school, degree, field, location]),
-    ]
-
-    expect(held.filter((value) => !text.includes(value))).toEqual([])
+  it("shows everything the resume data holds, each in its own entry", () => {
+    expect(entries.size).toBe(held.length)
+    expect(missingFrom([...entries.keys()])).toEqual([])
   })
 
   it("keeps the order of the data and of /resume.md", () => {
@@ -59,10 +71,10 @@ describe("resume route", () => {
     expect(scanText("resume/index.html", html + JSON.stringify((meta as () => MetaDescriptor[])()))).toEqual([])
   })
 
-  it("has a place for every result that Menu's Search resume can open", async () => {
+  it("has a place for every result that Menu's Search resume can open, and it is that result's own", async () => {
     const { resume: results } = await buildSearchFile(await getSiteGraph(), getPostMarkdown)
 
-    expect(results.length).toBeGreaterThan(resume.experience.length)
-    expect(results.filter(({ id }) => !html.includes(`id="${id}"`))).toEqual([])
+    expect(results).toHaveLength(held.length)
+    expect(missingFrom(results.map(({ id }) => id))).toEqual([])
   })
 })
