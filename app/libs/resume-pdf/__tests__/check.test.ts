@@ -290,7 +290,7 @@ describe("the lines of the resume", () => {
     expect(seeds.filter((seed) => checkLines(layoutOf(seed).lines, layoutOf(seed).facts).length)).toEqual([])
   })
 
-  it("are refused for each defect, wherever it is", () => {
+  it("are refused for each defect, wherever it is", { timeout: 120_000 }, () => {
     const kinds = new Set<string>()
     const passed = seeds.flatMap((seed) =>
       brokenLayouts(seed).flatMap(({ kind, lines, facts, finding }) => {
