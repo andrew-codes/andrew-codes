@@ -1,6 +1,6 @@
 import { walletCard } from "../../app/data/wallet-card"
 import type { AssetsBinding } from "./mcp"
-import { noteDownload, readLiveDetails, readStatus, servedNotes } from "./wallet-signal"
+import { noteAsked, noteDownload, readDetails, readLiveDetails, readStatus, servedNotes } from "./wallet-signal"
 
 // The web service an installed Apple Wallet card talks to: a phone registers
 // when the card is added, asks what changed after Apple signals it, fetches the
@@ -9,8 +9,9 @@ import { noteDownload, readLiveDetails, readStatus, servedNotes } from "./wallet
 //
 // No request signals a phone or changes the card. A deploy changes the card
 // file, and the scheduled check in wallet-signal.ts then signals the phones. A
-// public address says how far that got. A request that hands a phone a card
-// marks it when that is not the card it was last told about. A download names no
+// public address says how far that got. A phone counts as updated once it asks
+// what changed, not once Apple accepts its signal. A request that hands a phone
+// a card marks it when that is not the card it was last told about. A download names no
 // phone, so it notes the card instead.
 
 type Statement = {
@@ -84,9 +85,6 @@ const readPushToken = async (request: Request) => {
   }
 }
 
-// For where the site hands a named phone the card.
-const noteCard = async (env: WalletEnv, deviceId: string) => servedNotes(env.WALLET_DB, deviceId, await readLiveDetails(env))
-
 // One IPv6 customer holds a whole /64 and can use a new address every time, so
 // these are the four groups that name it. "::" stands for any number of zeros.
 const toNetwork = (address: string) => {
@@ -107,7 +105,7 @@ const register = async (request: Request, env: WalletEnv, limits: typeof LIMITS,
   const { success: isWithinRate } = await env.REGISTRATION_LIMIT.limit({ key: toNetwork(request.headers.get("CF-Connecting-IP") ?? "") })
   if (!isWithinRate) return answer(429)
 
-  const notes = await noteCard(env, deviceId)
+  const notes = servedNotes(env.WALLET_DB, deviceId, await readLiveDetails(env))
   // One transaction, because requests that arrive together would all pass a
   // check made before the write, or all take themselves for the first, and a
   // phone stored without its note would count as holding what it was told.
@@ -117,10 +115,13 @@ const register = async (request: Request, env: WalletEnv, limits: typeof LIMITS,
       // A new phone has no mark of its own, so it counts as told what every
       // phone was. A known phone keeps its mark. The notes after this say
       // whether the card this phone was handed is another one.
-      `INSERT INTO registrations (device_id, push_token, generation)
-       SELECT ?1, ?2, hex(randomblob(16)) FROM registration_totals
+      // A phone is its push token: what it was signalled about, and whether it
+      // asked, stays with the token however often its codes are added. Its codes
+      // can differ, so the one about the card being sent counts.
+      `INSERT INTO registrations (device_id, push_token, generation, receipt)
+       SELECT ?1, ?2, hex(randomblob(16)), (SELECT receipt FROM registrations WHERE push_token = ?2 ORDER BY receipt IS NOT (SELECT target FROM card_signal), receipt IS NULL LIMIT 1) FROM registration_totals
        WHERE (phones < ?3 OR EXISTS (SELECT 1 FROM registrations WHERE device_id = ?1)) AND (day < date('now') OR written < ?4)
-       ON CONFLICT (device_id) DO UPDATE SET push_token = excluded.push_token, generation = excluded.generation
+       ON CONFLICT (device_id) DO UPDATE SET push_token = excluded.push_token, generation = excluded.generation, receipt = excluded.receipt
        RETURNING 1`,
     ).bind(deviceId, pushToken, limits.devices, limits.writesPerDay),
     ...notes,
@@ -141,11 +142,15 @@ const unregister = async (env: WalletEnv, deviceId: string) => {
 const listChanged = async (request: Request, env: WalletEnv, deviceId: string) => {
   const known = await env.WALLET_DB.prepare("SELECT 1 FROM registrations WHERE device_id = ?1").bind(deviceId).first()
   if (!known) return answer(204)
-  const card = await fetchCard(request, env, { method: "HEAD" })
+  const card = await fetchCard(request, env)
   if (!card.ok) return answer(204)
   const lastUpdated = String(await readChangeDate(card, env))
+  // From the bytes that were dated, as a deploy may land between two reads.
+  const live = (await readDetails(await card.arrayBuffer())) ?? ""
+  // Also a phone that has this card already has asked for it.
+  await noteAsked(env.WALLET_DB, deviceId, live)
   if (lastUpdated === new URL(request.url).searchParams.get("passesUpdatedSince")) return answer(204)
-  await env.WALLET_DB.batch(await noteCard(env, deviceId))
+  await env.WALLET_DB.batch(servedNotes(env.WALLET_DB, deviceId, live))
   return Response.json({ serialNumbers: [walletCard.serialNumber], lastUpdated })
 }
 

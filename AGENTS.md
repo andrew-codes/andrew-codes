@@ -62,9 +62,15 @@ post slug, every tag, plus `/robots.txt`, `/sitemap.xml`, `/feed.xml`, `/search-
     taken back. Wallet's update download names no phone, so withdrawing a card
     it fetched while unsettled signals every phone, at most once in six hours
     until another new card is confirmed.
-    `/wallet/status` says whether that is done, and the `Wallet card` workflow
-    fails when a merged card is not done in 45 minutes. The schedule does not
-    run on previews.
+    A signalled phone that has not asked what changed since is signalled again,
+    at most three times within a day: in rounds that open 1 and 6 hours after
+    that card was first sent, and late in the day. First signals go first, so
+    with very many phones an early round reaches only some of them; the late one
+    opens early enough to reach every phone.
+    `/wallet/status` says `sent` once Apple took every signal and `done` once
+    every phone has also asked for the card; Apple accepting a signal does not
+    say it arrived. The `Wallet card` workflow fails when a merged card is
+    neither in 45 minutes. The schedule does not run on previews.
   - A deploy does not migrate the live database. Before a change that needs a
     new file in `worker/migrations` merges, ask the owner, then run the same
     command with `--remote` and a token that can edit D1. The live Worker must

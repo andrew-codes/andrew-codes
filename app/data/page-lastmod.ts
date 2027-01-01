@@ -26,9 +26,9 @@ const pageLastmod: Readonly<Record<string, PageLastmod>> = {
     hash: "1cb303ff68d8bd8a7c749908c5830cb3cee25fb17b64a4a157cd8fc328f65261",
   },
   "/privacy": {
-    lastmod: "2026-12-31",
+    lastmod: "2027-01-01",
     sources: ["app/routes/privacy.tsx", "app/data/privacy.ts"],
-    hash: "a0ac9cf519640268ebbcbf8178ea5ba9eb0531a5efe1c160e32e47a450c71ee5",
+    hash: "52d05500f45743d5f2b6b4756db637f6dfcc19d14fb9ff497f1e5e1d27ba9a2a",
   },
 }
 
