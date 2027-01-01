@@ -122,26 +122,28 @@ describe("recommendations page", () => {
     expectColumns(2)
   })
 
-  it("keeps the place of a reader who scrolled on from a featured link, through a reload", () => {
-    cy.viewport(1440, 900)
-    const settled = () => {
-      cy.get(".MuiCard-root h3").first().should("have.text", "Denise Architetto")
-      cy.document().its("fonts.status").should("equal", "loaded")
-    }
-    cy.visit("/recommendations?priority=featured#walker-smith")
-    settled()
-    cy.get("[data-linked]").should(([card]) => expect(card.getBoundingClientRect().top).to.be.within(63, 65))
-    cy.window().then((page) => page.scrollBy({ top: -600, behavior: "instant" }))
-    cy.window()
-      .its("scrollY")
-      .then((left) => {
-        cy.reload()
-        settled()
-        // The page has time to move before it is read.
-        cy.wait(500)
-        cy.window().its("scrollY").should("be.closeTo", left, 2)
-      })
-  })
+  for (const width of [1440, 390]) {
+    it(`keeps the place of a reader who scrolled on from a featured link, through a reload, at ${width}px`, () => {
+      cy.viewport(width, 844)
+      const settled = () => {
+        cy.get(".MuiCard-root h3").first().should("have.text", "Denise Architetto")
+        cy.document().its("fonts.status").should("equal", "loaded")
+      }
+      cy.visit("/recommendations?priority=featured#walker-smith")
+      settled()
+      cy.get("[data-linked]").should(([card]) => expect(card.getBoundingClientRect().top).to.be.within(63, 65))
+      cy.window().then((page) => page.scrollBy({ top: -600, behavior: "instant" }))
+      cy.window()
+        .its("scrollY")
+        .then((left) => {
+          cy.reload()
+          settled()
+          // The page has time to move before it is read.
+          cy.wait(500)
+          cy.window().its("scrollY").should("be.closeTo", left, 2)
+        })
+    })
+  }
 
   // Asked for: every published address reaches its own card, which gets a ring.
   it("rings the card that the address names, below the sticky header", () => {

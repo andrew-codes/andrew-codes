@@ -18,12 +18,13 @@ const placeColumns = (heights: readonly number[], gap: number) => {
 
 // Places the cards of `list` whenever CSS gives it two columns, and again when a
 // card's size changes. With one column, and in print, the grid lays them out.
-type Place = { hash: string; top: number }
+// `stopColumns` answers whether the reader was then at the card that the
+// address names.
+type Watched = HTMLElement & { stopColumns?: () => boolean }
 
-const watchColumns = (list: HTMLElement & { stopColumns?: () => Place | undefined }, place: typeof placeColumns) => {
-  // The page's first script leaves a watcher, which React's takes over from,
-  // with where it last saw the link to the address's card lead.
-  let leads = list.stopColumns?.()
+const watchColumns = (list: Watched, place: typeof placeColumns) => {
+  // The page's first script leaves a watcher, which React's takes over from.
+  let carried = list.stopColumns?.() ?? false
   const view = list.ownerDocument.defaultView!
   const root = list.ownerDocument.documentElement
   // Only the cards: before React loads, the prerendered page holds style tags between them.
@@ -41,12 +42,26 @@ const watchColumns = (list: HTMLElement & { stopColumns?: () => Place | undefine
     const top = card.getBoundingClientRect().top + view.scrollY - stop
     return { hash: view.location.hash, top: Math.max(0, Math.min(top, root.scrollHeight - view.innerHeight)) }
   }
-  // Noted on each scroll and each placing, before anything can move the card.
+  // Where the link led when last seen: noted on each scroll and each placing,
+  // before anything can move the card.
+  let leads: ReturnType<typeof target>
   const note = () => void (leads = target())
+  const atTheLink = () => leads !== undefined && leads.hash === view.location.hash && Math.abs(view.scrollY - leads.top) < 2
+  // Where <ScrollRestoration> saved the reader, on a reload or a return. The
+  // browser's own jump to the card in the address can override it.
+  const saved = (): number | undefined => {
+    try {
+      return JSON.parse(view.sessionStorage.getItem("react-router-scroll-positions")!)[view.history.state.key]
+    } catch {
+      return undefined
+    }
+  }
+  let kept = saved()
 
   const arrange = () => {
     // A reader still where the link led is brought there again. One who has scrolled on is not.
-    const held = leads?.hash === view.location.hash && Math.abs(view.scrollY - leads.top) < 2
+    const held = carried || atTheLink()
+    carried = false
     // A media query cannot see this size, and an author's line covers too much at it.
     list.toggleAttribute("data-large-text", parseFloat(view.getComputedStyle(root).fontSize) >= 24)
     const style = view.getComputedStyle(list)
@@ -61,7 +76,9 @@ const watchColumns = (list: HTMLElement & { stopColumns?: () => Place | undefine
       list.setAttribute("data-placed", "")
     } else list.removeAttribute("data-placed")
     arranged = sizes()
-    if (held) linked()?.scrollIntoView({ behavior: "instant" })
+    if (kept !== undefined) view.scrollTo({ top: kept, behavior: "instant" })
+    else if (held) linked()?.scrollIntoView({ behavior: "instant" })
+    kept = undefined
     note()
   }
 
@@ -78,13 +95,17 @@ const watchColumns = (list: HTMLElement & { stopColumns?: () => Place | undefine
   arrange()
   observe()
 
+  // Asked once: a later call gets the first answer, from before the cards moved.
+  let answer: boolean | undefined
   list.stopColumns = () => {
+    if (answer !== undefined) return answer
     view.cancelAnimationFrame(frame)
     observer.disconnect()
     view.removeEventListener("scroll", note)
-    return leads
+    return (answer = atTheLink())
   }
   return () => void list.stopColumns!()
 }
 
 export { placeColumns, watchColumns }
+export type { Watched }

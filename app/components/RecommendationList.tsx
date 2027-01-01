@@ -1,8 +1,8 @@
 import Box from "@mui/joy/Box"
-import { FC, useEffect, useLayoutEffect, useRef } from "react"
+import { Component, FC, useEffect, useLayoutEffect, useRef } from "react"
 import { useLocation } from "react-router"
 import type { Recommendation } from "../data/recommendations"
-import { placeColumns, watchColumns } from "../libs/recommendations/columns"
+import { placeColumns, watchColumns, type Watched } from "../libs/recommendations/columns"
 import focusRecommendation from "../libs/recommendations/focus"
 import useHydrated from "../libs/use-hydrated"
 import RecommendationCard from "./RecommendationCard"
@@ -17,12 +17,25 @@ const inTwoColumns = (media: "" | "screen and ", styles: object) => ({ [`@media 
 // `nth-of-type`, because the prerendered page holds style tags between the cards.
 const oddLast = "& > div:last-of-type:nth-of-type(odd)"
 
+// Only a class is told of a new order before the DOM has it. Moving the cards
+// can scroll the page, so the reader's place is read before that.
+class BeforeNewOrder extends Component<{ order: string; read: () => void }> {
+  getSnapshotBeforeUpdate(previous: { order: string }) {
+    if (previous.order !== this.props.order) this.props.read()
+    return null
+  }
+  componentDidUpdate() {}
+  render() {
+    return null
+  }
+}
+
 const RecommendationList: FC<{
   recommendations: readonly Recommendation[]
   // Each card then opens itself on this page.
   linksTo?: string
 }> = ({ recommendations, linksTo }) => {
-  const list = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement & Watched>(null)
   const hydrated = useHydrated()
   const { hash, key, state } = useLocation()
   const order = recommendations.map(({ id }) => id).join()
@@ -38,6 +51,7 @@ const RecommendationList: FC<{
   return (
     // The list counts its columns by this box's width, in rem, so that large text gets one.
     <Box sx={{ containerType: "inline-size" }}>
+      <BeforeNewOrder order={order} read={() => list.current?.stopColumns?.()} />
       <Box
         ref={list}
         // The first script places the cards before React reads them.
