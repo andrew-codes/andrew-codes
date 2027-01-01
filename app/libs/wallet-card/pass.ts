@@ -35,7 +35,7 @@ const buildPass = ({ passTypeIdentifier, teamIdentifier }: PassIdentity) => {
     link("github", github.label, github.url, github.action),
     link("posts", "Blog", toCanonicalUrl("/posts"), "Read my posts"),
     link("resume", "Resume", toAbsoluteUrl(profile.resumeUrl), "View my resume"),
-    { key: "updated", label: "Card updated", value: "January 2027" },
+    { key: "updated", label: "Card updated", value: "January 2027 (second update)" },
   ]
 
   return {
