@@ -117,12 +117,18 @@ describe("sticky header", () => {
     motion("")
   })
 
-  it("is left out of print", () => {
-    cy.visit("/")
-    scrollTo(600)
-    bar().should("be.visible")
-    cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "print" } }))
-    bar().should("have.css", "display", "none")
-    cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "" } }))
+  describe("printing", () => {
+    // Also after a failure, or the tests that follow would run with the print styles.
+    afterEach(() => {
+      cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "" } }))
+    })
+
+    it("is left out of print", () => {
+      cy.visit("/")
+      scrollTo(600)
+      bar().should("be.visible")
+      cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "print" } }))
+      bar().should("have.css", "display", "none")
+    })
   })
 })
