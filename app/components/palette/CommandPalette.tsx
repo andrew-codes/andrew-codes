@@ -3,11 +3,12 @@ import CloseIcon from "@mui/icons-material/Close"
 import SearchIcon from "@mui/icons-material/Search"
 import Box from "@mui/joy/Box"
 import posthog from "posthog-js"
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react"
-import { Link as RemixLink, useLocation } from "react-router"
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react"
+import { Link as RemixLink, useLocation, useMatches } from "react-router"
 import { contactCard, profile } from "../../data/profile"
 import { describeStep, groupsFor, needsFile, pageKind, previewOf, type PageKind, type Row } from "../../libs/palette/model"
 import { mark, snippet, toWords } from "../../libs/palette/search"
+import { postAddress, type SharedPost } from "../../libs/share"
 import { removeTrailingSlash } from "../../libs/utils"
 import { ConnectIntro, ConnectPane, ConnectWallet } from "./Connect"
 import { PALETTE_ID, STEP_EVENT, anotherDialogIsOpen, byFinger, coarsePointer, forgetAskedConnect, loadSearchFile, openAskedConnect, openPalette, openedBy, useSearchFile } from "./controller"
@@ -50,19 +51,21 @@ const focusChosen = (hash: string) => {
 
 const Marked = ({ text, words }: { text: string; words: string[] }) => <>{mark(text, words).map(({ text: part, hit }, index) => (hit ? <mark key={index}>{part}</mark> : part))}</>
 
-type Chosen = { onNavigate: () => void; onCopy: (address: string) => void }
+type Chosen = { onNavigate: () => void; onCopy: (address: string) => void; onShare: (data: ShareData) => void }
 
 type StackedStep = { scope: string; query: string; selected: number }
 
 const rootStep: StackedStep = { scope: "", query: "", selected: 0 }
 
 // What the palette shows once the page's scripts run and it is open.
-const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: boolean; page: PageKind | undefined }) => {
+const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen & { onCard: boolean; page: PageKind | undefined; post: SharedPost | undefined }) => {
   const search = useSearchFile()
   const file = search.status === "ready" ? search.file : undefined
   const shortcutName = useShortcutName()
   const [touch] = useState(() => openedBy().touch ?? coarsePointer())
-  // Opened straight into Connect, the way back is still the whole Menu.
+  // A computer's own share sheet is left alone.
+  const [shareSheet] = useState(() => coarsePointer() && typeof navigator.share === "function")
+  // Opened straight into Connect or Share, the way back is still the whole Menu.
   const [steps, setSteps] = useState<StackedStep[]>(() => {
     const scope = openedBy().scope
     return scope ? [rootStep, { ...rootStep, scope }] : [rootStep]
@@ -79,7 +82,7 @@ const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: bo
 
   const step = steps[steps.length - 1]
   const words = toWords(query)
-  const groups = groupsFor(step, query, { file, touch, shortcutName, siteUrl: profile.url, page })
+  const groups = groupsFor(step, query, { file, touch, shortcutName, siteUrl: profile.url, page, post, shareSheet })
   const rows = groups.flatMap((group) => group.rows)
   const at = Math.min(selected, Math.max(0, rows.length - 1))
   const current = rows[at]
@@ -208,6 +211,11 @@ const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: bo
       enter(row.scope, row.keepQuery)
       return
     }
+    if (row.native) {
+      onShare(row.native)
+      closePalette()
+      return
+    }
     if (row.copy) {
       onCopy(row.copy)
       closePalette()
@@ -282,6 +290,7 @@ const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: bo
     return {
       ...(row.document ? { component: "a" as const, href: row.href } : { component: RemixLink, to: row.href }),
       ...(newTabFor(row) && { target: "_blank", rel: "noopener noreferrer" }),
+      ...(row.external && { rel: "noopener noreferrer" }),
       ...(row.download && { download: "" }),
       ...(connecting && { "data-link": row.title }),
       onClick: (event: MouseEvent) => choose(row, event),
@@ -503,9 +512,12 @@ const PaletteBody = ({ onCard, page, onNavigate, onCopy }: Chosen & { onCard: bo
 }
 
 // What the prerendered page holds: the main pages as plain links, so Menu works
-// before the page's scripts have run.
-const PlainMenu = ({ onCard }: { onCard: boolean }) => {
-  const pages = groupsFor({ scope: "" }, "", { file: undefined, touch: false, shortcutName: "", siteUrl: profile.url })[0].rows
+// before the page's scripts have run. On a post, the places to share it come first.
+const PlainMenu = ({ onCard, post }: { onCard: boolean; post: SharedPost | undefined }) => {
+  const context = { file: undefined, touch: false, shortcutName: "", siteUrl: profile.url }
+  const pages = { name: post ? "Menu" : "", rows: groupsFor({ scope: "" }, "", context)[0].rows }
+  // Only links work without scripts, so Copy link is left out.
+  const places = post ? [{ name: "Share this post to", rows: groupsFor({ scope: "share" }, "", { ...context, post })[0].rows.filter((row) => row.href) }] : []
   return (
     <Box sx={styles.box}>
       <Box sx={styles.top}>
@@ -516,20 +528,31 @@ const PlainMenu = ({ onCard }: { onCard: boolean }) => {
           <CloseIcon aria-hidden />
         </Box>
       </Box>
-      <Box component="ul" sx={{ ...styles.list, listStyle: "none", m: 0, px: 0 }}>
-        {pages.map(({ key, title, href, fallback, icon, newTab }) => {
-          const Icon = icons[icon!]
-          return (
-            <li key={key}>
-              <Box component="a" href={href ?? fallback} {...((newTab || onCard) && { target: "_blank", rel: "noopener noreferrer" })} sx={styles.option}>
-                <Icon aria-hidden />
-                <Box component="span" sx={styles.optionText}>
-                  {title}
-                </Box>
+      <Box sx={styles.list}>
+        {[...places, pages].map(({ name, rows }) => (
+          <Fragment key={name}>
+            {name && (
+              <Box component="p" sx={styles.groupName}>
+                {name}
               </Box>
-            </li>
-          )
-        })}
+            )}
+            <Box component="ul" aria-label={name || undefined} sx={{ listStyle: "none", m: 0, p: 0 }}>
+              {rows.map(({ key, title, href, fallback, icon, newTab, external }) => {
+                const Icon = icons[icon!]
+                return (
+                  <li key={key}>
+                    <Box component="a" href={href ?? fallback} {...((newTab || onCard) && { target: "_blank" })} {...((newTab || onCard || external) && { rel: "noopener noreferrer" })} sx={styles.option}>
+                      <Icon aria-hidden />
+                      <Box component="span" sx={styles.optionText}>
+                        {title}
+                      </Box>
+                    </Box>
+                  </li>
+                )
+              })}
+            </Box>
+          </Fragment>
+        ))}
       </Box>
     </Box>
   )
@@ -543,7 +566,14 @@ const useHydrated = () =>
     () => false,
   )
 
+// The post on the page, from what its route loaded.
+const useSharedPost = (): SharedPost | undefined => {
+  const data = useMatches().find((match) => match.id === "routes/posts.$id")?.data as { slug?: string; frontmatter?: { title?: string } } | undefined
+  return data?.slug ? { title: data.frontmatter?.title || "Post", url: postAddress(data.slug) } : undefined
+}
+
 const CommandPalette = () => {
+  const post = useSharedPost()
   const location = useLocation()
   // Everything chosen from the card page opens in a new tab, so the card stays open.
   const onCard = removeTrailingSlash(location.pathname) === "/connect"
@@ -623,6 +653,13 @@ const CommandPalette = () => {
     )
   }
 
+  const share = (data: ShareData) => {
+    navigator.share(data).catch((error: unknown) => {
+      // A reader who closes the sheet rejects this too, and needs no word about it.
+      if ((error as Error | undefined)?.name !== "AbortError") setMessage("Could not share. Try Copy link or another place")
+    })
+  }
+
   return (
     <>
       <Box
@@ -643,7 +680,7 @@ const CommandPalette = () => {
           if (event.target === event.currentTarget && down.current === event.currentTarget) closePalette()
         }}
       >
-        {hydrated && open ? <PaletteBody onCard={onCard} page={pageKind(location.pathname)} onCopy={copy} onNavigate={() => (toHeading.current = true)} /> : <PlainMenu onCard={onCard} />}
+        {hydrated && open ? <PaletteBody onCard={onCard} page={pageKind(location.pathname)} post={post} onCopy={copy} onShare={share} onNavigate={() => (toHeading.current = true)} /> : <PlainMenu onCard={onCard} post={post} />}
       </Box>
       <Box role="status" data-palette-message="" sx={styles.toast}>
         {message}

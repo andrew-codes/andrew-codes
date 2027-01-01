@@ -2,6 +2,7 @@
 import { contactCard, getSocialLink, profile } from "../../data/profile"
 import { tryFormatDate } from "../utils"
 import { resumeHref } from "../resume"
+import { postAddress, sharePlaces, type SharedPost } from "../share"
 import { find, score, toWords, type Fields } from "./search"
 import type { SearchFile, SearchPost, SearchRecommendation } from "./types"
 
@@ -23,6 +24,10 @@ type Row = {
   details?: boolean
   keepQuery?: boolean
   copy?: string
+  // What the device's own share sheet is given.
+  native?: { title: string; url: string }
+  // An address on another site, which is told nothing of the page it was opened from.
+  external?: boolean
   // Text at the row's end, and a key that chooses the row from an empty first step.
   side?: string
   shortcut?: string
@@ -41,7 +46,8 @@ type Step = { scope: string }
 // A page whose own kind of search comes first in the palette.
 type PageKind = "posts" | "recommendations" | "resume"
 
-type Context = { file: SearchFile | undefined; touch: boolean; shortcutName: string; siteUrl: string; page?: PageKind }
+// `post` is the post being read, and `shareSheet` says that a touch screen has a share sheet of its own.
+type Context = { file: SearchFile | undefined; touch: boolean; shortcutName: string; siteUrl: string; page?: PageKind; post?: SharedPost; shareSheet?: boolean }
 
 const row = (entry: Omit<Row, "fields"> & { keywords?: string; fields?: Fields }): Row => {
   const { keywords = "", fields, ...rest } = entry
@@ -73,6 +79,28 @@ const commands: Row[] = [
   row({ key: "c-resume", icon: "work", title: "Search resume…", scope: "resume", keywords: "jobs skills experience cv", sub: "Find a job, skill or company" }),
   row({ key: "c-download", icon: "download", title: "Download resume", href: resumeHref, document: true, download: true, keywords: "cv save pdf", sub: "Save the PDF" }),
   row({ key: "c-help", icon: "help", title: "Help…", scope: "help", keywords: "keys shortcuts commands", sub: "Every command and key" }),
+]
+
+const shareCommand = row({
+  key: "c-share",
+  icon: "share",
+  title: "Share this post…",
+  scope: "share",
+  keywords: "copy link send social email linkedin bluesky facebook hacker news mastodon reddit threads x",
+  sub: "Copy the link or post it somewhere",
+})
+
+// On a post, Share follows the commands that search posts.
+const commandsFor = (post: SharedPost | undefined) => (post ? commands.flatMap((command) => (command.key === "c-topics" ? [command, shareCommand] : [command])) : commands)
+
+const shareRows = (post: SharedPost, shareSheet: boolean | undefined): Row[] => [
+  row({ key: "s-copy", icon: "copy", title: "Copy link", copy: post.url, sub: post.url.replace(/^https?:\/\//, "") }),
+  ...(shareSheet ? [row({ key: "s-more", icon: "share", title: "More apps…", native: { title: post.title, url: post.url } })] : []),
+  ...sharePlaces.map(({ id, name, address }) => {
+    const href = address(post)
+    // An address for a mail app opens no page, so it asks for no new tab.
+    return row({ key: `s-${id}`, icon: id, title: name, href, document: true, external: true, newTab: !href.startsWith("mailto:") })
+  }),
 ]
 
 const profileRow = (id: "linkedin" | "github", sub: string) => {
@@ -227,7 +255,7 @@ const SHOWN_PER_GROUP = 3
 
 // What a kind of page puts first: its group's name and the commands that search it.
 const pageActions: Record<PageKind, { name: string; keys: readonly string[] }> = {
-  posts: { name: "Posts", keys: ["c-posts", "c-topics"] },
+  posts: { name: "Posts", keys: ["c-posts", "c-topics", "c-share"] },
   recommendations: { name: "Recommendations", keys: ["c-recommendations"] },
   resume: { name: "Resume", keys: ["c-download", "c-resume"] },
 }
@@ -239,22 +267,23 @@ const pageKind = (pathname: string): PageKind | undefined => {
   return undefined
 }
 
-const firstStep = (page: PageKind | undefined): Group[] => {
+const firstStep = (page: PageKind | undefined, post: SharedPost | undefined): Group[] => {
   const own = page && pageActions[page]
-  // In the order the page lists them.
-  const first = own?.keys.map((key) => commands.find((command) => command.key === key)!) ?? []
+  const all = commandsFor(post)
+  // In the order the page lists them. Share is there on a post only.
+  const first = own?.keys.flatMap((key) => all.filter((command) => command.key === key)) ?? []
   return [
     { name: own?.name ?? "", rows: first },
     { name: "Menu", rows: pages },
-    { name: "Commands", rows: commands.filter((command) => !first.includes(command)) },
+    { name: "Commands", rows: all.filter((command) => !first.includes(command)) },
   ]
 }
 
-const searchEverything = (query: string, file: SearchFile | undefined, page: PageKind | undefined): Group[] => {
+const searchEverything = (query: string, { file, page, post }: Context): Group[] => {
   const words = toWords(query)
   const lists = [
     { scope: "", name: "Pages", rows: [...pages, ...morePages(file), contactCardRow] },
-    { scope: "", name: "Commands", rows: commands },
+    { scope: "", name: "Commands", rows: commandsFor(post) },
     ...(file ? Object.entries(collections(file)).map(([scope, { name, rows }]) => ({ scope, name, rows: rows() })) : []),
   ]
   const startsName = (entry: Row) => entry.title.toLowerCase().startsWith(words.join(" "))
@@ -281,19 +310,22 @@ const listStep = (query: string, name: string, rows: readonly Row[]): Group => {
   return { name, rows: found, ...(toWords(query).length > 0 && { found: found.length }) }
 }
 
-const stepGroups = ({ scope }: Step, query: string, { file, touch, shortcutName, siteUrl, page }: Context): Group[] => {
+const stepGroups = ({ scope }: Step, query: string, context: Context): Group[] => {
+  const { file, touch, shortcutName, siteUrl, page, post, shareSheet } = context
   const typed = toWords(query).length > 0
   const [kind, id] = scope.split(":")
   switch (kind) {
     case "":
-      return typed ? searchEverything(query, file, page) : firstStep(page)
+      return typed ? searchEverything(query, context) : firstStep(page, post)
+    case "share":
+      return post ? [listStep(query, post.title, shareRows(post, shareSheet))] : []
     case "connect":
       return [listStep(query, "Profiles", profiles), listStep(query, "Reach out", reachOut)]
     case "help": {
       const help = listStep(
         query,
         "Commands",
-        commands.filter((command) => command.scope !== "help"),
+        commandsFor(post).filter((command) => command.scope !== "help"),
       )
       return touch ? [help] : [help, listStep(query, "Keys", keyRows(shortcutName))]
     }
@@ -316,7 +348,7 @@ const stepGroups = ({ scope }: Step, query: string, { file, touch, shortcutName,
   if (!item) return []
   const path = kind === "post" ? `/posts/${id}` : `/recommendations#${id}`
   const opens = kind === "post" ? path : openRecommendation(id)
-  const actions = [row({ key: "open", icon: "open", title: kind === "post" ? "Open post" : "Open recommendation", href: opens }), row({ key: "copy", icon: "copy", title: "Copy link", copy: new URL(path, siteUrl).href })]
+  const actions = [row({ key: "open", icon: "open", title: kind === "post" ? "Open post" : "Open recommendation", href: opens }), row({ key: "copy", icon: "copy", title: "Copy link", copy: kind === "post" ? postAddress(id) : new URL(path, siteUrl).href })]
   const groups = [listStep(query, "title" in item && "slug" in item ? item.title : (item as SearchRecommendation).name, actions)]
   if ("slug" in item) {
     const about = topicRows(file).filter((topic) => item.topics.some((slug) => topic.scope === `topic:${slug}`))
@@ -339,6 +371,8 @@ const describeStep = (scope: string, file: SearchFile | undefined): { label: str
       return { label: "Recommendations", placeholder: "Search people, companies, words" }
     case "resume":
       return { label: "Resume", placeholder: "Search jobs and skills" }
+    case "share":
+      return { label: "Share", placeholder: "Filter places" }
     case "connect":
       return { label: "Connect", placeholder: "Filter links" }
     case "help":

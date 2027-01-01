@@ -108,6 +108,15 @@ const menuButtonProps = {
   onFocus: loadSearchFile,
 }
 
+// For a post's Share button. Before the scripts run it opens the plain Menu, which lists the places first.
+const shareButtonProps = {
+  ...menuButtonProps,
+  onClick: (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault()
+    openPalette(event.currentTarget, byFinger(event.nativeEvent as PointerEvent), "share")
+  },
+}
+
 // For a link that opens Connect once the page's scripts run. A click that asks for another tab follows the link.
 const connectLinkProps = {
   "aria-haspopup": "dialog" as const,
@@ -118,4 +127,4 @@ const connectLinkProps = {
   },
 }
 
-export { PALETTE_ID, STEP_EVENT, anotherDialogIsOpen, byFinger, coarsePointer, connectLinkProps, forgetAskedConnect, loadSearchFile, menuButtonProps, openAskedConnect, openPalette, openedBy, useSearchFile }
+export { PALETTE_ID, STEP_EVENT, anotherDialogIsOpen, byFinger, coarsePointer, connectLinkProps, forgetAskedConnect, loadSearchFile, menuButtonProps, openAskedConnect, openPalette, openedBy, shareButtonProps, useSearchFile }

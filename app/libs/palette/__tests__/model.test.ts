@@ -4,6 +4,7 @@ import { buildSearchFile } from "../../agent/search-file.server"
 import { getPrerenderPaths, getSiteGraph } from "../../agent/site-graph.server"
 import { groupsFor, pageKind, type Context, type Group, type PageKind } from "../model"
 import type { SearchFile } from "../types"
+import { postAddress, sharePlaces } from "../../share"
 
 // Intent: the palette's main pages are there at once, one search covers the
 // whole site, and a command searches one kind only.
@@ -180,6 +181,110 @@ describe("searching one kind", () => {
   ])("gives only %s", (scope, group) => {
     // "a" starts a word in posts, topics, people and jobs alike.
     expect(names(step(scope, "a"))).toEqual([group])
+  })
+})
+
+// Rules: on a post, each place's address gives back exactly the canonical link,
+// and the title where the place takes one, whatever characters the title has,
+// and no row shows twice.
+describe("sharing a post", () => {
+  // Marks that mean something in an address or in HTML, and letters beyond ASCII.
+  const pool = [..." &#?%+=/\\:;,.!'\"()<>@[]{}|^`~*-_$\n\t", "a", "Z", "7", "é", "ß", "Ω", "ж", "中", "ع", "ע", "‏", "\u00a0", "\u2028", "\u0000", "🚀", "👩‍💻", "%20", "%2F", "&amp;", "&url=", "#x", "Share this post…", "Copy link"]
+
+  // mulberry32, so that each run checks the same titles.
+  let seed = 20270101
+  const random = (below: number) => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * below)
+  }
+
+  const codePoint = (): string => {
+    const point = random(0x110000)
+    // Half of a surrogate pair is not a character.
+    return point >= 0xd800 && point <= 0xdfff ? codePoint() : String.fromCodePoint(point)
+  }
+
+  const title = () => Array.from({ length: 1 + random(24) }, () => (random(4) ? pool[random(pool.length)] : codePoint())).join("")
+
+  // What each place reads. A mail app does not take "+" for a space, so its address is decoded without that rule.
+  const reads = (href: string) => {
+    const [base, search] = href.split("?")
+    const values = search.split("&").map((pair) => {
+      const [name, value] = pair.split("=")
+      return [name, decodeURIComponent(base === "mailto:" ? value : value.replace(/\+/g, " "))]
+    })
+    return { base, values: Object.fromEntries(values), names: values.length }
+  }
+
+  const expected: Record<string, (title: string, url: string) => [string, Record<string, string>]> = {
+    LinkedIn: (_, url) => ["https://www.linkedin.com/sharing/share-offsite/", { url }],
+    Bluesky: (title, url) => ["https://bsky.app/intent/compose", { text: `${title} ${url}` }],
+    Facebook: (_, url) => ["https://www.facebook.com/sharer/sharer.php", { u: url }],
+    "Hacker News": (title, url) => ["https://news.ycombinator.com/submitlink", { u: url, t: title }],
+    Mastodon: (title, url) => ["https://share.joinmastodon.org/", { text: `${title} ${url}` }],
+    Reddit: (title, url) => ["https://www.reddit.com/submit", { url, title }],
+    Threads: (title, url) => ["https://www.threads.com/intent/post", { text: title, url }],
+    X: (title, url) => ["https://x.com/intent/tweet", { text: title, url }],
+    Email: (title, url) => ["mailto:", { subject: title, body: url }],
+  }
+
+  const checkAddresses = (title: string, url: string, shareSheet: boolean) => {
+    const groups = groupsFor({ scope: "share" }, "", { ...context, page: "posts", post: { title, url }, shareSheet })
+    const rows = groups.flatMap((group) => group.rows)
+    const names = rows.map((row) => row.title)
+    const about = JSON.stringify(title)
+
+    expect(names, about).toEqual(["Copy link", ...(shareSheet ? ["More apps…"] : []), ...Object.keys(expected)])
+    expect(new Set(rows.map((row) => row.key)).size, about).toBe(rows.length)
+    expect(rows[0].copy, about).toBe(url)
+    if (shareSheet) expect(rows[1].native, about).toEqual({ title, url })
+    for (const [place, read] of Object.entries(expected)) {
+      const href = rows.find((row) => row.title === place)?.href
+      expect(href, `${place} ${about}`).toBeDefined()
+      const [base, values] = read(title, url)
+      expect(reads(href!), `${place} ${about}`).toEqual({ base, values, names: Object.keys(values).length })
+    }
+  }
+
+  it("gives back the canonical link from every place, and any title from each that takes one, with no row twice", () => {
+    for (let index = 0; index < 2000; index++) {
+      const words = title()
+      checkAddresses(words, postAddress(file.posts[random(file.posts.length)].slug), index % 2 === 0)
+    }
+    expect(sharePlaces.map((place) => place.name)).toEqual(Object.keys(expected))
+  })
+
+  it("does so for every post, whose link ends in a slash", () => {
+    for (const post of file.posts) {
+      expect(postAddress(post.slug)).toBe(`https://andrew.codes/posts/${post.slug}/`)
+      checkAddresses(post.title, postAddress(post.slug), false)
+    }
+  })
+
+  const onPost = (scope: string, query = "") => groupsFor({ scope }, query, { ...context, page: "posts", post: { title: "A post", url: postAddress("a-post") } })
+  const everyTitle = (groups: Group[]) => groups.flatMap((group) => group.rows.map((row) => row.title))
+
+  it("is third on a post, first for a search of its name, and in Help", () => {
+    expect(titles(onPost(""), "Posts")).toEqual(["Search posts…", "Search by topic…", "Share this post…"])
+    expect(onPost("", "share")[0].rows[0].title).toBe("Share this post…")
+    for (const groups of [onPost(""), onPost("", "share"), onPost("help")]) {
+      const listed = everyTitle(groups)
+      expect(listed.filter((name) => name === "Share this post…")).toHaveLength(1)
+      expect(new Set(listed).size).toBe(listed.length)
+    }
+  })
+
+  it("is nowhere off a post", () => {
+    for (const groups of [step(""), step("", "share"), step("help"), step("share")]) expect(everyTitle(groups)).not.toContain("Share this post…")
+    expect(step("share")).toEqual([])
+  })
+
+  it("copies the canonical link from a listed post's details too", () => {
+    const [actions] = step("post:software-craftsmanship")
+
+    expect(actions.rows.map((row) => row.href ?? row.copy)).toEqual(["/posts/software-craftsmanship", "https://andrew.codes/posts/software-craftsmanship/"])
   })
 })
 

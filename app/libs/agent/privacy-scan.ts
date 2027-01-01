@@ -2,13 +2,15 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { extname, join, relative } from "node:path"
 import { contactCard } from "../../data/profile"
 import { CONTACT_EMAIL, readVCard } from "../contact-card/vcard.server"
+import { postAddress, sharePlaces } from "../share"
 
 // Privacy gate shared by the Vitest suite and the Cypress e2e task. It walks a
 // build directory for contact details the site must not expose: text artifacts
 // are scanned for email addresses, mailto/tel links, phone numbers and street
 // addresses, browser scripts for email addresses only, and binary files and
 // stylesheets are not read. The exceptions are listed in ALLOWED, each by exact
-// file and match. Files are found by extension so anything a later task adds to
+// file and match, and in a post's own page the whole href of its Share by email
+// link, which names no one. Files are found by extension so anything a later task adds to
 // the build output is covered without a hand-kept list.
 
 export const FORBIDDEN: Record<string, RegExp> = {
@@ -69,12 +71,29 @@ export const discoverArtifacts = (dir: string): string[] => {
 // pattern would otherwise read as a number.
 const maskDates = (text: string) => text.replace(/\b\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?\b/g, "DATE")
 
+const POST_PAGE = /^posts\/([^/]+)\/index\.html$/
+
+// The subject is the post's title, which is encoded, so it holds no "&" or quote.
+const withoutShareByEmail = (file: string, text: string) => {
+  const slug = POST_PAGE.exec(file)?.[1]
+  if (!slug) return text
+  const body = sharePlaces.find((place) => place.id === "email")!.address({ title: "", url: postAddress(slug) }).split("&body=")[1]
+  const [before, after] = ['href="mailto:?subject=', `&amp;body=${body}"`]
+  return text
+    .split(before)
+    .map((part, index) => {
+      const end = part.indexOf(after)
+      return index === 0 ? part : end >= 0 && /^[^&"<>]*$/.test(part.slice(0, end)) ? part.slice(end + after.length) : before + part
+    })
+    .join("")
+}
+
 const isAllowed = (file: string, match: string) => ALLOWED.some((entry) => entry.file === file && entry.match === match)
 
 // Whole files are scanned, including <script> JSON-LD blocks and attributes.
 export const scanText = (file: string, text: string): Violation[] => {
   const card = extensionOf(file) === ".vcf" ? readVCard(text) : undefined
-  const masked = maskDates(card ? card.rest : text)
+  const masked = maskDates(card ? card.rest : withoutShareByEmail(file, text))
   const patterns = isScript(file) ? [["email", FORBIDDEN.email] as const] : Object.entries(FORBIDDEN)
   const found = patterns.flatMap(([kind, pattern]) => [...masked.matchAll(new RegExp(pattern.source, `${pattern.flags}g`))].map((match) => ({ file, kind, match: match[0] })))
   const emails = (card?.emails ?? []).map((match) => ({ file, kind: "email", match }))
