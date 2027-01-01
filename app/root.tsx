@@ -13,7 +13,8 @@ import theme from "./theme"
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-US" {...iPhoneAttribute()}>
+    // InitColorSchemeScript sets an attribute here before React starts, which React would report in development. This covers the attributes of <html> only, not what is inside.
+    <html lang="en-US" {...iPhoneAttribute()} suppressHydrationWarning>
       <head>
         {/*
           Charset must be declared as a literal tag here, as the first child of

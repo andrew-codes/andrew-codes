@@ -14,6 +14,8 @@ export default defineConfig({
   ssr: {
     noExternal: [
       "@mui/*", // fix material-ui ES modules imported error.
+      // In development, Vite and Node each pick a different build of Emotion. With two of them, the server's styles miss the theme and its class names differ from the browser's.
+      "@emotion/*",
       "posthog-js",
     ],
   },
