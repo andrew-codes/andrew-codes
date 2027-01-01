@@ -13,7 +13,6 @@ const html = renderToStaticMarkup(<Stub initialEntries={["/resume"]} />)
 
 const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#x27;": "'" }
 const read = (markup: string) => markup.replace(/<[^>]+>/g, "\n").replace(/&(amp|lt|gt|quot|#x27);/g, (entity) => ENTITIES[entity])
-const text = read(html)
 // Each entry's own text: from its tag to the next entry or heading.
 const entries = new Map(
   html
