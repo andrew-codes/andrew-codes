@@ -1,5 +1,5 @@
 import { namesOf, pressShiftTab, ringedIn } from "../support/accessibility"
-import { drawnTexts, enlargeText, setBrowserTextSize, textLines } from "../support/text"
+import { enlargeText, setBrowserTextSize, textLines } from "../support/text"
 
 // Space presses a button here, because the Enter of cy.press() does not press the button that has the focus. It does follow a link.
 const { TAB, SPACE, ESC, ENTER } = Cypress.Keyboard.Keys
