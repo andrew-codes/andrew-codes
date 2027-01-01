@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { groupsFor, listsWallet, type Context } from "../palette/model"
 import { walletDevice } from "../wallet-device"
 
-// Rule: the row shows exactly on iPhone browsers that name Safari and on Macs.
+// Rule: the row shows exactly on iPhone browsers that name Safari, other than
+// Instagram's and Facebook's own, and on Macs.
 // Every case of platform, browser name and engine answer is run. An iPod touch
 // says "CPU iPhone OS", and Apple lets it add a card as an iPhone does.
 const platforms = {
@@ -14,16 +15,17 @@ const platforms = {
   windows: "Windows NT 10.0; Win64; x64",
   linux: "X11; Linux x86_64",
 }
-const browsers = ["", "Version/27.0", "CriOS/155.0.0.0", "FxiOS/150.0", "EdgiOS/155.0", "Chrome/155.0.0.0", "Instagram 400.0.0", "LinkedInApp"]
+const browsers = ["", "Version/27.0", "CriOS/155.0.0.0", "FxiOS/150.0", "EdgiOS/155.0", "Chrome/155.0.0.0", "LinkedInApp"]
+const metaApps = ["Instagram 400.0.0.0 (iPhone14,5; iOS 18_7)", "[FBAN/FBIOS;FBAV/540.0.0]", "[FBAN/MessengerForiOS;FBAV/530.0.0]", "IABMV/1"]
 
 const cases = Object.entries(platforms).flatMap(([platform, token]) =>
-  browsers.flatMap((browser) =>
+  [...browsers, ...metaApps].flatMap((browser) =>
     [true, false].flatMap((namesSafari) =>
       // Whether the engine knows -webkit-touch-callout, which only iOS and iPadOS do.
       [true, false].map((touchCallout) => ({
         userAgent: `Mozilla/5.0 (${token}) AppleWebKit/605.1.15 (KHTML, like Gecko) ${browser}${namesSafari ? " Safari/604.1" : ""}`,
         touchCallout,
-        device: (platform === "iphone" || platform === "ipod") && namesSafari ? "iphone" : platform === "mac" && !touchCallout ? "mac" : undefined,
+        device: (platform === "iphone" || platform === "ipod") && namesSafari && !metaApps.includes(browser) ? "iphone" : platform === "mac" && !touchCallout ? "mac" : undefined,
       })),
     ),
   ),
@@ -37,8 +39,8 @@ describe("walletDevice", () => {
     vi.unstubAllGlobals()
   })
 
-  it("puts the Wallet row in Connect and in search exactly on iPhone browsers that name Safari and on Macs", () => {
-    expect(cases).toHaveLength(224)
+  it("puts the Wallet row in Connect and in search exactly on iPhone browsers that name Safari, other than Meta's apps, and on Macs", () => {
+    expect(cases).toHaveLength(308)
 
     for (const { userAgent, touchCallout, device } of cases) {
       vi.stubGlobal("navigator", { userAgent })

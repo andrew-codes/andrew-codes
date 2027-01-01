@@ -37,6 +37,8 @@ type Row = {
   still?: boolean
   // The line under the title, shown in a search and inside a command.
   sub?: string
+  // That line wraps as far as it needs, where others are cut short.
+  wholeSub?: boolean
   body?: string
   fields: Fields
 }
@@ -122,9 +124,10 @@ const WALLET_KEY = "k-wallet"
 
 const walletSubs: Record<WalletDevice, string> = { iphone: "Keeps my details and links on your phone", mac: "Your iPhone gets it through iCloud" }
 
-// A list of one row, or of none where the card cannot be added.
 const walletRows = (wallet: WalletDevice | undefined): Row[] =>
-  wallet ? [row({ key: WALLET_KEY, icon: "wallet", title: "Add my card to Apple Wallet", href: walletCard.path, document: true, sub: walletSubs[wallet], keywords: "business card digital pass phone iphone" })] : []
+  wallet
+    ? [row({ key: WALLET_KEY, icon: "wallet", title: "Add my card to Apple Wallet", href: walletCard.path, document: true, sub: walletSubs[wallet], wholeSub: true, keywords: "business card digital pass phone iphone" })]
+    : []
 
 const listsWallet = (rows: readonly Row[]) => rows.some((entry) => entry.key === WALLET_KEY)
 

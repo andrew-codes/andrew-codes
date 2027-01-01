@@ -18,6 +18,12 @@ const supported = [
   ["Firefox on a Mac", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:150.0) Gecko/20100101 Firefox/150.0", SUBS.mac],
 ] as const
 
+// Meta's apps name Safari, as real ones do, and are still not offered the card.
+const metaApps = [
+  ["Instagram on an iPhone", onIPhoneAs("Mobile/15E148 Instagram 400.0.0.0 (iPhone14,5; iOS 18_7) Safari/604.1 IABMV/1")],
+  ["Facebook on an iPhone", onIPhoneAs("Mobile/15E148 [FBAN/FBIOS;FBAV/540.0.0] Safari/604.1 IABMV/1")],
+] as const
+
 // The last value is the engine's answer on -webkit-touch-callout, which only iOS and iPadOS know.
 const unsupported = [
   ["an iPad as a computer", MAC, true],
@@ -25,7 +31,8 @@ const unsupported = [
   ["Android", ANDROID, false],
   ["Windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36", false],
   ["Linux", "Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0", false],
-  ["an app's browser on an iPhone", onIPhoneAs("Mobile/15E148 Instagram 400.0.0"), true],
+  ["an app's browser on an iPhone", onIPhoneAs("Mobile/15E148 LinkedInApp"), true],
+  ...metaApps.map(([device, userAgent]) => [device, userAgent, true] as const),
 ] as const
 
 // Intent: "replace the connect with me page with the command capabilities of the
@@ -106,10 +113,9 @@ describe("Connect in Menu", () => {
     cy.location("pathname").should("eq", "/")
     chip().should("be.visible")
 
-    // From the box: Close, then the first link of the pane. Enter on a link is the link's own.
+    // From the box: Close, the Privacy link under the list, then the first link of the pane. Enter on a link is the link's own.
     box().trigger("keydown", { key: "Tab", force: true })
     cy.focused().should("have.attr", "aria-label", "Close").trigger("keydown", { key: "Tab", force: true })
-    // The line under the list comes before the pane, as it does on screen.
     cy.focused().should("have.attr", "href", "/privacy/").trigger("keydown", { key: "Tab", force: true })
     cy.focused().should("have.attr", "href", "https://linkedin.com/in/JamesAndrewSmith")
   })
@@ -273,6 +279,11 @@ describe("Connect in Menu", () => {
       palette().find('[aria-label="Add to Apple Wallet"]').should("not.exist")
       box().type("wallet")
       expectWallet(false)
+      // And in Menu's search of the whole site.
+      box().clear().type("{esc}")
+      box().type("wallet")
+      palette().contains('[role="option"]', "Privacy").should("exist")
+      expectWallet(false)
     })
   }
 
@@ -294,7 +305,7 @@ describe("Connect in Menu", () => {
   })
 
   for (const path of ["/", "/connect"]) {
-    it(`opens the card file in the same tab, by the keys, from ${path}`, () => {
+    it(`sends Enter's click to the Wallet row, set to open in the same tab, from ${path}`, () => {
       const opened: [string | null, string | null][] = []
       cy.visit(path)
       cy.get("[data-page-menu]").click()
@@ -322,15 +333,24 @@ describe("Connect in Menu", () => {
       visitAs("/#connect", IPHONE)
 
       cy.get("html").should("have.css", "font-size", "48px")
-      walletRow().scrollIntoView()
-      for (const element of [walletRow, walletNote]) {
-        element().should(([shown]) => {
-          const { left, right } = shown.getBoundingClientRect()
-          expect(left).to.be.at.least(0)
-          expect(right).to.be.at.most(320)
-          expect(shown.scrollWidth, "nothing cut off sideways").to.be.at.most(shown.clientWidth)
-        })
+      const expectWhole = () => {
+        walletRow().scrollIntoView()
+        for (const element of [walletRow, walletNote, () => walletRow().find("small")]) {
+          element().should(([shown]) => {
+            const { left, right } = shown.getBoundingClientRect()
+            expect(left).to.be.at.least(0)
+            expect(right).to.be.at.most(320)
+            expect(shown.scrollWidth, "nothing cut off sideways").to.be.at.most(shown.clientWidth)
+            expect(shown.scrollHeight, "nothing cut off below").to.be.at.most(shown.clientHeight)
+          })
+        }
       }
+      expectWhole()
+      // And as a result of Menu's search of the whole site.
+      box().type("{esc}", { force: true })
+      box().type("wallet", { force: true })
+      palette().contains('[role="group"]', "Commands").should("exist")
+      expectWhole()
     })
   })
 })

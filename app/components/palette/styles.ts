@@ -189,6 +189,7 @@ const optionText = {
     overflow: "hidden",
     "@media (min-width: 600px)": { WebkitLineClamp: "1" },
   },
+  "& small[data-whole]": { display: "block" },
   "& mark": { background: "rgba(201, 138, 42, 0.28)", color: "#ffdf9f", borderRadius: "2px" },
 } as const
 

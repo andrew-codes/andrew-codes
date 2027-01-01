@@ -53,7 +53,6 @@ const focusChosen = (hash: string) => {
 
 const Marked = ({ text, words }: { text: string; words: string[] }) => <>{mark(text, words).map(({ text: part, hit }, index) => (hit ? <mark key={index}>{part}</mark> : part))}</>
 
-// What the status says aloud.
 const counted = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
 
 type Chosen = { onNavigate: () => void; onCopy: (address: string) => void; onShare: (data: ShareData) => void }
@@ -386,7 +385,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
                         <Box component="span" sx={styles.optionText}>
                           <span>{isMore ? row.title : <Marked text={row.title} words={words} />}</span>
                           {line && (
-                            <small>
+                            <small data-whole={row.wholeSub || undefined}>
                               <Marked text={line} words={words} />
                             </small>
                           )}
@@ -581,7 +580,8 @@ const useSharedPost = (): SharedPost | undefined => {
 const CommandPalette = () => {
   const post = useSharedPost()
   const location = useLocation()
-  // Everything chosen from the card page opens in a new tab, so the card stays open.
+  // What is chosen on the card page opens in a new tab, so the card stays open. Not the
+  // contact file, the resume download or the Wallet card, which would leave an empty tab.
   const onCard = removeTrailingSlash(location.pathname) === "/connect"
   const hydrated = useHydrated()
   const [open, setOpen] = useState(false)
