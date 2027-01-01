@@ -62,7 +62,8 @@ const make = (seed: number) => {
       ...(next() < 0.6 ? { technologies: Array.from({ length: 1 + below(8) }, (_, item) => `Tool${role}.${item}`) } : {}),
     }
     const period = `${monthName(job.start)} - ${monthName(job.end)}`
-    push(`${job.company.name}${job.location ? `, ${job.location}` : ""} ${period}`, "company", { role, right: MARGIN, ...(role ? { gap: pick([usual * 1.4 + 0.1, usual * 1.5, 26.5, between(usual * 1.5, 40)]) } : {}) })
+    // With or without a bar before the dates.
+    push(`${job.company.name}${job.location ? `, ${job.location}` : ""}${pick([" ", " | "])}${period}`, "company", { role, right: MARGIN, ...(role ? { gap: pick([usual * 1.4 + 0.1, usual * 1.5, 26.5, between(usual * 1.5, 40)]) } : {}) })
     block(job.title, "title", role)
     if (job.summary) block(job.summary, "summary", role)
     if (job.technologies) block(`${job.technologies.join(", ")}${next() < 0.7 ? "." : ""}`, "technologies", role)

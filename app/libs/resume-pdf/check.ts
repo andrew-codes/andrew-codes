@@ -7,6 +7,9 @@
 
 import { getResolvedPDFJS } from "unpdf"
 import type { Resume } from "../../data/resume.ts"
+import { readInContainer, type ReadOthers } from "./readers.ts"
+import { checkDateGap, checkParagraphs, checkReadings } from "./rules.ts"
+import { DATE_BAR, EMAIL, HIDDEN, month, normalize, PHONE, report, SYMBOL_BULLET, UNREADABLE } from "./shared.ts"
 
 type ResumeFacts = {
   name: string
@@ -37,14 +40,6 @@ const MAX_PAGES = 2
 const SAME_LINE = 3
 const HEADINGS = ["PROFESSIONAL EXPERIENCE", "COMMUNITY AND OPEN SOURCE", "TECHNICAL SKILLS", "EDUCATION"]
 const OLD_HEADING = "ADDITIONAL RELEVANT EXPERIENCE"
-const PHONE = /(?<!\d)(?:\+?\d{1,2}[\s.-]*)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}(?!\d)/
-const EMAIL = /[^\s|@]+@[^\s|@]+\.[a-z]{2,}/i
-// Private use, the replacement character, Latin ligatures and control codes.
-// eslint-disable-next-line no-control-regex
-const UNREADABLE = /[\uE000-\uF8FF\uFFFD\uFB00-\uFB06\u0000-\u0008\u000E-\u001F]/g
-// Read as a bullet in the comparison, so that a symbol-font bullet is reported
-// once, as a character, and not again on every fact it starts.
-const SYMBOL_BULLET = /\uF0B7/g
 const SEPARATORS = /[\s|:,;.\u2022]+/
 // A layout heuristic, not how any one reader is known to behave: a line is
 // taken to be joinable to the one above unless their type sizes differ by about
@@ -61,18 +56,7 @@ const AFTER_COLON: Boundary = { pattern: /:/, problem: "has no colon before it" 
 const IN_LIST: Boundary = { pattern: /[|,;]/, problem: "has no list separator before it" }
 const BULLETED: Boundary = { pattern: /\u2022/, problem: "does not start with a bullet" }
 
-const normalize = (text: string) =>
-  text
-    .replace(/[\u201C\u201D]/g, '"')
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/\s+/g, " ")
-    .trim()
-
 const countWords = (text: string) => text.split(SEPARATORS).filter(Boolean).length
-
-const report = (findings: string[], rule: string, problem: string, fix: string) => findings.push(`${rule}: ${problem}. Fix: ${fix}.`)
-
-const month = (date: string) => (date === "present" ? "Present" : new Date(`${date}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }))
 
 const readPdf = async (bytes: Uint8Array) => {
   const { getDocument, OPS } = await getResolvedPDFJS()
@@ -169,6 +153,7 @@ const linesOf = (pages: Pick<PageContent, "items">[]): Line[] =>
           text: row
             .map((item) => item.text)
             .join("")
+            .replace(HIDDEN, "")
             .trim(),
         },
       ]
@@ -233,7 +218,7 @@ const checkLines = (lines: Line[], { resume }: ResumeFacts) => {
     const period = `${month(job.start)} - ${month(job.end)}`
     const wanted = flat(`${job.company.name}${job.location ? `, ${job.location}` : ""} ${period}`)
     // The company, place and dates share one line; the rest may wrap.
-    const start = lines.findIndex((line, index) => index >= from && index < community && flat(line.text) === wanted)
+    const start = lines.findIndex((line, index) => index >= from && index < community && flat(line.text.replace(DATE_BAR, " ")) === wanted)
     const head = start < 0 ? undefined : { start, end: start }
     if (head) from = head.end + 1
     return head
@@ -457,7 +442,7 @@ const checkText = (bodies: string[], expected: ResumeFacts) => {
   return result()
 }
 
-const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts): Promise<ResumeReport> => {
+const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts, readOthers: ReadOthers = readInContainer): Promise<ResumeReport> => {
   const findings: string[] = []
   const add = (rule: string, problem: string, fix: string) => report(findings, rule, problem, fix)
 
@@ -512,12 +497,36 @@ const checkResumePdf = async (bytes: Uint8Array, expected: ResumeFacts): Promise
   // A page with no text would make every fact printed on it look missing.
   if (textless) return { findings, pages: pages.length, facts: 0 }
 
-  const compared = checkText(pages.map(bodyOf), expected)
+  const bodies = pages.map(bodyOf)
+  // A hidden character has a finding of its own, so the other rules read past it.
+  const compared = checkText(bodies.map((body) => body.replace(HIDDEN, "")), expected)
   // Without its headings there are no sections to read the lines of.
   const layout = compared.findings.some((finding) => finding.startsWith("headings:")) ? [] : checkLines(linesOf(pages), expected)
   const links = checkAddressLinks(pages[0], expected.website)
-  return { findings: [...findings, ...compared.findings, ...layout, ...links], pages: pages.length, facts: compared.facts }
+
+  const others = readOthers(bytes)
+  if ("failure" in others) add("readers", others.failure, "start Docker on this computer, then run the check again")
+  // pdf.js counts only the fonts of the text it read, so the other count is
+  // reported where it found none missing.
+  const unembedded = "failure" in others ? 0 : others.fonts.filter((font) => !font.embedded).length
+  if (unembedded && !missingFonts) add("fonts", `${unembedded} font(s) are not inside the file`, "embed the fonts when exporting")
+  const unmapped = "failure" in others ? 0 : others.fonts.filter((font) => !font.unicode).length
+  if (unmapped) add("fonts", `${unmapped} font(s) have no Unicode map, so their text can be read wrongly`, "export from the Word document with its own fonts")
+  const readings = { "pdf.js": bodies.join("\n"), ...("failure" in others ? {} : others.texts) }
+  const parted = new Set<number>()
+  const read = checkReadings(readings, expected, parted)
+  const printed = linesOf(pages)
+  const placed = [
+    ...checkParagraphs(printed, expected),
+    ...checkDateGap(
+      pages.flatMap(({ items }) => rowsOf(items.filter((item) => !item.artifact))),
+      expected,
+      parted,
+    ),
+  ]
+
+  return { findings: [...findings, ...compared.findings, ...layout, ...links, ...read, ...placed], pages: pages.length, facts: compared.facts }
 }
 
 export { checkAddressLinks, checkLines, checkResumePdf, checkText, linesOf, readBodies, readPdf }
-export type { Line, ResumeFacts, ResumeReport }
+export type { Line, ResumeFacts, ResumeReport, TextItem }

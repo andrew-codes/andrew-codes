@@ -31,15 +31,21 @@ CI (`.github/workflows/ci.yml`) runs lint, unit tests, the Resume PDF check and 
 
 The PDF in `app/public` is exported from a master Word document kept outside the
 repository. Change the Word document, export it as tagged PDF (LibreOffice does)
-to the same file name, make `app/data/resume.ts` say the same, run
-`yarn check:resume`, then open the pull request. In the document, type LinkedIn
+to the same file name, and make `app/data/resume.ts` say the same. Before every
+push that changes the resume, run `yarn check:resume`: fix each finding or bring
+it to the owner, and push only when it passes. It needs Docker, because four of
+its five readers run in a container with no network. It fails without Docker on
+this computer: the PDF goes only to a daemon behind a local socket. In the document, type LinkedIn
 and GitHub with `https://`, type `andrew.codes` without it, and link only
 `andrew.codes`, to `https://andrew.codes/`: Affinda's resume parser misses the
 addresses otherwise, and the check refuses any other form. Keep each role's
 company line, title, description and technologies on paragraphs of their own;
 the check refuses a layout that its heuristic says a plain-text tool could join,
-which is no promise about any one tool. The check prints
-nothing it reads from the PDF, which carries a phone number; keep it that way.
+which is no promise about any one tool. Print the dates after the place, with a
+bar between two spaces widened by 5 pt: under 3 pt one resume parser joins them,
+and at 8 pt pdfminer separates them. Two readers guess the layout from spacing,
+so run the check after any spacing change. The check prints nothing it reads
+from the PDF, which carries a phone number; keep it that way.
 
 # Rendering Model
 
