@@ -20,8 +20,6 @@ const cardDepth = {
     [mouse]: { "&:hover": { boxShadow: raisedShadow } },
     [keyboardInside]: { boxShadow: raisedShadow },
   },
-  // Forced colors drop shadows. With no specificity of its own, any other outline on a card wins over this one.
-  "@media (forced-colors: active)": { ":where(&)": { outline: "1px solid CanvasText" } },
   // The theme's tint behind a plain button leaves its usual color too faint on a card.
   "& .MuiButton-variantPlain:hover": { color: "#d08e70" },
   // Also for a press without hover, as on a touch screen, where the theme's own pressed fill is a light blue.
