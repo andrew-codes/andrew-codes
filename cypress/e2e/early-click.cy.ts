@@ -67,7 +67,7 @@ describe("clicking a link while the page starts", () => {
             const opensDialog = scriptsRun && isConnect
             click(centerOf(link))
             if (opensDialog) {
-              cy.get("#command-palette").should("be.visible").and("contain", "Reach out")
+              cy.get("#command-palette").should("be.visible").and("contain", "Contact details")
               cy.location("pathname").should("eq", path)
               return
             }

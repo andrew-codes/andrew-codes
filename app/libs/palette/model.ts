@@ -108,15 +108,15 @@ const shareRows = (post: SharedPost, shareSheet: boolean | undefined): Row[] => 
   }),
 ]
 
-const profileRow = (id: "linkedin" | "github", sub: string) => {
+const profileRow = (id: "linkedin" | "github", sub: string, keywords: string) => {
   const { label, handle, url } = getSocialLink(id)
-  return row({ key: `k-${id}`, icon: id, title: label, href: url, document: true, newTab: true, side: handle, sub, keywords: handle })
+  return row({ key: `k-${id}`, icon: id, title: label, href: url, document: true, newTab: true, side: handle, sub, keywords: `${handle} ${keywords}` })
 }
 
-const profiles: Row[] = [profileRow("linkedin", "Send me a connection request"), profileRow("github", "Follow my open source work")]
+const profiles: Row[] = [profileRow("linkedin", "Send me a connection request", "message social profile hire"), profileRow("github", "Follow my open source work", "follow social profile open source")]
 
 // Also found by a search of the whole site, being a page of its own.
-const contactCardRow = row({ key: "k-card", icon: "qr", title: "Contact card", href: "/connect", sub: "A QR code to show or scan" })
+const contactCardRow = row({ key: "k-card", icon: "qr", title: "Contact card", href: "/connect", sub: "A QR code to show or scan", keywords: "qr code scan show" })
 
 const saveContactRow = row({ key: "k-save", icon: "person", title: "Save my contact", href: contactCard.path, document: true, sub: "Adds Andrew to your phone's contacts", keywords: "vcard phone" })
 
@@ -131,25 +131,28 @@ const walletRows = (wallet: WalletDevice | undefined): Row[] =>
 
 const listsWallet = (rows: readonly Row[]) => rows.some((entry) => entry.key === WALLET_KEY)
 
-const reachOut = (wallet: WalletDevice | undefined): Row[] => [
-  saveContactRow,
-  ...walletRows(wallet),
-  row({ key: "k-download", icon: "download", title: "Download resume", href: resumeHref, document: true, download: true, sub: "Save the PDF", keywords: "cv" }),
-  row({ key: "k-read", icon: "resume", title: "Read the resume", href: "/resume", sub: "Open the resume page of this site", keywords: "cv" }),
-  contactCardRow,
-]
+const readRow = row({ key: "k-read", icon: "resume", title: "Read my resume", href: "/resume", sub: "Opens on this site", keywords: "cv online page experience" })
+const downloadRow = row({ key: "k-download", icon: "download", title: "Download resume", href: resumeHref, document: true, download: true, sub: "Saves the PDF", keywords: "cv pdf save print file" })
 
-// Who Connect is about, shown beside its rows, and the same links again.
+// Reading comes first, except on the resume page, which is being read already.
+const resumeChoices = (page: PageKind | undefined): Row[] => (page === "resume" ? [downloadRow, readRow] : [readRow, downloadRow])
+
+const contactRows = (wallet: WalletDevice | undefined): Row[] => [saveContactRow, ...walletRows(wallet), contactCardRow]
+
+// A result of the resume that Connect puts forward. `entry` is its place on /resume,
+// and a test keeps the figure in that entry of the resume data.
+const highlight = (figure: string, text: string, entry: string) => ({ figure, text, entry, row: row({ key: `h-${entry}`, title: `${figure} ${text}`, href: `/resume#${entry}` }) })
+
+// Who Connect is about, shown beside its rows.
 const connectCard = {
   name: profile.displayName,
   title: profile.currentRole.title,
   blurb: `${profile.bio} I like meeting people who care about building software well. Say hello, or follow along.`,
-  profiles,
-  ways: [
-    ["Message", row({ key: "w-message", title: "Connect on LinkedIn", href: getSocialLink("linkedin").url, document: true, newTab: true })],
-    ["Contact", saveContactRow],
-    ["Resume", row({ key: "w-resume", title: "Download the PDF", href: resumeHref, document: true, download: true })],
-  ] as const,
+  highlights: [
+    highlight("2B+", "users on the front-end platform I architected at Microsoft", "microsoft-2020-12"),
+    highlight("6 teams", "aligned to release Rovo Desktop, a native desktop app, at Atlassian", "atlassian-2025-11"),
+    highlight("4K+", "members in ReactATL, the Atlanta meetup I co-founded", "community-1"),
+  ],
 }
 
 const posts = (count: number) => (count === 1 ? "1 post" : `${count} posts`)
@@ -337,7 +340,7 @@ const stepGroups = ({ scope }: Step, query: string, context: Context): Group[] =
     case "share":
       return post ? [listStep(query, post.title, shareRows(post, shareSheet))] : []
     case "connect":
-      return [listStep(query, "Profiles", profiles), listStep(query, "Reach out", reachOut(wallet))]
+      return [listStep(query, "Resume", resumeChoices(page)), listStep(query, "Profiles", profiles), listStep(query, "Contact details", contactRows(wallet))]
     case "help": {
       const help = listStep(
         query,
@@ -365,7 +368,10 @@ const stepGroups = ({ scope }: Step, query: string, context: Context): Group[] =
   if (!item) return []
   const path = kind === "post" ? `/posts/${id}` : `/recommendations#${id}`
   const opens = kind === "post" ? path : openRecommendation(id)
-  const actions = [row({ key: "open", icon: "open", title: kind === "post" ? "Open post" : "Open recommendation", href: opens }), row({ key: "copy", icon: "copy", title: "Copy link", copy: kind === "post" ? postAddress(id) : new URL(path, siteUrl).href })]
+  const actions = [
+    row({ key: "open", icon: "open", title: kind === "post" ? "Open post" : "Open recommendation", href: opens }),
+    row({ key: "copy", icon: "copy", title: "Copy link", copy: kind === "post" ? postAddress(id) : new URL(path, siteUrl).href }),
+  ]
   const groups = [listStep(query, "title" in item && "slug" in item ? item.title : (item as SearchRecommendation).name, actions)]
   if ("slug" in item) {
     const about = topicRows(file).filter((topic) => item.topics.some((slug) => topic.scope === `topic:${slug}`))

@@ -116,8 +116,8 @@ describe("resume page", () => {
     palette().find('[role="group"]').first().should("contain.text", "Resume").and("contain.text", "Principal Software Engineer, Atlassian")
   })
 
-  it("opens from Resume in Menu and from Read the resume, in the same tab", () => {
-    for (const path of [["Resume"], ["Connect with me", "Read the resume"]]) {
+  it("opens from Resume in Menu and from Read my resume, in the same tab", () => {
+    for (const path of [["Resume"], ["Connect with me", "Read my resume"]]) {
       cy.visit("/")
       openMenu()
       for (const name of path) {

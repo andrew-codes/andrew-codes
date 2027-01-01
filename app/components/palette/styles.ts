@@ -234,37 +234,34 @@ const connectPane = { ...sidePane, py: 2.5, overflowWrap: "anywhere" } as const
 // A row's handle in Connect. On a phone its line of text needs the room.
 const handle = { "@media (max-width: 599.95px)": { display: "none" } } as const
 
-const paneLabel = { m: 0, mt: 2, mb: 0.75, fontSize: "0.8125rem", fontWeight: 700, color: soft } as const
+// Cards for a computer only: a phone on its side is wide enough for the pane, but short.
+const highlights = { "@media (pointer: coarse) and (max-height: 599.95px)": { display: "none" } } as const
 
-const profileCard = {
+const paneLabel = { m: 0, mt: 2, mb: 1, fontSize: "0.8125rem", fontWeight: 700, color: soft } as const
+
+const highlightList = { display: "flex", flexDirection: "column", gap: 1, listStyle: "none", m: 0, p: 0 } as const
+
+const highlight = {
   display: "flex",
+  flexWrap: "wrap",
   alignItems: "center",
-  gap: 1.5,
-  mt: 1,
-  px: 1.5,
-  py: 0.75,
-  minHeight: 44,
-  border: "1px solid rgba(158, 155, 145, 0.35)",
+  columnGap: 1.5,
+  rowGap: 0.25,
+  minHeight: 62,
+  px: 1.75,
+  py: 1.125,
+  background: "#2b2a28",
+  border: "1px solid rgba(158, 155, 145, 0.3)",
   borderRadius: "8px",
-  color: "inherit",
+  lineHeight: 1.4,
+  color: "#e2e0d8",
   textDecoration: "none",
-  "& > svg": { color: soft, fontSize: "1.25rem", flexShrink: 0 },
-  "&:hover": { borderColor: hot },
+  "&:hover": { background: "#33312e", borderColor: hot },
   ...focusRing,
 } as const
 
-const ways = { display: "grid", gridTemplateColumns: "auto 1fr", alignItems: "center", columnGap: 2.5, rowGap: 0.75, m: 0 } as const
-
-const wayLink = {
-  color: "inherit",
-  textDecoration: "underline",
-  textDecorationColor: hot,
-  textUnderlineOffset: "3px",
-  "&:hover": { color: "#e9a386" },
-  ...focusRing,
-  "&:focus-visible": { outline: "3px solid #b85c38" },
-  [touchScreen]: { display: "inline-flex", alignItems: "center", minHeight: 44, minWidth: 44 },
-} as const
+const figure = { minWidth: "5.75rem", fontSize: "1.375rem", fontWeight: 700, lineHeight: 1.2, color: "#e9a386", whiteSpace: "nowrap" } as const
+const highlightText = { flex: "1 1 10em", minWidth: 0, fontSize: "0.875rem", color: "#cfccc2" } as const
 
 const foot = {
   display: "flex",
@@ -306,10 +303,15 @@ export {
   chip,
   connectPane,
   dialog,
+  figure,
   foot,
   groupName,
   handle,
   hidden,
+  highlight,
+  highlightList,
+  highlightText,
+  highlights,
   input,
   into,
   intro,
@@ -323,7 +325,6 @@ export {
   paneLabel,
   plainButton,
   portrait,
-  profileCard,
   row,
   searchIcon,
   searchIconInStep,
@@ -332,8 +333,6 @@ export {
   top,
   walletNote,
   walletNoteLink,
-  wayLink,
-  ways,
   who,
   whoName,
 }
