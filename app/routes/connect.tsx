@@ -131,7 +131,8 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
       <Typography level="body-sm" textColor="text.tertiary">
         Scan to open this card
       </Typography>
-      <Link level="body-sm" href="/privacy/" {...newTab} aria-label="Privacy (opens in a new tab)" underline="always">
+      {/* One line of text to see, 44px tall to press. */}
+      <Link level="body-sm" href="/privacy/" {...newTab} aria-label="Privacy (opens in a new tab)" underline="always" sx={{ "&::after": { content: '""', position: "absolute", inset: "min(0px, 50% - 22px) 0" } }}>
         Privacy
       </Link>
     </Stack>

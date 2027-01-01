@@ -156,6 +156,19 @@ describe("connect page", () => {
     cy.contains("h2", "Visits to this site").should("be.visible")
   })
 
+  it("opens the privacy page from anywhere in 44px around the middle of its link", () => {
+    cy.viewport(393, 690)
+    visitAs("/connect", IPHONE)
+
+    cy.contains("a", "Privacy").should(([link]) => {
+      const { left, top, width, height } = link.getBoundingClientRect()
+      for (const y of [-21.5, 0, 21.5]) {
+        const pressed = link.ownerDocument.elementFromPoint(left + width / 2, top + height / 2 + y)
+        expect(link.contains(pressed), `${y}px from the middle presses the link`).to.eq(true)
+      }
+    })
+  })
+
   it("offers no Wallet card on Android", () => {
     visitAs("/connect", ANDROID)
 
