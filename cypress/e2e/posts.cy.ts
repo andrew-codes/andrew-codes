@@ -1,5 +1,5 @@
 import { namesOf, pressShiftTab, ringedIn } from "../support/accessibility"
-import { drawnTexts, enlargeText, setBrowserTextSize, textLines } from "../support/text"
+import { enlargeText, setBrowserTextSize, textLines } from "../support/text"
 
 // Space presses a button here, because the Enter of cy.press() does not press the button that has the focus. It does follow a link.
 const { TAB, SPACE, ESC, ENTER } = Cypress.Keyboard.Keys
@@ -37,7 +37,8 @@ const visitWithTextSize = (post: string, textSize: number, width: number) => {
   cy.viewport(width, 780)
   cy.visit(`/posts/${post}`)
   setBrowserTextSize(textSize)
-  cy.get("article header ul a").first().should("have.css", "font-size", `${textSize}px`)
+  // A tag's text is 0.875rem.
+  cy.get("article header ul a").first().should("have.css", "font-size", `${textSize * 0.875}px`)
   cy.document().its("fonts.status").should("equal", "loaded")
 }
 
@@ -353,67 +354,49 @@ describe("posts", () => {
     expectSizeOfTextAround()
   })
 
-  // Intent: a clear gap always stands between a post's title and the date beside it.
-  describe("a title and the date beside it", { browser: { family: "chromium" } }, () => {
+  // Intent: a clear gap always stands between a post's title and the date below it.
+  describe("a title and the date below it", { browser: { family: "chromium" } }, () => {
     afterEach(() => {
       setBrowserTextSize(16)
     })
 
-    // From the width where this title and its date fit on one line without a gap, to the width where they fit with it.
-    for (const { textSize, gap, from, to } of [
-      { textSize: 16, gap: 16, from: 384, to: 400 },
-      { textSize: 32, gap: 32, from: 720, to: 752 },
+    for (const { textSize, gap, width } of [
+      { textSize: 16, gap: 8, width: 1280 },
+      { textSize: 16, gap: 8, width: 320 },
+      { textSize: 32, gap: 16, width: 390 },
     ]) {
-      it(`keep a gap of ${gap}px when the browser's text size is ${textSize}px`, () => {
-        visitWithTextSize("agile-forecasting", textSize, from)
-        for (let width = from; width <= to; width++) {
-          cy.viewport(width, 780)
-          cy.get("article header h2").should(([title]) => {
-            expect(title.ownerDocument.defaultView!.innerWidth, "window width").to.equal(width)
-            const date = title.parentElement!.querySelector("time")!
-            const [titleLines, dateLines, readingTimeLines] = [title, date, date.nextElementSibling as HTMLElement].map((element) => textLines(element))
-            expect(titleLines, "lines of the title").to.have.length.above(0)
-            expect(dateLines, "lines of the date").to.have.length.above(0)
-            expect(readingTimeLines, "lines of the reading time").to.have.length.above(0)
-            const titleEnd = Math.max(...titleLines.map(({ right }) => right))
-            const dateStart = Math.min(...[...dateLines, ...readingTimeLines].map(({ left }) => left))
-            // Text widths are fractions of a pixel, so the gap can measure a few hundredths less.
-            expect(dateStart - titleEnd, `gap at ${width}px`).to.be.at.least(gap - 0.1)
-          })
-        }
-      })
-    }
-  })
-
-  // Intent: when the date of a post takes two lines, the month, the year and the reading time line up on the same side.
-  describe("a date on two lines", { browser: { family: "chromium" } }, () => {
-    afterEach(() => {
-      setBrowserTextSize(16)
-    })
-
-    for (const { place, side, textSize, width } of [
-      { place: "beside the title", side: "right", textSize: 16, width: 390 },
-      // At this size the date has no room beside the title.
-      { place: "under the title", side: "left", textSize: 56, width: 320 },
-    ] as const) {
-      it(`lines up with the reading time on the ${side} when it stands ${place}`, () => {
-        visitWithTextSize("guest-presence-detection", textSize, width)
-        cy.get("article header time").should(([date]) => {
-          const dateLines = textLines(date)
-          expect(dateLines, "lines the date takes").to.have.length(2)
-          const readingTime = date.nextElementSibling as HTMLElement
-          expect(readingTime.textContent).to.contain("min read")
-          const readingTimeLines = textLines(readingTime)
-          expect(readingTimeLines, "lines the reading time takes").to.have.length.above(0)
-          const header = date.closest("header")!.getBoundingClientRect()
-          const offsets = [...dateLines, ...readingTimeLines].map((line) => Math.abs(line[side] - header[side]))
-          expect(Math.max(...offsets), `furthest a line is from the ${side} edge`).to.be.at.most(1)
+      it(`keep a gap of ${gap}px on a ${width}px screen when the browser's text size is ${textSize}px`, () => {
+        visitWithTextSize("agile-forecasting", textSize, width)
+        cy.get("article header h2").should(([title]) => {
+          const date = title.parentElement!.querySelector("time")!
+          expect(date.getBoundingClientRect().top - title.getBoundingClientRect().bottom, "gap").to.be.at.least(gap - 0.1)
         })
       })
     }
   })
 
-  // Intent: when the tags of a post wrap, the next line starts with a tag and not with the dot between two tags, and every tag and dot stays on the screen.
+  // Intent: the month and year, and the reading time, each stay on one line while the screen has room for it.
+  describe("a date and a reading time", { browser: { family: "chromium" } }, () => {
+    afterEach(() => {
+      setBrowserTextSize(16)
+    })
+
+    for (const { textSize, width } of [
+      { textSize: 16, width: 320 },
+      { textSize: 32, width: 390 },
+    ]) {
+      it(`do not break on a ${width}px screen when the browser's text size is ${textSize}px`, () => {
+        visitWithTextSize("guest-presence-detection", textSize, width)
+        cy.get("article header time").should(([date]) => {
+          const readingTime = date.nextElementSibling as HTMLElement
+          expect(readingTime.textContent).to.contain("min read")
+          expect(textLines(date), "lines the date takes").to.have.length(1)
+          expect(textLines(readingTime), "lines the reading time takes").to.have.length(1)
+        })
+      })
+    }
+  })
+
   describe("tags that wrap", { browser: { family: "chromium" } }, () => {
     afterEach(() => {
       setBrowserTextSize(16)
@@ -421,28 +404,21 @@ describe("posts", () => {
 
     for (const { textSize, post } of [
       { textSize: 16, post: "devtools-declared" },
-      // At this size a tag of two words takes two lines, so an ordinary box around it fills the line and pushes the dot onto the next one.
       { textSize: 48, post: "voice-assistant" },
-      // At this size the longest tag and its dot are together wider than the screen.
+      // At this size the longest tag is nearly as wide as the screen.
       { textSize: 56, post: "devtools-declared" },
     ]) {
-      it(`start each line with a tag and stay on the screen when the browser's text size is ${textSize}px`, () => {
+      it(`stay on the screen when the browser's text size is ${textSize}px`, () => {
         visitWithTextSize(post, textSize, 320)
         cy.get("article header ul").should(([list]) => {
-          const drawn = drawnTexts(list)
-          const starts = drawn.filter(({ left, top, bottom }) => !drawn.some((other) => other.left < left && other.top < bottom && other.bottom > top))
-          expect(starts, "lines").to.have.length.above(1)
-          expect(
-            starts.filter(({ text }) => !text.parentElement!.closest("a")).map(({ text }) => text.data),
-            "lines that do not start with a tag",
-          ).to.deep.equal([])
-          expect(Math.max(...drawn.map(({ right }) => right)), "right edge of the tags and dots").to.be.at.most(320)
+          const tags = [...list.querySelectorAll("a")].map((tag) => tag.getBoundingClientRect())
+          expect(new Set(tags.map(({ top }) => top)).size, "lines").to.be.above(1)
+          expect(Math.max(...tags.map(({ right }) => right)), "right edge of the tags").to.be.at.most(320)
         })
       })
     }
 
-    // At this width the longest tag fits the screen with its dot, and does not fit with the empty 8px after the dot too.
-    it("keep a tag in one piece when it fits the screen together with its dot", () => {
+    it("keep a tag in one piece when it fits the screen", () => {
       visitWithTextSize("devtools-declared", 56, 355)
       cy.get("article header ul a").should((tags) => {
         const broken = tags.toArray().filter((tag) => textLines(tag).length > 1)
@@ -453,11 +429,73 @@ describe("posts", () => {
       })
     })
   })
+
+  // Intent: with large text, a short label moves to the next line only when it does not fit on this one.
+  it("keeps a tag beside the reading time when the date has no room beside it", () => {
+    cy.viewport(390, 844)
+    cy.visit("/posts/jest-vs-mocha-why-jest-wins")
+    enlargeText()
+    cy.get("article header time + span").should(([readingTime]) => {
+      const tag = readingTime.closest("header")!.querySelector("ul a")!
+      const { top, bottom } = readingTime.getBoundingClientRect()
+      expect(readingTime.getBoundingClientRect().top, "reading time below the date").to.be.above(readingTime.previousElementSibling!.getBoundingClientRect().top)
+      expect(tag.getBoundingClientRect().top, "top of the tag").to.be.below(bottom)
+      expect(tag.getBoundingClientRect().bottom, "bottom of the tag").to.be.above(top)
+    })
+  })
+
+  describe("a printed post", { browser: { family: "chromium" } }, () => {
+    // Also after a failure, or the tests that follow would run with the print styles.
+    afterEach(() => {
+      cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "" } }))
+    })
+
+    // The page behind a printout is white.
+    it("prints the header in colors that can be read on white", () => {
+      const contrastOnWhite = (element: Element) => {
+        const [r, g, b] = getComputedStyle(element).color.match(/[\d.]+/g)!.slice(0, 3).map((value) => {
+          const channel = Number(value) / 255
+          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+        })
+        return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
+      }
+      cy.visit("/posts/devtools-declared")
+      cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "print" } }))
+      cy.get("article header").find("h2, time, time + span, ul a").should((texts) => {
+        expect(texts.length, "texts").to.be.above(3)
+        for (const text of texts.toArray()) {
+          expect(contrastOnWhite(text), text.textContent!).to.be.at.least(4.5)
+        }
+      })
+    })
+  })
+
+  // Intent: a tag is a quiet outlined button that a finger can press.
+  describe("a tag", () => {
+    it("has an amber outline and no underline, and opens its topic page", () => {
+      cy.visit("/posts/devtools-declared")
+      cy.contains("article header ul a", "nix")
+        .should("have.css", "color", "rgb(201, 138, 42)")
+        .and("have.css", "border-top-color", "rgba(201, 138, 42, 0.45)")
+        .and("have.css", "border-top-width", "1px")
+        .and("have.css", "text-decoration-line", "none")
+        .click()
+      cy.location("pathname").should("match", /^\/tags\//)
+    })
+
+    // The list has no box of its own, and a browser can drop such a list from what a screen reader hears.
+    it("is an item of a list named Topics", { browser: { family: "chromium" } }, () => {
+      cy.visit("/posts/devtools-declared")
+      cy.get("article header ul a").should("have.length", 5)
+      namesOf("list", "article header ul").should("deep.equal", ["Topics"])
+      namesOf("listitem", "article header li").should("have.length", 5)
+    })
+  })
 })
 
-// Intent: on a computer an article's text runs to the edge its read time ends at.
+// Intent: on a computer an article's text fills the column that its header fills.
 describe("post text", () => {
-  it("fills the column that the read time ends", () => {
+  it("fills the column that the header fills", () => {
     cy.viewport(1440, 900)
     cy.visit("/posts")
     cy.get('a[href^="/posts/"]').then(($links) => {
@@ -465,14 +503,11 @@ describe("post text", () => {
       expect(paths.length).to.be.greaterThan(10)
       for (const path of paths) {
         cy.visit(path)
-        cy.get("article header")
-          .contains(/^\d+ min read$/)
-          .then(([readTime]) => {
-            const edge = Math.max(...textLines(readTime).map(({ right }) => right))
-            cy.get("article header ~ div").should(([text]) => {
-              expect(text.getBoundingClientRect().right, path).to.be.closeTo(edge, 0.5)
-            })
+        cy.get("article header").then(([header]) => {
+          cy.get("article header ~ div").should(([text]) => {
+            expect(text.getBoundingClientRect().right, path).to.be.closeTo(header.getBoundingClientRect().right, 0.5)
           })
+        })
       }
     })
   })

@@ -78,6 +78,15 @@ describe("focus ring at the edge of the window", () => {
     })
   }
 
+  // A tag stands near the top of the page, so only a low window can cut it at its bottom edge.
+  it("shows the whole ring of a tag of a post", () => {
+    const tag = () => cy.get("article header ul a").first()
+    visitPost()
+    cy.viewport(1280, 300)
+    tag().focus()
+    expectWholeRingAtBothEdges(tag)
+  })
+
   for (const [name, stop] of Object.entries(pictures)) {
     it(`shows the whole ring of ${name} that only just fits the window`, () => {
       visitPost()
