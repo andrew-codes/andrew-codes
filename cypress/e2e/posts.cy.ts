@@ -37,7 +37,8 @@ const visitWithTextSize = (post: string, textSize: number, width: number) => {
   cy.viewport(width, 780)
   cy.visit(`/posts/${post}`)
   setBrowserTextSize(textSize)
-  cy.get("article header ul a").first().should("have.css", "font-size", `${textSize}px`)
+  // A tag's text is 0.875rem.
+  cy.get("article header ul a").first().should("have.css", "font-size", `${textSize * 0.875}px`)
   cy.document().its("fonts.status").should("equal", "loaded")
 }
 

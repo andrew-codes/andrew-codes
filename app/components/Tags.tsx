@@ -10,7 +10,9 @@ const TagList = styled.ul`
 
   > li {
     display: flex;
-    max-width: 100%;
+    /* Not shrunk to the column, so a long word with enlarged text can grow into the page's side margin, 24px, before it breaks. */
+    flex-shrink: 0;
+    max-width: calc(100% + 24px);
   }
 `
 

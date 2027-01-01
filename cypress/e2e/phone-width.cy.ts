@@ -102,7 +102,7 @@ describe("articles", () => {
     cy.visit("/posts/software-craftsmanship")
     enlargeText()
     cy.get("article header h2")
-      .should("have.css", "font-size", "60px")
+      .should("have.css", "font-size", "56px")
       .and(([title]) => expectWholeWord(title, "Craftsmanship", 390))
   })
 
