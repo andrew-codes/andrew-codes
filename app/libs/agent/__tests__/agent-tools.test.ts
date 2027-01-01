@@ -200,7 +200,7 @@ describe("privacy", () => {
   }, 120_000)
 
   it("would catch contact details if a document carried them", async () => {
-    const leaky = createGraphSource(fixtureGraph(), () => "Write to someone@example.com or call +1 (470) 535-9093.")
+    const leaky = createGraphSource(fixtureGraph(), () => "Write to someone@example.com or call +1 (555) 555-0142.")
 
     expect(() => scanOutput("leaky", "x")).not.toThrow()
     await expect(scanEverything("leaky", leaky, ["react-testing"])).rejects.toThrow()

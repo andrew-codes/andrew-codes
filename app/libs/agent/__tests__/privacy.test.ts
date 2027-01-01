@@ -87,10 +87,10 @@ describe("privacy allowlist", () => {
   it("has patterns that catch what they are meant to catch", () => {
     scan("sanity (expects no hits)", "Atlanta, GA")
     expect(() => scan("email", "reach me at someone@example.com")).toThrow()
-    expect(() => scan("phone", "call 470 535 9093")).toThrow()
+    expect(() => scan("phone", "call 555 555 0142")).toThrow()
     scan("sanity (expects no hits)", "datePublished 2026-08-10")
-    expect(() => scan("phone", "call +1 (470) 535-9093")).toThrow()
-    expect(() => scan("link", "tel:4705359093")).toThrow()
+    expect(() => scan("phone", "call +1 (555) 555-0142")).toThrow()
+    expect(() => scan("link", "tel:5555550142")).toThrow()
     expect(() => scan("street", "12 Peachtree Street")).toThrow()
     expect(() => scan("zip", "Atlanta, GA 30303")).toThrow()
   })

@@ -34,14 +34,9 @@ type ResumeExperience = {
   end: string
   // City level only.
   location?: string
-  summary: string
-  technologies: string[]
-  highlights: string[]
-}
-
-type ResumeAdditionalRole = {
-  company: string
-  title: string
+  summary?: string
+  technologies?: string[]
+  highlights?: string[]
 }
 
 type ResumeEducation = {
@@ -61,43 +56,13 @@ type Resume = {
   summary: string
   skills: ResumeSkillGroup[]
   experience: ResumeExperience[]
-  additional: ResumeAdditionalRole[]
   education: ResumeEducation[]
   talksAndOss: ResumeCommunityItem[]
 }
 
-// Said twice: in the summary, as the PDF does, and in the community list.
-const reactAtl = "Co-founder of ReactATL Meetup of over 4K members"
-const workshops = "Delivered 7 workshops and presentations at major conferences, focused on React.js, Redux, and GraphQL"
-
 const resume = {
   summary:
-    "Principal software engineer with expansive experience designing scalable, high-impact front-end systems at enterprise scale. Technical lead building a native, AI-native desktop application from zero to production. Proven leader in front-end architecture, developer experience, and testing strategy using React.js, TypeScript, and GraphQL. Trusted mentor across teams for building sustainable engineering practices. Enjoy mentoring and contributing to open source, including contributions to Gatsby and Cypress. " +
-    `${reactAtl}. ${workshops}. ` +
-    "Use system languages C# and Node.js to build scalable, distributed systems deployed with Kubernetes, Docker, and cloud native solutions.",
-
-  skills: [
-    {
-      group: "Web Languages & Frameworks",
-      items: ["TypeScript", "React.js", "Node.js", "Next.js", "C#", "JavaScript", "GraphQL", "Redux", "Webpack", "esbuild", "Vite", "Remix"],
-    },
-    {
-      group: "Native Languages & Frameworks",
-      items: ["SwiftUI (Swift)", "WinUI (C#)", "Electron"],
-    },
-    {
-      group: "Architecture & Design",
-      items: ["Distributed Systems", "Front-end Architecture", "Microservices", "Monorepo (Nx, Yarn PnP)", "Component Libraries", "Cloud Architecture", "Kubernetes", "Docker", "SQL", "NoSQL Databases"],
-    },
-    {
-      group: "Testing & Quality",
-      items: ["Jest", "Mocha", "Cypress", "Playwright", "End-to-End", "Component", "Visual Regression", "NUnit", "xUnit", "MSTest", "Ephemeral Environments"],
-    },
-    {
-      group: "Practices & Agility",
-      items: ["TDD (Test-Driven Development)", "XP (Pair Programming)", "Kanban", "Monte-Carlo"],
-    },
-  ],
+    "I turn unclear problems into software that ships, from an AI-native desktop app to a front-end platform serving 2B+ users. I value simple solutions over easy ones, because simple code is cheaper to change when the next feature arrives. As a principal engineer, I bring teams to one plan and mentor the engineers who build it.",
 
   experience: [
     {
@@ -164,25 +129,49 @@ const resume = {
         "Delivered 3 high-profile projects critical to product's market strategy: product road mapping, time sheets, and a complex filtering experience.",
       ],
     },
+    { company: { slug: "matrix-professional-services", name: "Matrix Professional Services" }, title: "Senior Software Engineer", start: "2013-02", end: "2014-09", location: "Atlanta, GA" },
+    { company: { slug: "mmodal", name: "MModal" }, title: "Senior Software Engineer", start: "2012-09", end: "2013-02", location: "Atlanta, GA" },
+    { company: { slug: "response-mine-interactive", name: "Response Mine Interactive" }, title: "Senior Software Engineer", start: "2012-03", end: "2012-08", location: "Atlanta, GA" },
+    { company: { slug: "daxko", name: "Daxko" }, title: "Senior Software Engineer", start: "2011-08", end: "2012-03", location: "Birmingham, AL" },
+    { company: { slug: "medseek", name: "MedSeek" }, title: "Software Engineer III", start: "2011-02", end: "2011-08", location: "Birmingham, AL" },
+    { company: { slug: "intermark-interactive", name: "Intermark Interactive" }, title: "Software Engineer III", start: "2010-01", end: "2011-02", location: "Birmingham, AL" },
+    { company: { slug: "columbus-technical-college", name: "Columbus Technical College" }, title: "Adjunct Faculty", start: "2008-06", end: "2009-12", location: "Columbus, GA" },
   ],
 
-  additional: [
-    { company: "Matrix Professional Services", title: "Senior Software Engineer" },
-    { company: "MModal", title: "Software Engineer" },
-    { company: "Response Mine Interactive", title: "Senior Software Engineer" },
-    { company: "Daxko", title: "Senior Software Engineer" },
-    { company: "MedSeek", title: "Software Engineer 3" },
-    { company: "Intermark Interactive", title: "Software Engineer 3" },
-    { company: "Columbus Technical College", title: "Adjunct Faculty" },
+  // Printed as Community and Open Source, between the roles and the skills.
+  talksAndOss: [
+    { label: "Co-founder of ReactATL, an Atlanta React meetup with over 4K members." },
+    { label: "Delivered 7 workshops and presentations at conferences and meetups on React.js, Redux, and GraphQL." },
+    { label: "Created the Elasticlunr search plugin for Gatsby, which the community grew to over 1M npm downloads." },
+    { label: "Created Backroom, a CLI that gives AI agents short-lived virtual machines for testing desktop apps." },
+    { label: "Open source contributor to Cypress, Gatsby, and PS5 MQTT, which connects PlayStation 5 to Home Assistant." },
+    { label: "Created Playnite Web, a self-hosted web app for sharing and remotely controlling a game library." },
+  ],
+
+  skills: [
+    {
+      group: "Web Languages & Frameworks",
+      items: ["TypeScript", "React.js", "Node.js", "Next.js", "C#", "JavaScript", "GraphQL", "Redux", "Webpack", "esbuild", "Vite", "Remix"],
+    },
+    {
+      group: "Native Languages & Frameworks",
+      items: ["SwiftUI (Swift)", "WinUI (C#)", "Electron"],
+    },
+    {
+      group: "Architecture & Design",
+      items: ["Distributed Systems", "Front-end Architecture", "Microservices", "Monorepo (Nx, Yarn PnP)", "Component Libraries", "Cloud Architecture", "Kubernetes", "Docker", "SQL", "NoSQL Databases"],
+    },
+    {
+      group: "Testing & Quality",
+      items: ["Jest", "Mocha", "Cypress", "Playwright", "End-to-End", "Component", "Visual Regression", "NUnit", "xUnit", "MSTest", "Ephemeral Environments"],
+    },
+    {
+      group: "Practices & Agility",
+      items: ["TDD (Test-Driven Development)", "XP (Pair Programming)", "Kanban", "Monte-Carlo", "Developer Experience"],
+    },
   ],
 
   education: [{ school: "Columbus State University", degree: "Bachelor of Science (BS)", field: "Computer Science", location: "Columbus, GA" }],
-
-  talksAndOss: [
-    { label: "Mentor and open source contributor, including contributions to Gatsby and Cypress" },
-    { label: reactAtl },
-    { label: workshops },
-  ],
 } satisfies Resume
 
 // Resume skills that the site's own posts can back up, keyed by the exact
@@ -201,4 +190,4 @@ const skillTopics: Record<string, TopicSlug> = {
 }
 
 export { resume, skillTopics }
-export type { Resume, ResumeAdditionalRole, ResumeCommunityItem, ResumeCompany, ResumeEducation, ResumeExperience, ResumeSkillGroup }
+export type { Resume, ResumeCommunityItem, ResumeCompany, ResumeEducation, ResumeExperience, ResumeSkillGroup }

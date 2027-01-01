@@ -45,7 +45,7 @@ describe("renderResumeMarkdown", () => {
   const markdown = renderResumeMarkdown(buildResumeDocument(graph))
 
   it("renders every section", () => {
-    for (const heading of ["# James Andrew Smith - Resume", "## Summary", "## Technical skills", "## Professional experience", "## Additional relevant experience", "## Education", "## Community and open source"]) {
+    for (const heading of ["# James Andrew Smith - Resume", "## Summary", "## Professional experience", "## Community and open source", "## Technical skills", "## Education"]) {
       expect(markdown).toContain(heading)
     }
   })
@@ -61,15 +61,17 @@ describe("renderResumeMarkdown", () => {
   })
 
   // The machine copies say what the published resume PDF says.
-  it("carries the PDF's community sentences and the school's city", () => {
-    expect(markdown).toContain("including contributions to Gatsby and Cypress. Co-founder of ReactATL Meetup of over 4K members. Delivered 7 workshops and presentations at major conferences, focused on React.js, Redux, and GraphQL.")
+  it("puts the community section between the roles and the skills", () => {
+    const sections = markdown.split("\n").filter((line) => line.startsWith("## "))
+
+    expect(sections.slice(0, 5)).toEqual(["## Summary", "## Professional experience", "## Community and open source", "## Technical skills", "## Education"])
+    expect(markdown).toContain("- Co-founder of ReactATL, an Atlanta React meetup with over 4K members.")
     expect(markdown).toContain("- Bachelor of Science (BS) in Computer Science, Columbus State University, Columbus, GA")
   })
 
-  // The published resume PDF lists Matrix as one line, not as a full job.
-  it("lists Matrix with the additional roles only", () => {
-    expect(markdown).toContain("- Matrix Professional Services, Senior Software Engineer")
-    expect(markdown).not.toContain("### Senior Software Engineer, Matrix Professional Services")
+  it("renders a role without a description as its title, company and dates", () => {
+    expect(markdown).toContain("### Senior Software Engineer, MModal\n\nSeptember 2012 - February 2013, Atlanta, GA\n\n### ")
+    expect(markdown).not.toContain("undefined")
   })
 
   it("links the posts that back a skill with absolute URLs", () => {

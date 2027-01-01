@@ -6,7 +6,8 @@ import { execFile } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { checkAddressLinks, checkResumePdf, checkText, readBodies, readPdf, type ResumeFacts } from "../check"
+import { checkAddressLinks, checkLines, checkResumePdf, checkText, linesOf, readBodies, readPdf, type ResumeFacts } from "../check"
+import { brokenLayouts, layoutOf } from "./layouts"
 import facts from "./fixtures/facts.json"
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.pdf`, import.meta.url))
@@ -23,9 +24,9 @@ const BROKEN: [string, string[]][] = [
   ["no-text-mapping", ["characters", "contact", "headings"]],
   ["page-header", ["header"]],
   ["contact-in-header", ["contact", "header"]],
-  ["two-columns", ["facts", "order"]],
+  ["two-columns", ["facts", "lines", "order"]],
   ["skills-table", ["facts", "order", "table"]],
-  ["wrong-title", ["facts"]],
+  ["wrong-title", ["facts", "lines"]],
   ["spaced-heading", ["headings"]],
   ["scan", ["images", "tags", "text"]],
   ["picture", ["images"]],
@@ -33,7 +34,7 @@ const BROKEN: [string, string[]][] = [
   ["fonts-not-embedded", ["fonts"]],
   ["three-pages", ["facts", "pages"]],
   ["password", ["opens"]],
-  ["ligature", ["characters", "facts"]],
+  ["ligature", ["characters", "facts", "lines"]],
   ["one-colour-mask", ["images"]],
   // The addresses as plain text, the way the resume printed them before.
   ["plain-addresses", ["addresses"]],
@@ -41,6 +42,9 @@ const BROKEN: [string, string[]][] = [
   ["wide-website-link", ["addresses"]],
   // Unlinked, and read as two pieces of text.
   ["split-website-unlinked", ["addresses"]],
+  // Two of the earlier roles follow the role above without the space before.
+  ["run-together", ["lines"]],
+  ["joined-title", ["lines"]],
   // Every finding that can be made without the scanned page is made.
   ["scan-and-symbol-bullets", ["characters", "images", "text"]],
 ]
@@ -117,14 +121,14 @@ const moved = (path: Path) => {
 // Takes one item out of a job or group and puts it under the next one.
 const relocations = (["technologies", "highlights", "items"] as const).flatMap((list) => {
   const section: "skills" | "experience" = list === "items" ? "skills" : "experience"
-  return (facts.resume[section] as unknown as Record<string, string[]>[]).flatMap((entry, from) => entry[list].map((item, index) => ({ section, list, from, index, item })))
+  return (facts.resume[section] as unknown as Record<string, string[] | undefined>[]).flatMap((entry, from) => (entry[list] ?? []).map((item, index) => ({ section, list, from, index, item })))
 })
 
 const relocated = ({ section, list, from, index }: (typeof relocations)[number]) => {
   const data = structuredClone(facts) as ResumeFacts
-  const entries = data.resume[section] as unknown as Record<string, string[]>[]
-  const [item] = entries[from][list].splice(index, 1)
-  entries[(from + 1) % entries.length][list].push(item)
+  const entries = data.resume[section] as unknown as Record<string, string[] | undefined>[]
+  const [item] = entries[from][list]!.splice(index, 1)
+  ;(entries[(from + 1) % entries.length][list] ??= []).push(item)
   return data
 }
 
@@ -154,7 +158,7 @@ describe("every printed fact", () => {
 
   it("is refused when two achievements of one job trade places", async () => {
     const data = structuredClone(facts) as ResumeFacts
-    const { highlights } = data.resume.experience[0]
+    const highlights = data.resume.experience[0].highlights!
     ;[highlights[0], highlights[1]] = [highlights[1], highlights[0]]
 
     await refuses([["achievements 1 and 2", data]])
@@ -202,23 +206,23 @@ describe("the text of the resume", async () => {
     expect(passing(cases)).toEqual([])
   })
 
-  it("is refused without the bullet of any one achievement", () => {
+  it("is refused without the bullet of any one achievement or community line", () => {
     const experience = bodies.join("").indexOf("PROFESSIONAL EXPERIENCE")
-    const additional = bodies.join("").indexOf("ADDITIONAL RELEVANT EXPERIENCE")
+    const skills = bodies.join("").indexOf("TECHNICAL SKILLS")
     const cases = bodies.flatMap((body, page) => {
       const before = bodies.slice(0, page).join("").length
       return [...body.matchAll(/\u2022/g)]
-        .filter((bullet) => before + bullet.index > experience && before + bullet.index < additional)
+        .filter((bullet) => before + bullet.index > experience && before + bullet.index < skills)
         .map((bullet): [string, string[]] => [`page ${page + 1} at ${bullet.index}`, without(page, bullet.index, 1)])
     })
 
-    expect(cases.length).toBe(facts.resume.experience.flatMap((job) => job.highlights).length)
+    expect(cases.length).toBe(facts.resume.experience.flatMap((job) => job.highlights ?? []).length + facts.resume.talksAndOss.length)
     expect(passing(cases)).toEqual([])
   })
 
   // Jobs share technologies, so each list is found whole and edited in place.
   it("is refused when two items of a list run together", () => {
-    const lists = [...facts.resume.skills.map(({ items }) => ({ items, separator: "|" })), ...facts.resume.experience.map(({ technologies }) => ({ items: technologies, separator: "," }))]
+    const lists = [...facts.resume.skills.map(({ items }) => ({ items, separator: "|" })), ...facts.resume.experience.flatMap(({ technologies }) => (technologies ? [{ items: technologies, separator: "," }] : []))]
     const cases = lists.flatMap(({ items, separator }) => {
       const list = new RegExp(items.map((item) => printedAs(item).source).join(`\\s*\\${separator}\\s*`))
       const page = bodies.findIndex((body) => list.test(body))
@@ -241,6 +245,10 @@ describe("the text of the resume", async () => {
     items[1] = ".NET"
 
     expect(rulesFor(replaceIn(pattern, "| .NET |"), data)).toEqual([])
+  })
+
+  it("is refused with the old heading back", () => {
+    expect(rulesFor([bodies[0], `${bodies[1]}\nADDITIONAL RELEVANT EXPERIENCE`])).toEqual(["headings"])
   })
 
   const contactFields = {
@@ -266,6 +274,58 @@ describe("the text of the resume", async () => {
       [rest.replace(title, `${title}\n${found[0]}`), second],
     ])
       expect(rulesFor(pages)).toContain("contact")
+  })
+})
+
+// The rule for the printed lines, from the request: every role's company with
+// place and dates, title, description and technologies stands on lines of its
+// own that cannot join the line above, roles stand apart, none starts on page 2
+// after fewer than two lines, and no line breaks a word at a hyphen. The layouts
+// and what each defect must be refused for are made in ./layouts.
+describe("the lines of the resume", () => {
+  const SEEDS = 400
+  const seeds = Array.from({ length: SEEDS }, (_, index) => index + 1)
+
+  it("pass in every sound layout", () => {
+    expect(seeds.filter((seed) => checkLines(layoutOf(seed).lines, layoutOf(seed).facts).length)).toEqual([])
+  })
+
+  it("are refused for each defect, wherever it is", { timeout: 120_000 }, () => {
+    const kinds = new Set<string>()
+    const passed = seeds.flatMap((seed) =>
+      brokenLayouts(seed).flatMap(({ kind, lines, facts, finding }) => {
+        kinds.add(kind)
+        const findings = checkLines(lines, facts)
+        expect(findings.join("\n")).not.toMatch(SECRETS)
+        // The size of the gap is measured from the page, so it is not compared.
+        return findings.some((found) => found.replace(/gap of [\d.]+ pt/, "gap of # pt").startsWith(`lines: ${finding}`)) ? [] : [`seed ${seed}: ${kind}`]
+      }),
+    )
+
+    expect(passed).toEqual([])
+    expect([...kinds].sort()).toEqual(["a wide gap inside a role", "dates on their own line", "no dates", "not its own line", "roles close together", "runs into the line above", "split at a hyphen", "starts at the foot of a page break"])
+  })
+
+  it("refuses a title and a description printed on one row", async () => {
+    const { findings } = await checkResumePdf(read("joined-title"), facts)
+
+    expect(findings.map((finding) => finding.split(". Fix: ")[0])).toContain("lines: resume.experience[1].title is not a printed line of its own")
+  })
+
+  it("accept a technology list with any separator the words' check accepts", async () => {
+    const lines = linesOf((await readPdf(clean)).pages)
+
+    for (const separator of [";", "|"]) {
+      const printed = lines.map((line) => (line.text.startsWith("TypeScript, ") ? { ...line, text: line.text.replaceAll(",", separator) } : line))
+      expect(checkLines(printed, facts)).toEqual([])
+    }
+  })
+
+  it("do not crash with the Education heading drawn above everything", async () => {
+    const lines = linesOf((await readPdf(clean)).pages)
+    const heading = lines.find((line) => line.text === "EDUCATION")!
+
+    expect(() => checkLines([heading, ...lines.filter((line) => line !== heading)], facts)).not.toThrow()
   })
 })
 

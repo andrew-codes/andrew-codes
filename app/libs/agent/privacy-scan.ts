@@ -14,7 +14,7 @@ import { CONTACT_EMAIL, readVCard } from "../contact-card/vcard.server"
 export const FORBIDDEN: Record<string, RegExp> = {
   email: /[^\s@"'<>()[\]\\]+@[^\s@"'<>()[\]\\]+\.[a-z]{2,}/i,
   "mailto/tel link": /\b(mailto|tel):/i,
-  // Grouped NANP numbers ("470 535 9093", "(470) 535-9093", "+1.470.535.9093")
+  // Grouped NANP numbers ("555 555 0142", "(555) 555-0142", "+1.555.555.0142")
   // and any "+"-prefixed international number. A bare run of digits is not
   // flagged: built HTML and serialised data are full of timestamps, SVG path
   // data and byte counts that look identical. tel: links cover that form.
