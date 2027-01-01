@@ -1,6 +1,7 @@
 import { recommendations } from "../../app/data/recommendations"
-import { namesOf } from "../support/accessibility"
-import { textLines } from "../support/text"
+import { namesOf, pressEnter, pressTab } from "../support/accessibility"
+import { showScrollbar } from "../support/scrollbar"
+import { enlargeText, textLines } from "../support/text"
 
 // Reading the cards in code order: each lies directly under the one before on its side.
 const expectColumns = (columns: number) =>
@@ -57,6 +58,31 @@ describe("recommendations page", () => {
     cy.get(".MuiCard-root button").should("not.exist")
   })
 
+  // Text that a style cuts off or hides is still in the page, so its box is measured too.
+  ;[
+    { path: "/", listed: recommendations.filter((recommendation) => recommendation.featured), width: 1440 },
+    { path: "/", listed: recommendations.filter((recommendation) => recommendation.featured), width: 390 },
+    { path: "/recommendations", listed: recommendations, width: 1440 },
+    { path: "/recommendations", listed: recommendations, width: 390 },
+  ].forEach(({ path, listed, width }) => {
+    it(`draws the whole text of every card of ${path} in a ${width}px window, none of it cut off`, () => {
+      cy.viewport(width, 900)
+      cy.visit(path)
+
+      listed.forEach(({ id, paragraphs }) => {
+        cy.get(`[id="${id}"] .MuiTypography-body-md`).should(($paragraphs) => {
+          expect($paragraphs.toArray().map((paragraph) => paragraph.textContent)).to.deep.equal(paragraphs)
+          $paragraphs.each((_, paragraph) => {
+            expect(Cypress.dom.isVisible(paragraph), "visible").to.equal(true)
+            for (let box: HTMLElement | null = paragraph; box && !box.matches("main"); box = box.parentElement) {
+              expect(box.scrollHeight, `height of the text of ${id} beside its box`).to.be.at.most(box.clientHeight + 1)
+            }
+          })
+        })
+      })
+    })
+  })
+
   // Asked for: two close columns, odd cards left and even cards right, each
   // directly under the last, one column on a narrow window.
   ;[
@@ -81,6 +107,40 @@ describe("recommendations page", () => {
     expectColumns(1)
     cy.viewport(1000, 900)
     expectColumns(2)
+  })
+
+  // Asked for: two columns from a 768px window, also where the scrollbar takes part of it.
+  it("changes columns at 768px beside a scrollbar that takes up space", { browser: { family: "chromium" } }, () => {
+    cy.viewport(768, 900)
+    cy.visit("/recommendations")
+    showScrollbar(15)
+    cy.document().should((page) => expect(page.documentElement.clientWidth).to.equal(753))
+    expectColumns(2)
+    cy.viewport(767, 900)
+    expectColumns(1)
+    cy.viewport(768, 900)
+    expectColumns(2)
+  })
+
+  it("keeps the place of a reader who scrolled on from a featured link, through a reload", () => {
+    cy.viewport(1440, 900)
+    const settled = () => {
+      cy.get(".MuiCard-root h3").first().should("have.text", "Denise Architetto")
+      cy.document().its("fonts.status").should("equal", "loaded")
+    }
+    cy.visit("/recommendations?priority=featured#walker-smith")
+    settled()
+    cy.get("[data-linked]").should(([card]) => expect(card.getBoundingClientRect().top).to.be.within(63, 65))
+    cy.window().then((page) => page.scrollBy({ top: -600, behavior: "instant" }))
+    cy.window()
+      .its("scrollY")
+      .then((left) => {
+        cy.reload()
+        settled()
+        // The page has time to move before it is read.
+        cy.wait(500)
+        cy.window().its("scrollY").should("be.closeTo", left, 2)
+      })
   })
 
   // Asked for: every published address reaches its own card, which gets a ring.
@@ -145,14 +205,6 @@ describe("recommendations page", () => {
   })
 })
 
-// The browser's own Enter: a link ignores the one that cy.type makes up.
-const pressEnter = () =>
-  cy.then(async () => {
-    const key = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" }
-    await Cypress.automation("remote:debugger:protocol", { command: "Input.dispatchKeyEvent", params: { type: "keyDown", ...key } })
-    await Cypress.automation("remote:debugger:protocol", { command: "Input.dispatchKeyEvent", params: { type: "keyUp", ...key } })
-  })
-
 // Asked for: on the home page, a press anywhere on a card opens that
 // recommendation on its page, and Back returns.
 describe("a recommendation card on the home page", () => {
@@ -162,17 +214,33 @@ describe("a recommendation card on the home page", () => {
     { device: "computer", width: 1440 },
     { device: "phone", width: 390 },
   ].forEach(({ device, width }) => {
-    ;["mouse", "keyboard"].forEach((way) => {
+    // A point of the card, from its top left corner.
+    const places: Record<string, (card: HTMLElement) => { x: number; y: number }> = {
+      "the name": (card) => middleOf(card, card.querySelector("h3")!),
+      "the text": (card) => middleOf(card, card.querySelector(".MuiTypography-body-md")!),
+      "the padding": (card) => ({ x: 6, y: card.getBoundingClientRect().height - 6 }),
+    }
+    const middleOf = (card: HTMLElement, part: Element) => {
+      const [box, outer] = [part.getBoundingClientRect(), card.getBoundingClientRect()]
+      return { x: box.left - outer.left + Math.min(box.width, 40), y: box.top - outer.top + box.height / 2 }
+    }
+
+    ;[...Object.keys(places), "the keyboard"].forEach((way) => {
       it(`opens its own card by ${way} at a ${device}'s width, and Back returns`, () => {
-        cy.viewport(width, 900)
+        cy.viewport(width, 2000)
         cy.visit("/")
         // Before React loads, the link loads a page as any link does, and the focus stays at its start. The list's script goes once it has.
         cy.get("[data-recommendation]").parent().siblings("script").should("not.exist")
         featured.forEach(({ id, author }) => {
-          if (way === "mouse") cy.get(`[id="${id}"]`).scrollIntoView().click()
-          else {
+          if (way === "the keyboard") {
             cy.get(`[id="${id}"] [data-card-link]`).focus()
             pressEnter()
+          } else {
+            cy.get(`[id="${id}"]`).then(([card]) => {
+              card.scrollIntoView({ behavior: "instant" })
+              const { x, y } = places[way](card)
+              cy.wrap(card).click(x, y, { scrollBehavior: false })
+            })
           }
 
           cy.location("pathname").should("equal", "/recommendations")
@@ -186,6 +254,19 @@ describe("a recommendation card on the home page", () => {
           cy.get("[data-card-link]").should("have.length", featured.length)
         })
       })
+    })
+  })
+
+  it("is reached by Tab, card by card, before its author's LinkedIn link, and shows the focus on the name", () => {
+    cy.viewport(1440, 900)
+    cy.visit("/")
+    cy.contains("section", "Recommendations").contains("a", "View All").focus()
+    featured.forEach(({ id, author }) => {
+      pressTab()
+      cy.focused().should("have.text", `${author.name}’s recommendation`)
+      cy.get(`[id="${id}"] h3`).should("have.css", "outline-style", "solid")
+      pressTab()
+      cy.focused().should("have.attr", "aria-label", `${author.name} on LinkedIn (opens in a new tab)`)
     })
   })
 
@@ -240,41 +321,49 @@ describe("LinkedIn profile of each author", () => {
       setTouch(false)
       setCacheDisabled(false)
     })
+    ;[
+      { width: 280, large: false },
+      { width: 320, large: false },
+      { width: 390, large: false },
+      { width: 390, large: true },
+    ].forEach(({ width, large }) => {
+      it(`can be pressed anywhere in a 44px square, away from the text, at ${width}px${large ? " with large text" : ""}`, () => {
+        cy.viewport(width, 844)
+        cy.visit("/recommendations")
+        if (large) enlargeText()
+        cy.window().should((win) => expect(win.matchMedia("(pointer: coarse)").matches, "touch screen").to.equal(true))
 
-    it("can be pressed anywhere in a 44px square, away from the text", () => {
-      cy.visit("/recommendations")
-      cy.window().should((win) => expect(win.matchMedia("(pointer: coarse)").matches, "touch screen").to.equal(true))
-
-      profiled.forEach(({ id, author }) => {
-        namesOf("link", `[id="${id}"]`).should("deep.equal", [`${author.name} on LinkedIn (opens in a new tab)`])
-        cy.get(`[id="${id}"]`)
-          // As a link to the card does, which leaves the author's line where it rests. Cypress's own command puts the card under the header.
-          .then(([card]) => card.scrollIntoView({ behavior: "instant" }))
-          .should(($card) => {
-            const [link] = $card.find<HTMLElement>(profileLink)
-            const box = link.getBoundingClientRect()
-            expect(box.width, `width of the link of ${id}`).to.be.at.least(44)
-            expect(box.height, `height of the link of ${id}`).to.be.at.least(44)
-            const middle = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
-            // Just inside each edge of the square, because a point on the edge itself can belong to what is next to it.
-            for (const [x, y] of [
-              [0, 0],
-              [-21, -21],
-              [21, -21],
-              [-21, 21],
-              [21, 21],
-            ]) {
-              const pressed = link.ownerDocument.elementFromPoint(middle.x + x, middle.y + y)
-              expect(link.contains(pressed), `${x}, ${y} from the middle of the link of ${id} presses the link`).to.equal(true)
-            }
-            // The square is as far as it can be pressed, so no words may lie under it.
-            for (const words of $card.find<HTMLElement>("h3, .MuiChip-root, .MuiTypography-body-sm, .MuiTypography-body-md")) {
-              for (const line of textLines(words)) {
-                const under = line.left < box.right && line.right > box.left && line.top < box.bottom && line.bottom > box.top
-                expect(under, `"${words.textContent!.slice(0, 20)}" under the link of ${id}`).to.equal(false)
+        profiled.forEach(({ id, author }) => {
+          namesOf("link", `[id="${id}"]`).should("deep.equal", [`${author.name} on LinkedIn (opens in a new tab)`])
+          cy.get(`[id="${id}"]`)
+            // As a link to the card does, which leaves the author's line where it rests. Cypress's own command puts the card under the header.
+            .then(([card]) => card.scrollIntoView({ behavior: "instant" }))
+            .should(($card) => {
+              const [link] = $card.find<HTMLElement>(profileLink)
+              const box = link.getBoundingClientRect()
+              expect(box.width, `width of the link of ${id}`).to.be.at.least(44)
+              expect(box.height, `height of the link of ${id}`).to.be.at.least(44)
+              const middle = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
+              // Just inside each edge of the square, because a point on the edge itself can belong to what is next to it.
+              for (const [x, y] of [
+                [0, 0],
+                [-21, -21],
+                [21, -21],
+                [-21, 21],
+                [21, 21],
+              ]) {
+                const pressed = link.ownerDocument.elementFromPoint(middle.x + x, middle.y + y)
+                expect(link.contains(pressed), `${x}, ${y} from the middle of the link of ${id} presses the link`).to.equal(true)
               }
-            }
-          })
+              // The square is as far as it can be pressed, so no words may lie under it.
+              for (const words of $card.find<HTMLElement>("h3, .MuiChip-root, .MuiTypography-body-sm, .MuiTypography-body-md")) {
+                for (const line of textLines(words)) {
+                  const under = line.left < box.right && line.right > box.left && line.top < box.bottom && line.bottom > box.top
+                  expect(under, `"${words.textContent!.slice(0, 20)}" under the link of ${id}`).to.equal(false)
+                }
+              }
+            })
+        })
       })
     })
 
@@ -293,7 +382,8 @@ describe("LinkedIn profile of each author", () => {
         return cy.get<HTMLElement>(".MuiCard-root").then(($boxes) =>
           $boxes.toArray().map((box) => {
             const { top, height } = box.getBoundingClientRect()
-            return `card of ${box.querySelector("h3")!.textContent}: ${height}px tall, text at ${box.querySelector(".MuiTypography-body-md")!.getBoundingClientRect().top - top}px`
+            const title = box.querySelector(".MuiTypography-body-sm")!.getBoundingClientRect()
+            return `card of ${box.querySelector("h3")!.textContent}: ${height}px tall, title ${title.width}px by ${title.height}px, text at ${box.querySelector(".MuiTypography-body-md")!.getBoundingClientRect().top - top}px`
           }),
         )
       }

@@ -1,11 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { createRoutesStub } from "react-router"
 import { describe, expect, it } from "vitest"
-import RecommendationList from "../../components/RecommendationList"
 import { featuredRecommendations, recommendations } from "../../data/recommendations"
 import { buildRecommendationsDocument } from "../../libs/agent/recommendations-document"
 import { buildReviewJsonLd } from "../../libs/agent/structured-data"
 import { groupsFor } from "../../libs/palette/model"
+import HomeRoute from "../_index"
 import RecommendationsRoute from "../recommendations"
 
 const Stub = createRoutesStub([{ path: "/recommendations", Component: RecommendationsRoute }])
@@ -22,9 +22,9 @@ const menuAddress = (index: number) => {
 }
 
 // The links that the home page's cards are, each with the name it gives its card.
-const HomeList = () => <RecommendationList recommendations={featuredRecommendations} linksTo="/recommendations" />
-const Home = createRoutesStub([{ path: "/", Component: HomeList }])
-const homeLinks = Array.from(renderToStaticMarkup(<Home />).matchAll(/<a [^>]*data-card-link[^>]*href="([^"]+)"[^>]*><span[^>]*>([^<]+?)(?:<!-- -->)?’s recommendation<\/span>/g), ([, href, name]) => ({ name, href }))
+const Home = createRoutesStub([{ id: "home", path: "/", Component: HomeRoute }])
+const home = renderToStaticMarkup(<Home hydrationData={{ loaderData: { home: { posts: [], profilePage: {} } } }} />)
+const homeLinks = Array.from(home.matchAll(/<a [^>]*data-card-link[^>]*href="([^"]+)"[^>]*><span[^>]*>([^<]+?)(?:<!-- -->)?’s recommendation<\/span>/g), ([, href, name]) => ({ name, href }))
 
 describe("a recommendation's published addresses", () => {
   // Rule: every address the site publishes for a recommendation leads to that

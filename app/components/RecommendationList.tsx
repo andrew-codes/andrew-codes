@@ -10,6 +10,10 @@ import RecommendationCard from "./RecommendationCard"
 // Places the cards as soon as the browser has parsed them, before it paints them.
 const placeBeforeScriptsLoad = `(${watchColumns})(document.currentScript.previousElementSibling,${placeColumns})`
 
+// Two columns from a 768px window, a scrollbar's width included, unless large
+// text leaves the list too few rem. The grid and the placed cards end together.
+const inTwoColumns = (media: "" | "screen and ", styles: object) => ({ [`@media ${media}(min-width: 768px)`]: { "@container (min-width: 43rem)": styles } })
+
 // `nth-of-type`, because the prerendered page holds style tags between the cards.
 const oddLast = "& > div:last-of-type:nth-of-type(odd)"
 
@@ -23,15 +27,8 @@ const RecommendationList: FC<{
   const { hash, key, state } = useLocation()
   const order = recommendations.map(({ id }) => id).join()
 
-  const placedOrder = useRef(order)
-
-  useLayoutEffect(() => {
-    const stop = watchColumns(list.current!, placeColumns)
-    // ?priority=featured reorders the cards after the browser went to the one that the address names.
-    if (placedOrder.current !== order && hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "instant" })
-    placedOrder.current = order
-    return stop
-  }, [order])
+  // Run again on a new order, such as ?priority=featured, which moves the card that the address names.
+  useLayoutEffect(() => watchColumns(list.current!, placeColumns), [order])
 
   // A press on a home card asks for the focus on the page that it opens.
   useEffect(() => {
@@ -49,18 +46,18 @@ const RecommendationList: FC<{
           display: "grid",
           gap: 2,
           alignItems: "start",
-          // Never three columns. Two columns of 22rem and the gap between them are 45rem.
+          // Never three columns.
           "--columns": "1",
           gridTemplateColumns: "minmax(0, 1fr)",
-          "@container (min-width: 45rem)": { "--columns": "2", gridTemplateColumns: "repeat(2, minmax(0, 1fr))" },
+          ...inTwoColumns("", { "--columns": "2", gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }),
           [oddLast]: { gridColumn: "1 / -1" },
           // Print has no script to follow its page size, so it keeps the grid's rows.
-          "@media screen": {
+          ...inTwoColumns("screen and ", {
             "&[data-placed]": { display: "block", position: "relative", height: "var(--height)" },
             "&[data-placed] > div": { position: "absolute", top: "var(--top)", left: 0, width: "calc(50% - 8px)" },
             "&[data-placed] > div:nth-of-type(even)": { left: "auto", right: 0 },
             "&[data-placed] > div:last-of-type:nth-of-type(odd)": { width: "100%" },
-          },
+          }),
         }}
       >
         {recommendations.map((recommendation) => (

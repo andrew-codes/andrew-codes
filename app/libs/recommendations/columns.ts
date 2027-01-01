@@ -18,29 +18,35 @@ const placeColumns = (heights: readonly number[], gap: number) => {
 
 // Places the cards of `list` whenever CSS gives it two columns, and again when a
 // card's size changes. With one column, and in print, the grid lays them out.
-const watchColumns = (list: HTMLElement & { stopColumns?: () => void }, place: typeof placeColumns) => {
-  // The page's first script leaves a watcher, which React's takes over from.
-  list.stopColumns?.()
+type Place = { hash: string; top: number }
+
+const watchColumns = (list: HTMLElement & { stopColumns?: () => Place | undefined }, place: typeof placeColumns) => {
+  // The page's first script leaves a watcher, which React's takes over from,
+  // with where it last saw the link to the address's card lead.
+  let leads = list.stopColumns?.()
   const view = list.ownerDocument.defaultView!
   const root = list.ownerDocument.documentElement
-  // Not `children`: before React loads, the prerendered page holds style tags between the cards.
+  // Only the cards: before React loads, the prerendered page holds style tags between them.
   const cards = Array.from(list.children).filter((child): child is HTMLElement => child.tagName === "DIV")
   const sizes = () => cards.map((card) => `${card.offsetWidth}x${card.offsetHeight}`).join()
   let arranged = ""
 
-  // The card that the address names, where a link to it puts it: below the sticky header, or as near as the end of the page allows.
+  // The card that the address names, and the scroll position a link to it leads
+  // to: below the sticky header, or as near as the end of the page allows.
   const linked = () => cards.find((card) => `#${card.id}` === view.location.hash)
-  let held = false
-  // Noted on each scroll, so that a card which later text pushes away from there is brought back, unless the reader has scrolled on.
-  const note = () => {
+  const target = () => {
     const card = linked()
-    if (!card) return void (held = false)
-    const top = card.getBoundingClientRect().top
+    if (!card) return
     const stop = parseFloat(view.getComputedStyle(root).scrollPaddingTop) + parseFloat(view.getComputedStyle(card).scrollMarginTop)
-    held = Math.abs(top - stop) < 2 || (view.scrollY > 0 && top > stop && view.scrollY + view.innerHeight >= root.scrollHeight - 2)
+    const top = card.getBoundingClientRect().top + view.scrollY - stop
+    return { hash: view.location.hash, top: Math.max(0, Math.min(top, root.scrollHeight - view.innerHeight)) }
   }
+  // Noted on each scroll and each placing, before anything can move the card.
+  const note = () => void (leads = target())
 
   const arrange = () => {
+    // A reader still where the link led is brought there again. One who has scrolled on is not.
+    const held = leads?.hash === view.location.hash && Math.abs(view.scrollY - leads.top) < 2
     // A media query cannot see this size, and an author's line covers too much at it.
     list.toggleAttribute("data-large-text", parseFloat(view.getComputedStyle(root).fontSize) >= 24)
     const style = view.getComputedStyle(list)
@@ -56,6 +62,7 @@ const watchColumns = (list: HTMLElement & { stopColumns?: () => void }, place: t
     } else list.removeAttribute("data-placed")
     arranged = sizes()
     if (held) linked()?.scrollIntoView({ behavior: "instant" })
+    note()
   }
 
   let frame = 0
@@ -67,7 +74,6 @@ const watchColumns = (list: HTMLElement & { stopColumns?: () => void }, place: t
     frame = view.requestAnimationFrame(observe)
   })
   const observe = () => cards.forEach((card) => observer.observe(card))
-  note()
   view.addEventListener("scroll", note, { passive: true })
   arrange()
   observe()
@@ -76,8 +82,9 @@ const watchColumns = (list: HTMLElement & { stopColumns?: () => void }, place: t
     view.cancelAnimationFrame(frame)
     observer.disconnect()
     view.removeEventListener("scroll", note)
+    return leads
   }
-  return list.stopColumns
+  return () => void list.stopColumns!()
 }
 
 export { placeColumns, watchColumns }

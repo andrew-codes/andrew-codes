@@ -14,7 +14,7 @@ import cardLift from "./cardLift"
 import narrowCardPadding from "./narrowCardPadding"
 import { STICKY_HEADER_HEIGHT } from "./StickyHeader"
 
-// A line of its own for the link would push the recommendation down here, so the link is an icon at the end of the title's line.
+// Room for the link beside the title or under it would push the recommendation down here, so the link is an icon in the author's top corner.
 const phoneOrTouchScreen = "@media (max-width: 599.95px), (pointer: coarse), (hover: none)"
 // A card this wide has room for the author beside the text.
 const wideCard = "@container (min-width: 50rem)"
@@ -80,6 +80,8 @@ const Recommendation: FC<
           // Room around the author's line when it is stuck, without moving anything at rest.
           marginBlock: "-8px",
           paddingBlock: "8px",
+          // The phone's link is placed in this box's corner.
+          position: "relative",
           // A press passes through the author's line to the card's link below it.
           ...(href && { pointerEvents: "none", "& a": { pointerEvents: "auto" } }),
           [wideCard]: { flex: "0 0 19rem", alignSelf: "flex-start" },
@@ -101,7 +103,7 @@ const Recommendation: FC<
               background: "linear-gradient(var(--joy-palette-background-surface), transparent)",
               pointerEvents: "none",
             },
-            "[data-large-text] &": { position: "static", "&::after": { display: "none" } },
+            "[data-large-text] &": { position: "relative", top: 0, "&::after": { display: "none" } },
           },
         }}
       >
@@ -136,7 +138,7 @@ const Recommendation: FC<
           >
             {company}
           </Chip>
-          <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 2, rowGap: 0.5, alignSelf: "stretch", [phoneOrTouchScreen]: { flexWrap: "nowrap", columnGap: 0.5 } }}>
+          <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 2, rowGap: 0.5, alignSelf: "stretch" }}>
             <Typography level="body-sm" sx={{ minWidth: 0 }}>
               {title}
             </Typography>
@@ -151,12 +153,13 @@ const Recommendation: FC<
                 sx={{
                   color: "primary.plainColor",
                   [phoneOrTouchScreen]: {
-                    flex: "none",
+                    // Out of the flow, so the title keeps its width. The target reaches into the card's padding.
+                    position: "absolute",
+                    top: 0,
+                    right: "-12px",
                     width: "44px",
                     height: "44px",
                     justifyContent: "center",
-                    // The target reaches past the line and the card's edge, and takes no height.
-                    margin: "-12px -12px -12px auto",
                     "& .MuiLink-startDecorator": { margin: 0, fontSize: "20px" },
                   },
                 }}

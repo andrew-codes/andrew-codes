@@ -13,6 +13,7 @@ describe("RecommendationCard", () => {
     expect(html).toContain("Principal Group Engineering Manager (Director)")
     expect(html).toContain("Microsoft")
     expect(html).toContain('src="/images/denise.jpeg"')
-    denise.paragraphs.forEach((paragraph) => expect(html).toContain(paragraph.split(/["'&<>]/)[0].slice(0, 60)))
+    // Each paragraph in full, escaped as the page escapes it.
+    denise.paragraphs.forEach((paragraph) => expect(html).toContain(`>${renderToStaticMarkup(<>{paragraph}</>)}</p>`))
   })
 })

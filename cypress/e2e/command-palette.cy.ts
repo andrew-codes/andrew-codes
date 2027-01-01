@@ -1,3 +1,4 @@
+import { pressTab } from "../support/accessibility"
 import type { SearchFile } from "../../app/libs/palette/types"
 import { setBrowserTextSize } from "../support/text"
 
@@ -105,6 +106,8 @@ describe("command palette", () => {
     palette().should("not.be.visible")
     cy.focused().should("have.text", "Walker Smith").and("match", "h3")
     cy.get('[id="walker-smith"]').should("have.css", "outline-style", "solid")
+    pressTab()
+    cy.focused().should("have.attr", "aria-label", "Walker Smith on LinkedIn (opens in a new tab)")
   })
 
   // Intent: a device with a touch screen may have a keyboard too. A tap opens
