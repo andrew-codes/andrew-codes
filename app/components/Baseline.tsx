@@ -2,6 +2,7 @@ import CssBaseline from "@mui/joy/CssBaseline"
 import GlobalStyles from "@mui/joy/GlobalStyles"
 import { useTheme } from "@mui/joy/styles"
 import type { PropsWithChildren } from "react"
+import { STICKY_HEADER_HEIGHT } from "./StickyHeader"
 
 const Baseline = ({ children }: PropsWithChildren) => {
   const theme = useTheme()
@@ -25,6 +26,10 @@ const Baseline = ({ children }: PropsWithChildren) => {
               padding: "0 !important",
             },
           },
+          // A new page's heading takes the focus after a choice in the palette, to be announced and not to be ringed.
+          "[data-quiet-focus]:focus": {
+            outline: "none",
+          },
           "strong, b": {
             color: "#ffffff",
           },
@@ -32,7 +37,10 @@ const Baseline = ({ children }: PropsWithChildren) => {
             border: "none !important",
           },
           html: {
+            // A link to a spot on a page, or the focus moving up, stops below the sticky header.
+            scrollPaddingTop: STICKY_HEADER_HEIGHT,
             "@media print": {
+              scrollPaddingTop: 0,
               background: "#fff",
               padding: "0 !important",
               "@page": {

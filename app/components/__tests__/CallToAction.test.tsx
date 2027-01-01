@@ -9,52 +9,39 @@ const renderCta = (props: React.ComponentProps<typeof CallToAction>) => {
   return renderToStaticMarkup(<Stub initialEntries={["/"]} />)
 }
 
-describe("CallToAction", () => {
-  it("defaults the primary action to a Connect / Resume link to /connect-with-me", () => {
-    const html = renderCta({ secondaryTitle: "Secondary", secondaryAction: "/secondary" })
+// Intent: under the name on a page, computers show Connect / Resume (View Resume
+// on Connect with me) and Menu, and phones only Menu.
+// Reads the text runs, leaving out the styles and the shortcut name inside a button.
+const text = (markup: string) => Array.from(markup.matchAll(/<(style|kbd)[^>]*>.*?<\/\1>|<[^>]*>|([^<]+)/g), (match) => match[2] ?? "").join("")
+const labels = (html: string) => Array.from(html.matchAll(/<(a|button) [^>]*>(.*?)<\/\1>/g), ([, , inner]) => text(inner))
 
-    expect(html).toContain("Connect / Resume")
+describe("CallToAction", () => {
+  it("shows Connect / Resume, to /connect-with-me, and then Menu", () => {
+    const html = renderCta({})
+
+    expect(labels(html)).toEqual(["Connect / Resume", "Menu"])
     expect(html).toContain('href="/connect-with-me"')
   })
 
-  it("offers view resume as the primary action, and no link to itself, on the connect variant", () => {
-    const html = renderCta({ variant: "connect", secondaryTitle: "Secondary", secondaryAction: "/secondary" })
+  it("offers View Resume in a new tab, and no link to itself, on the connect variant", () => {
+    const html = renderCta({ variant: "connect" })
 
-    expect(html).not.toContain("Download Resume")
-    expect(html).toContain("View Resume")
-    expect(html).not.toContain("Connect / Resume")
-    expect(html).not.toContain("Connect with Me")
+    expect(labels(html)).toEqual(["View Resume", "Menu"])
     expect(html).not.toContain('href="/connect-with-me"')
     expect(html).toContain('target="_blank"')
   })
 
   it("renders a custom primary action as a link when given a path", () => {
-    const html = renderCta({
-      primaryTitle: "Primary",
-      primaryAction: "/primary",
-      secondaryTitle: "Secondary",
-      secondaryAction: "/secondary",
-    })
+    const html = renderCta({ primaryTitle: "Primary", primaryAction: "/primary" })
 
     expect(html).toContain("Primary")
     expect(html).toContain('href="/primary"')
   })
 
-  it("renders the secondary and tertiary actions as links", () => {
-    const html = renderCta({
-      secondaryTitle: "Secondary",
-      secondaryAction: "/secondary",
-      tertiaryTitle: "Tertiary",
-      tertiaryAction: "/tertiary",
-    })
+  it("has a Menu button that opens the palette before the page's scripts run", () => {
+    const html = renderCta({})
 
-    expect(html).toContain('href="/secondary"')
-    expect(html).toContain('href="/tertiary"')
-  })
-
-  it("omits the tertiary action entirely when not provided", () => {
-    const html = renderCta({ secondaryTitle: "Secondary", secondaryAction: "/secondary" })
-
-    expect(html).not.toContain("Tertiary")
+    expect(html).toContain('commandfor="command-palette"')
+    expect(html).toContain('command="show-modal"')
   })
 })

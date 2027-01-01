@@ -1,0 +1,564 @@
+import ChevronRightIcon from "@mui/icons-material/ChevronRight"
+import CloseIcon from "@mui/icons-material/Close"
+import SearchIcon from "@mui/icons-material/Search"
+import Box from "@mui/joy/Box"
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react"
+import { Link as RemixLink, useLocation } from "react-router"
+import { contactCard, profile } from "../../data/profile"
+import { describeStep, groupsFor, needsFile, previewOf, type Row } from "../../libs/palette/model"
+import { mark, snippet, toWords } from "../../libs/palette/search"
+import { removeTrailingSlash } from "../../libs/utils"
+import { PALETTE_ID, byFinger, coarsePointer, loadSearchFile, openPalette, openedBy, useSearchFile } from "./controller"
+import icons from "./icons"
+import * as styles from "./styles"
+import useShortcutName from "./useShortcutName"
+
+const getPalette = () => document.getElementById(PALETTE_ID) as HTMLDialogElement | null
+
+// Closing returns the focus to the button that opened the palette.
+const closePalette = () => {
+  const palette = getPalette()
+  if (!palette?.open) return
+  const from = openedBy().element
+  palette.close()
+  if (from?.isConnected) from.focus({ preventScroll: true })
+}
+
+const anotherDialogIsOpen = () => document.querySelector(`dialog[open]:not(#${PALETTE_ID}), [role="dialog"], [role="alertdialog"], [aria-modal="true"]`) !== null
+
+const isPlainClick = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+
+// A new page is announced by its heading: the article's title on a post, else the page's first.
+const focusHeading = () => {
+  const heading = document.querySelector<HTMLElement>("article h2") ?? document.querySelector<HTMLElement>("h1")
+  if (!heading) return
+  heading.tabIndex = -1
+  heading.dataset.quietFocus = ""
+  heading.focus({ preventScroll: true })
+}
+
+const Marked = ({ text, words }: { text: string; words: string[] }) => <>{mark(text, words).map(({ text: part, hit }, index) => (hit ? <mark key={index}>{part}</mark> : part))}</>
+
+type Chosen = { onNavigate: () => void; onCopy: (address: string) => void }
+
+type StackedStep = { scope: string; query: string; selected: number }
+
+const rootStep: StackedStep = { scope: "", query: "", selected: 0 }
+
+// What the palette shows once the page's scripts run and it is open.
+const PaletteBody = ({ onCard, onNavigate, onCopy }: Chosen & { onCard: boolean }) => {
+  const search = useSearchFile()
+  const file = search.status === "ready" ? search.file : undefined
+  const shortcutName = useShortcutName()
+  const [touch] = useState(() => openedBy().touch ?? coarsePointer())
+  const [steps, setSteps] = useState<StackedStep[]>([rootStep])
+  const [query, setQuery] = useState("")
+  const [selected, setSelected] = useState(0)
+  const input = useRef<HTMLInputElement>(null)
+  // Holds the focus where the input must not, inside what listens for keys.
+  const body = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const followSelection = useRef(false)
+
+  const step = steps[steps.length - 1]
+  const words = toWords(query)
+  const groups = groupsFor(step, query, { file, touch, shortcutName, siteUrl: profile.url })
+  const rows = groups.flatMap((group) => group.rows)
+  const at = Math.min(selected, Math.max(0, rows.length - 1))
+  const current = rows[at]
+  const description = describeStep(step.scope, file)
+  const preview = previewOf(step.scope, file)
+  const waiting = !file && (words.length > 0 || needsFile(step.scope))
+
+  useEffect(() => {
+    loadSearchFile()
+  }, [])
+
+  // A finger that opened the palette did not ask for the keyboard, so the box is left for a tap.
+  useEffect(() => {
+    if (!touch || document.activeElement === input.current) input.current?.focus({ preventScroll: true })
+    else body.current?.focus({ preventScroll: true })
+  }, [steps.length, touch])
+
+  // iPhone does not resize the page for its keyboard. The part of the window in view does shrink.
+  useEffect(() => {
+    const view = window.visualViewport
+    const palette = getPalette()
+    if (!view || !palette) return
+    const follow = () => {
+      palette.style.setProperty("--palette-height", `${view.height}px`)
+      palette.style.setProperty("--palette-top", `${view.offsetTop}px`)
+    }
+    follow()
+    view.addEventListener("resize", follow)
+    view.addEventListener("scroll", follow)
+    return () => {
+      view.removeEventListener("resize", follow)
+      view.removeEventListener("scroll", follow)
+    }
+  }, [])
+
+  // The page behind stays where it was. A scrollbar that takes up space keeps its room, so nothing shifts.
+  useEffect(() => {
+    const { style, clientWidth } = document.documentElement
+    const before = { overflow: style.overflow, scrollbarGutter: style.scrollbarGutter }
+    if (window.innerWidth > clientWidth) style.scrollbarGutter = "stable"
+    style.overflow = "hidden"
+    return () => {
+      Object.assign(style, before)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!followSelection.current) return
+    followSelection.current = false
+    if (at === 0) list.current?.scrollTo({ top: 0 })
+    else document.getElementById(`palette-option-${at}`)?.scrollIntoView({ block: "nearest" })
+  }, [at])
+
+  const type = (value: string) => {
+    if (!step.scope && (value === "#" || value === "@")) {
+      setQuery("")
+      enter(value === "#" ? "topics" : "recommendations")
+      return
+    }
+    setQuery(value)
+    setSelected(0)
+    list.current?.scrollTo({ top: 0 })
+  }
+
+  const enter = (scope: string, keepQuery = false) => {
+    setSteps([...steps.slice(0, -1), { ...step, query, selected: at }, { scope, query: "", selected: 0 }])
+    if (!keepQuery) setQuery("")
+    setSelected(0)
+    list.current?.scrollTo({ top: 0 })
+  }
+
+  const back = () => {
+    if (steps.length < 2) {
+      closePalette()
+      return
+    }
+    const earlier = steps[steps.length - 2]
+    setSteps(steps.slice(0, -1))
+    setQuery(earlier.query)
+    setSelected(earlier.selected)
+    followSelection.current = true
+  }
+
+  const move = (by: number) => {
+    if (rows.length === 0) return
+    followSelection.current = true
+    setSelected((at + by + rows.length) % rows.length)
+  }
+
+  const newTabFor = (row: Row) => row.newTab || (onCard && !row.download && row.href !== contactCard.path)
+
+  const choose = (row: Row, event: MouseEvent) => {
+    if (row.still) return
+    if (row.scope && !row.href) {
+      event.preventDefault()
+      enter(row.scope, row.keepQuery)
+      return
+    }
+    if (row.copy) {
+      onCopy(row.copy)
+      closePalette()
+      return
+    }
+    // A click that opens another tab or window leaves the palette as it is.
+    if (!isPlainClick(event)) return
+    const leaves = !row.document && !newTabFor(row)
+    // After the click has done its work: a link that is taken off the page before then goes nowhere.
+    setTimeout(() => {
+      if (leaves) {
+        onNavigate()
+        getPalette()?.close()
+      } else {
+        closePalette()
+      }
+    })
+  }
+
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.nativeEvent.isComposing) return
+    const target = event.target as HTMLElement
+    const inBox = target === input.current || target === body.current
+
+    switch (event.key) {
+      case "Escape":
+        event.preventDefault()
+        back()
+        return
+      case "ArrowDown":
+      case "ArrowUp":
+        event.preventDefault()
+        move(event.key === "ArrowDown" ? 1 : -1)
+        return
+      case "Enter":
+        if (target.closest("button")) return
+        event.preventDefault()
+        document.getElementById(`palette-option-${at}`)?.click()
+        return
+      case "Tab": {
+        event.preventDefault()
+        if (!event.shiftKey && inBox && current?.scope) {
+          enter(current.scope, current.keepQuery)
+          return
+        }
+        const stops = Array.from(getPalette()!.querySelectorAll<HTMLElement>("input, button:not([tabindex='-1'])")).filter((stop) => stop.offsetParent !== null)
+        const from = stops.indexOf(document.activeElement as HTMLElement)
+        stops[(from + (event.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus()
+        return
+      }
+      case "Backspace":
+        if (target === input.current && !query && steps.length > 1) {
+          event.preventDefault()
+          back()
+        }
+        return
+      default:
+        if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && target !== input.current && !(event.key === " " && target.closest("button"))) input.current?.focus()
+    }
+  }
+
+  // A group that shows its best few counts all it found.
+  const found = groups.reduce((total, group) => total + (group.found ?? group.rows.length), 0)
+
+  let index = 0
+
+  return (
+    <Box ref={body} tabIndex={-1} sx={styles.box} onKeyDown={onKeyDown}>
+      <Box sx={styles.top}>
+        <Box component="span" sx={[styles.searchIcon, steps.length > 1 && styles.searchIconInStep]}>
+          <SearchIcon aria-hidden />
+        </Box>
+        {steps.length > 1 && (
+          <Box component="button" type="button" sx={styles.chip} aria-label={`Leave ${description.label}`} onClick={back}>
+            <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+              {description.label}
+            </Box>
+            {/* `sx` on a @mui/icons-material icon reads the Joy theme as a Material one, and throws. */}
+            <CloseIcon aria-hidden style={{ fontSize: "min(1rem, 5vw)", flexShrink: 0 }} />
+          </Box>
+        )}
+        <Box
+          component="input"
+          ref={input}
+          type="text"
+          role="combobox"
+          aria-label={description.placeholder}
+          aria-expanded="true"
+          aria-autocomplete="list"
+          aria-controls="palette-list"
+          aria-activedescendant={current ? `palette-option-${at}` : undefined}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          placeholder={description.placeholder}
+          value={query}
+          onChange={(event) => type(event.currentTarget.value)}
+          sx={styles.input}
+        />
+        <Box component="button" type="button" sx={styles.plainButton} aria-label="Close" onClick={closePalette}>
+          <CloseIcon aria-hidden />
+        </Box>
+      </Box>
+
+      <Box sx={styles.middle}>
+        <Box
+          ref={list}
+          sx={styles.list}
+          // The box keeps the focus while the mouse chooses.
+          onMouseDown={(event: MouseEvent) => !touch && event.button === 0 && event.preventDefault()}
+        >
+          <div role="listbox" id="palette-list" aria-label="Results">
+            {groups.map((group, groupIndex) => (
+              <div role="group" aria-labelledby={`palette-group-${groupIndex}`} key={group.name}>
+                <Box component="p" role="presentation" id={`palette-group-${groupIndex}`} sx={styles.groupName}>
+                  {group.name}
+                  {group.found !== undefined && <span>{group.found} found</span>}
+                </Box>
+                {group.rows.map((row) => {
+                  const position = index++
+                  const Icon = row.icon ? icons[row.icon] : undefined
+                  const line = row.sub && (words.length > 0 || step.scope) ? snippet(row.title, row.sub, row.body ?? "", words) : ""
+                  const isMore = row.keepQuery === true
+                  const newTab = row.href !== undefined && newTabFor(row)
+                  const link = row.href === undefined ? { component: "div" as const } : row.document ? { component: "a" as const, href: row.href } : { component: RemixLink, to: row.href }
+                  return (
+                    <Box
+                      role="presentation"
+                      key={row.key}
+                      sx={styles.row}
+                      data-selected={position === at || undefined}
+                      onPointerMove={(event: PointerEvent) => event.pointerType === "mouse" && position !== at && setSelected(position)}
+                    >
+                      <Box
+                        {...(link as object)}
+                        role="option"
+                        id={`palette-option-${position}`}
+                        tabIndex={-1}
+                        aria-selected={position === at}
+                        aria-disabled={row.still || undefined}
+                        data-more={isMore || undefined}
+                        {...(newTab && { target: "_blank", rel: "noopener noreferrer" })}
+                        {...(row.download && { download: "" })}
+                        sx={styles.option}
+                        onClick={(event: MouseEvent) => choose(row, event)}
+                      >
+                        {Icon && <Icon aria-hidden />}
+                        <Box component="span" sx={styles.optionText}>
+                          <span>{isMore ? row.title : <Marked text={row.title} words={words} />}</span>
+                          {line && (
+                            <small>
+                              <Marked text={line} words={words} />
+                            </small>
+                          )}
+                        </Box>
+                        {row.side && (
+                          <Box component="span" data-side="" sx={{ ml: "auto", fontSize: "0.875rem", color: "#9e9b91" }}>
+                            {row.side}
+                          </Box>
+                        )}
+                        {row.shortcut && !touch && (
+                          <Box component="kbd" sx={styles.kbd}>
+                            {row.shortcut}
+                          </Box>
+                        )}
+                      </Box>
+                      {row.scope && !isMore && (
+                        <Box component="button" type="button" tabIndex={-1} sx={styles.into} aria-label={`${row.details ? "Details of" : "Go into"} ${row.title}`} onClick={() => enter(row.scope!)}>
+                          {touch ? (
+                            <ChevronRightIcon aria-hidden />
+                          ) : (
+                            <Box component="kbd" aria-hidden sx={styles.kbd}>
+                              Tab
+                            </Box>
+                          )}
+                        </Box>
+                      )}
+                    </Box>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
+          {waiting && search.status === "failed" ? (
+            <Box component="p" sx={styles.note}>
+              Search could not load.{" "}
+              <Box
+                component="button"
+                type="button"
+                sx={{ ...styles.plainButton, display: "inline-grid", color: "#c97a58", px: 1 }}
+                onClick={(event: MouseEvent) => {
+                  // The button goes away as the search loads, and would take the focus with it.
+                  const tapped = touch && byFinger(event.nativeEvent as globalThis.PointerEvent)
+                  ;(tapped ? body : input).current?.focus({ preventScroll: true })
+                  loadSearchFile()
+                }}
+              >
+                Try again
+              </Box>
+            </Box>
+          ) : waiting ? (
+            <Box component="p" sx={styles.note}>
+              Loading search…
+            </Box>
+          ) : (
+            rows.length === 0 && (
+              <Box component="p" sx={styles.note}>
+                Nothing matches “{query.trim()}”{step.scope ? " here. Go back to search the whole site." : ". Try fewer or shorter words."}
+              </Box>
+            )
+          )}
+        </Box>
+        {preview && (
+          <Box sx={styles.pane} data-palette-preview="">
+            <p>{preview.title}</p>
+            {preview.meta && <p>{preview.meta}</p>}
+            {preview.paragraphs.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </Box>
+        )}
+      </Box>
+
+      {!touch && (
+        <Box sx={styles.foot}>
+          <span>
+            <Box component="kbd" sx={styles.kbd}>
+              ↑↓
+            </Box>
+            move
+          </span>
+          <span>
+            <Box component="kbd" sx={styles.kbd}>
+              Enter
+            </Box>
+            {current?.href ? "open" : "choose"}
+          </span>
+          {current?.scope && (
+            <span>
+              <Box component="kbd" sx={styles.kbd}>
+                Tab
+              </Box>
+              {current.details ? "details" : "go in"}
+            </span>
+          )}
+          <span>
+            <Box component="kbd" sx={styles.kbd}>
+              Esc
+            </Box>
+            {step.scope ? "back" : "close"}
+          </span>
+        </Box>
+      )}
+
+      <Box role="status" sx={styles.hidden}>
+        {waiting ? "" : words.length === 0 ? `${rows.length} choices` : rows.length === 0 ? "No results" : `${found} results`}
+      </Box>
+    </Box>
+  )
+}
+
+// What the prerendered page holds: the main pages as plain links, so Menu works
+// before the page's scripts have run.
+const PlainMenu = ({ onCard }: { onCard: boolean }) => {
+  const pages = groupsFor({ scope: "" }, "", { file: undefined, touch: false, shortcutName: "", siteUrl: profile.url })[0].rows
+  return (
+    <Box sx={styles.box}>
+      <Box sx={styles.top}>
+        <Box component="span" sx={{ flex: 1, color: "#f0ede4", fontWeight: 700 }}>
+          Menu
+        </Box>
+        <Box component="button" type="button" sx={styles.plainButton} aria-label="Close" {...{ commandfor: PALETTE_ID, command: "close" }}>
+          <CloseIcon aria-hidden />
+        </Box>
+      </Box>
+      <Box component="ul" sx={{ ...styles.list, listStyle: "none", m: 0, px: 0 }}>
+        {pages.map(({ key, title, href, icon, newTab }) => {
+          const Icon = icons[icon!]
+          return (
+            <li key={key}>
+              <Box component="a" href={href} {...((newTab || onCard) && { target: "_blank", rel: "noopener noreferrer" })} sx={styles.option}>
+                <Icon aria-hidden />
+                <Box component="span" sx={styles.optionText}>
+                  {title}
+                </Box>
+              </Box>
+            </li>
+          )
+        })}
+      </Box>
+    </Box>
+  )
+}
+
+const subscribeToNothing = () => () => {}
+const useHydrated = () =>
+  useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  )
+
+const CommandPalette = () => {
+  const location = useLocation()
+  // Everything chosen from the card page opens in a new tab, so the card stays open.
+  const onCard = removeTrailingSlash(location.pathname) === "/connect"
+  const hydrated = useHydrated()
+  const [open, setOpen] = useState(false)
+  const [message, setMessage] = useState("")
+  const [hasPreview, setHasPreview] = useState(false)
+  const toHeading = useRef(false)
+  const down = useRef<EventTarget | null>(null)
+
+  // The dialog can also be opened before this code runs, by `commandfor`.
+  useEffect(() => {
+    const palette = getPalette()!
+    const follow = () => {
+      setOpen(palette.open)
+      setHasPreview(palette.querySelector("[data-palette-preview]") !== null)
+    }
+    follow()
+    const observer = new MutationObserver(follow)
+    observer.observe(palette, { attributes: true, attributeFilter: ["open"], childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "k") return
+      if (getPalette()?.open) {
+        event.preventDefault()
+        closePalette()
+      } else if (!anotherDialogIsOpen()) {
+        event.preventDefault()
+        openPalette(document.activeElement as HTMLElement)
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [])
+
+  // The page that the scripts start on is not one that was chosen: a Menu opened while they loaded stays open.
+  const address = `${location.key}${location.hash}`
+  const shownAt = useRef(address)
+  useEffect(() => {
+    if (shownAt.current === address) return
+    shownAt.current = address
+    // After the click that chose the page has closed the palette.
+    const timer = setTimeout(() => {
+      getPalette()?.close()
+      // A recommendation's whole text opens in a dialog of its own, which takes the focus.
+      if (toHeading.current && !location.hash) focusHeading()
+      toHeading.current = false
+    })
+    return () => clearTimeout(timer)
+  }, [address, location.hash])
+
+  useEffect(() => {
+    if (!message) return
+    const timer = setTimeout(() => setMessage(""), 3200)
+    return () => clearTimeout(timer)
+  }, [message])
+
+  const copy = (address: string) => {
+    navigator.clipboard.writeText(address).then(
+      () => setMessage(`Copied ${address.replace(/^https?:\/\//, "")}`),
+      () => setMessage("Could not copy the link"),
+    )
+  }
+
+  return (
+    <>
+      <Box
+        component="dialog"
+        id={PALETTE_ID}
+        aria-label="Menu"
+        tabIndex={-1}
+        // Words typed here stay out of analytics.
+        className="ph-no-capture"
+        data-preview={hasPreview || undefined}
+        sx={styles.dialog}
+        onPointerDown={(event: PointerEvent) => {
+          down.current = event.target
+        }}
+        onClick={(event: MouseEvent) => {
+          // A drag that starts inside and ends outside is not a click outside.
+          if (event.target === event.currentTarget && down.current === event.currentTarget) closePalette()
+        }}
+      >
+        {hydrated && open ? <PaletteBody onCard={onCard} onCopy={copy} onNavigate={() => (toHeading.current = true)} /> : <PlainMenu onCard={onCard} />}
+      </Box>
+      <Box role="status" data-palette-message="" sx={styles.toast}>
+        {message}
+      </Box>
+    </>
+  )
+}
+
+export default CommandPalette

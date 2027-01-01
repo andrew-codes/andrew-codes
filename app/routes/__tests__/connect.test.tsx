@@ -6,8 +6,9 @@ import CallToAction from "../../components/CallToAction"
 import { ConnectPageContent, loader, meta } from "../connect"
 
 // Intent: the QR code opens a card page where one button saves the contact,
-// then LinkedIn, GitHub, the resume and the posts each have a button that asks
-// for a new tab so the card stays open. The contact button does not, because an
+// then LinkedIn, GitHub and the resume each have a button that asks for a new
+// tab so the card stays open. The fourth button is Menu, which leads to the
+// rest of the site. The contact button does not, because an
 // iPhone leaves an empty tab behind after saving the contact. The email is in
 // the contact file only, never on the page. The line under the QR code links to
 // the privacy page.
@@ -23,27 +24,27 @@ describe("connect route", () => {
   it("shows the photo, name, job, the five actions and the QR code in that order", async () => {
     const html = await renderPage()
 
-    const positions = ['src="/images/andrew-smith.webp"', ">Andrew Smith<", "Principal Software Engineer", "Atlassian", ">Save my contact<", ">LinkedIn<", ">GitHub<", ">Resume<", ">My posts<", "<svg xmlns"].map((part) => html.indexOf(part, html.indexOf("<img")))
+    const positions = ['src="/images/andrew-smith.webp"', ">Andrew Smith<", "Principal Software Engineer", "Atlassian", ">Save my contact<", ">LinkedIn<", ">GitHub<", ">Resume<", ">Menu<", "<svg xmlns"].map((part) => html.indexOf(part, html.indexOf("<img")))
     expect(positions).not.toContain(-1)
     expect(positions).toEqual([...positions].sort((a, b) => a - b))
   })
 
-  it("points each link at the contact file, the profiles, the resume, the posts, the Wallet card and the privacy page", async () => {
+  it("points each link at the contact file, the profiles, the resume, the Wallet card and the privacy page", async () => {
     const html = await renderPage()
 
-    expect(linkTags(html).map((tag) => attribute(tag, "href"))).toEqual(["/andrew-smith.vcf", "https://linkedin.com/in/JamesAndrewSmith", "https://github.com/andrew-codes", "/James%20Andrew%20Smith%20-%20Resume.pdf", "/posts/", "/andrew-smith.pkpass", "/privacy/"])
+    expect(linkTags(html).map((tag) => attribute(tag, "href"))).toEqual(["/andrew-smith.vcf", "https://linkedin.com/in/JamesAndrewSmith", "https://github.com/andrew-codes", "/James%20Andrew%20Smith%20-%20Resume.pdf", "/andrew-smith.pkpass", "/privacy/"])
     expect(html).not.toMatch(/<a [^>]*\sdownload/)
   })
 
   it("opens every link but the two card files in a new tab and says so", async () => {
     const tags = linkTags(await renderPage())
 
-    expect(tags.map((tag) => [attribute(tag, "target"), attribute(tag, "rel")])).toEqual([[undefined, undefined], ...Array(4).fill(["_blank", "noopener"]), [undefined, undefined], ["_blank", "noopener"]])
-    expect(tags.map((tag) => attribute(tag, "aria-label"))).toEqual([undefined, "LinkedIn (opens in a new tab)", "GitHub (opens in a new tab)", "Resume (PDF, opens in a new tab)", "My posts (opens in a new tab)", undefined, "Privacy (opens in a new tab)"])
+    expect(tags.map((tag) => [attribute(tag, "target"), attribute(tag, "rel")])).toEqual([[undefined, undefined], ...Array(3).fill(["_blank", "noopener"]), [undefined, undefined], ["_blank", "noopener"]])
+    expect(tags.map((tag) => attribute(tag, "aria-label"))).toEqual([undefined, "LinkedIn (opens in a new tab)", "GitHub (opens in a new tab)", "Resume (PDF, opens in a new tab)", undefined, "Privacy (opens in a new tab)"])
   })
 
   it("opens the same resume as View Resume", async () => {
-    const Stub = createRoutesStub([{ path: "/", Component: () => <CallToAction variant="connect" secondaryTitle="Secondary" secondaryAction="/secondary" /> }])
+    const Stub = createRoutesStub([{ path: "/", Component: () => <CallToAction variant="connect" /> }])
     const viewResume = linkTags(renderToStaticMarkup(<Stub initialEntries={["/"]} />)).find((tag) => attribute(tag, "target") === "_blank")!
     const resume = linkTags(await renderPage()).find((tag) => attribute(tag, "aria-label")?.startsWith("Resume"))!
 

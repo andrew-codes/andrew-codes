@@ -6,10 +6,11 @@ import Stack from "@mui/joy/Stack"
 import Typography from "@mui/joy/Typography"
 import QRCode from "qrcode"
 import type { FC } from "react"
-import { FaBookOpen, FaFileAlt, FaGithub, FaLinkedin } from "react-icons/fa"
+import { FaBars, FaFileAlt, FaGithub, FaLinkedin } from "react-icons/fa"
 import type { LoaderFunctionArgs, MetaFunction } from "react-router"
 import { useLoaderData } from "react-router"
 import AddToWalletBadge from "../components/AddToWalletBadge"
+import { menuButtonProps } from "../components/palette/controller"
 import { contactCard, getSocialLink, profile } from "../data/profile"
 import { onIPhone } from "../libs/iphone"
 import { buildMeta, toCanonicalUrl } from "../libs/meta"
@@ -41,12 +42,14 @@ const secondaryLinks = [
   { ...getSocialLink("linkedin"), accessibleName: "LinkedIn (opens in a new tab)", Icon: FaLinkedin },
   { ...getSocialLink("github"), accessibleName: "GitHub (opens in a new tab)", Icon: FaGithub },
   { id: "resume", label: "Resume", url: resumeHref, accessibleName: "Resume (PDF, opens in a new tab)", Icon: FaFileAlt },
-  { id: "posts", label: "My posts", url: "/posts/", accessibleName: "My posts (opens in a new tab)", Icon: FaBookOpen },
 ]
 
 // Keeps the card open for the next button. Not for the contact file: an iPhone
 // leaves an empty tab behind after saving it.
 const newTab = { target: "_blank", rel: "noopener" }
+
+// Narrow screens tighten a button so its words stay on one line beside a scrollbar.
+const smallButton = { px: 1, "@media (max-width: 359px)": { px: 0.5, "--Button-gap": "0.5rem" } }
 
 const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
   <Stack
@@ -92,13 +95,16 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
       <Button component="a" href={contactCard.path} size="lg" startDecorator={<PersonAddIcon />} sx={{ "&:hover": { color: "background.body" }, "&:active": { color: "common.white" } }}>
         Save my contact
       </Button>
-      {/* Two equal columns, and one when enlarged text leaves no room for two. The narrowest screens tighten both so "My posts" stays on one line beside a scrollbar; a smaller column anywhere wider lets enlarged text fit three. */}
+      {/* Two equal columns, and one when enlarged text leaves no room for two. The narrowest screens tighten both so "LinkedIn" stays on one line beside a scrollbar; a smaller column anywhere wider lets enlarged text fit three. */}
       <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 7rem), 1fr))", "@media (max-width: 359px)": { gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr))" } }}>
         {secondaryLinks.map(({ id, url, label, accessibleName, Icon }) => (
-          <Button key={id} component="a" href={url} {...newTab} aria-label={accessibleName} size="lg" variant="outlined" color="neutral" startDecorator={<Icon aria-hidden />} sx={{ px: 1, "@media (max-width: 359px)": { px: 0.5, "--Button-gap": "0.5rem" } }}>
+          <Button key={id} component="a" href={url} {...newTab} aria-label={accessibleName} size="lg" variant="outlined" color="neutral" startDecorator={<Icon aria-hidden />} sx={smallButton}>
             {label}
           </Button>
         ))}
+        <Button type="button" data-page-menu="" size="lg" variant="outlined" color="neutral" startDecorator={<FaBars aria-hidden />} sx={smallButton} {...menuButtonProps}>
+          Menu
+        </Button>
       </Box>
     </Stack>
     <AddToWalletBadge />

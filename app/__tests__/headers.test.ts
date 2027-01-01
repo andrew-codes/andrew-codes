@@ -33,6 +33,12 @@ describe("_headers", () => {
     expect(rulesFor("/*.pkpass")).toContain("Content-Type: application/vnd.apple.pkpass")
   })
 
+  // Intent: the site search's file is the pages' own words over again, so search
+  // engines leave it alone.
+  it("keeps the search file out of search engines", () => {
+    expect(rulesFor("/search-index.json")).toContain("X-Robots-Tag: noindex")
+  })
+
   it.each(["/llms.txt", "/llms-full.txt"])("serves %s as text/plain so browsers display it", (path) => {
     expect(rulesFor(path)).toContain("Content-Type: text/plain; charset=utf-8")
   })

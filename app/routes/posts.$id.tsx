@@ -122,7 +122,7 @@ const PostRoute = () => {
           </Stack>
           <Divider />
           {/* The section after the article sets the whole gap below the last line, so that line brings no margin of its own. A linked picture's margin is one level down, and reaches through the link. */}
-          <Box sx={{ maxWidth: "760px", margin: "0 auto", "& > *:first-child": { marginTop: 0 }, "& > *:last-child, & > a:last-child > *": { marginBottom: nextPosts.length > 0 ? 0 : undefined } }}>
+          <Box sx={{ maxWidth: "760px", "& > *:first-child": { marginTop: 0 }, "& > *:last-child, & > a:last-child > *": { marginBottom: nextPosts.length > 0 ? 0 : undefined } }}>
             {/* eslint-disable-next-line react-hooks/static-components -- memoized on [code], see definition above */}
             <Component
               components={{

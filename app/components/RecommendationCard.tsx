@@ -5,8 +5,8 @@ import Recommendation from "./Recommendation"
 
 // Renders one recommendation from app/data/recommendations.ts. The `id` is the
 // anchor that /agent/recommendations.json and the Review structured data link to.
-const RecommendationCard: FC<{ recommendation: RecommendationData }> = ({ recommendation: { id, author, paragraphs } }) => (
-  <Recommendation id={id} summarized profileImage={author.image} name={author.name} title={author.title} company={author.company.name} linkedIn={author.linkedIn}>
+const RecommendationCard: FC<{ recommendation: RecommendationData; openKey?: string }> = ({ recommendation: { id, author, paragraphs }, openKey }) => (
+  <Recommendation id={id} openKey={openKey} summarized profileImage={author.image} name={author.name} title={author.title} company={author.company.name} linkedIn={author.linkedIn}>
     {paragraphs.map((paragraph, index) => (
       <Typography key={index} level="body-md" sx={{ marginBottom: 2 }}>
         {paragraph}

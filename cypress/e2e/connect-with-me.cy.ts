@@ -20,7 +20,8 @@ describe("connect with me page", () => {
     cy.contains("a", "Follow on GitHub").should("have.attr", "href", "https://github.com/andrew-codes")
     cy.contains("a", "Download Resume").should("not.exist")
     cy.contains("a", "View Resume").should("be.visible").and("have.attr", "target", "_blank")
-    cy.contains("a", "View Recommendations").should("have.attr", "href", "/recommendations?priority=featured")
+    cy.get("header").contains("button", "Menu").should("be.visible")
+    cy.contains("a", "View Recommendations").should("not.exist")
     cy.contains("Connect / Resume").should("not.exist")
   })
 

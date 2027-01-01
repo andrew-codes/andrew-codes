@@ -1,9 +1,7 @@
 import { readGlow, readHeadings } from "../support/glow"
 import { showScrollbar } from "../support/scrollbar"
+import { sitemapPaths } from "../support/pages"
 import { enlargeText, setBrowserTextSize, textLines } from "../support/text"
-
-const sitemapPaths = () =>
-  cy.request("/sitemap.xml").then((response) => Array.from((response.body as string).matchAll(/<loc>([^<]+)<\/loc>/g), ([, url]) => new URL(url).pathname))
 
 const articlePaths = () =>
   sitemapPaths().then((listed) => {
@@ -141,7 +139,7 @@ describe("pages with text enlarged to 200%", () => {
         cy.get(path.startsWith("/posts/") ? "article time" : "html").should("have.css", "font-size", "32px")
         openSections()
         // The tablet layout starts at 600px, where content side by side has the least room. 700px catches a layout that stacks at 600px and goes back to side by side too early.
-        ;[320, 360, 390, 600, 700, 768].forEach((width) => {
+        ;[280, 320, 360, 390, 600, 700, 768].forEach((width) => {
           cy.viewport(width, 844)
           expectToFit(path, width)
         })
@@ -156,6 +154,21 @@ describe("pages with text enlarged to 200%", () => {
     cy.contains("h2", "Posts tagged")
       .should("have.css", "font-size", "48px")
       .and(([title]) => expectWholeWord(title, "craftsmanship", 320))
+  })
+
+  // Intent: a narrow card gives its text the room before it breaks a word.
+  ;[
+    { path: "/recommendations", box: '[id="arun-arivarasan"] p', words: ["Software", "Engineer"] },
+    { path: "/connect-with-me", box: "li h3", words: ["LinkedIn"] },
+  ].forEach(({ path, box, words }) => {
+    it(`keep the words of a card on ${path} whole on a 280px wide phone`, () => {
+      cy.viewport(280, 640)
+      cy.visit(path)
+      enlargeText()
+      words.forEach((word) => {
+        cy.contains(box, word).should(([element]) => expectWholeWord(element, word, 280))
+      })
+    })
   })
 
   ;[320, 360].forEach((width) => {

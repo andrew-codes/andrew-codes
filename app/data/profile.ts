@@ -1,5 +1,5 @@
 // Single source of truth for Andrew's public profile and social accounts.
-// Read by the pages, the page header, MainNav, the contact file, and the site
+// Read by the pages, the page header, the command palette, the contact file, and the site
 // graph (app/libs/agent/site-graph.server.ts) that feeds the machine-readable
 // endpoints. Public fields only - never add email, phone, or address, and
 // keep `location` to the city.

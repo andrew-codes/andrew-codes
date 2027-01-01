@@ -5,6 +5,8 @@ import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router"
 import { type FC } from "react"
 import { useAnalytics } from "./analytics/useAnalytics"
 import Baseline from "./components/Baseline"
+import CommandPalette from "./components/palette/CommandPalette"
+import StickyHeader from "./components/StickyHeader"
 import { feed, profile } from "./data/profile"
 import { iPhoneAttribute, markIPhoneScript } from "./libs/iphone"
 import theme from "./theme"
@@ -65,6 +67,7 @@ const App: FC = () => {
     <CssVarsProvider theme={theme}>
       <InitColorSchemeScript defaultMode="dark" />
       <Baseline>
+        <StickyHeader />
         {/* As wide as the page without its scrollbar, which 100vw would include. Wide tables on a post measure the page by this box, in cqw. The box is not `body`, because older browsers place what is fixed to the window, such as an opened picture, inside such a box instead. */}
         <Box sx={{ containerType: "inline-size" }}>
           <Box
@@ -90,6 +93,8 @@ const App: FC = () => {
             <Outlet />
           </Box>
         </Box>
+        {/* Outside the box above, which would otherwise be what they are fixed to in older browsers. */}
+        <CommandPalette />
       </Baseline>
     </CssVarsProvider>
   )

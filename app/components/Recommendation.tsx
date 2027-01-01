@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
 } from "react"
+import narrowCardPadding from "./narrowCardPadding"
 import { FaLinkedin } from "react-icons/fa"
 
 const touchScreen = "@media (pointer: coarse), (hover: none)"
@@ -33,9 +34,16 @@ const Recommendation: FC<
     company: string
     linkedIn?: string
     summarized?: boolean
+    // Each new value opens the whole text once.
+    openKey?: string
   }>
-> = ({ id, profileImage, name, title, children, company, linkedIn, summarized }) => {
+> = ({ id, profileImage, name, title, children, company, linkedIn, summarized, openKey }) => {
   const [isOpen, setIsOpen] = useState(false)
+  const [openedKey, setOpenedKey] = useState<string>()
+  if (openKey !== openedKey) {
+    setOpenedKey(openKey)
+    if (openKey) setIsOpen(true)
+  }
   const toggleOpen = useCallback(() => {
     setIsOpen((prev) => !prev)
   }, [])
@@ -85,7 +93,7 @@ const Recommendation: FC<
             rowGap={0.5}
             justifyContent="space-between"
           >
-            <Typography level="h3" fontSize="lg" id={expanded ? nameId : undefined}>
+            <Typography level="h3" fontSize="lg" id={expanded ? nameId : undefined} sx={{ minWidth: 0 }}>
               {name}
             </Typography>
             <Chip
@@ -105,7 +113,7 @@ const Recommendation: FC<
             </Chip>
           </Stack>
           <Stack direction="row" flexWrap="wrap" alignItems="center" columnGap={2} rowGap={0.5}>
-            <Typography level="body-sm">{title}</Typography>
+            <Typography level="body-sm" sx={{ minWidth: 0 }}>{title}</Typography>
             {linkedIn && (
               <Link
                 href={linkedIn}
@@ -177,7 +185,7 @@ const Recommendation: FC<
 
   return (
     <Box id={id} sx={{ minHeight: "191px" }}>
-      <Card>{cardContent(false)}</Card>
+      <Card sx={narrowCardPadding}>{cardContent(false)}</Card>
       {summarized && (
         <Modal open={isOpen} onClose={toggleOpen}>
           <ModalDialog

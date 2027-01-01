@@ -465,3 +465,26 @@ describe("posts", () => {
     })
   })
 })
+
+// Intent: on a computer an article's text runs to the edge its read time ends at.
+describe("post text", () => {
+  it("fills the column that the read time ends", () => {
+    cy.viewport(1440, 900)
+    cy.visit("/posts")
+    cy.get('a[href^="/posts/"]').then(($links) => {
+      const paths = Array.from(new Set(Array.from($links, (link) => link.getAttribute("href")!)))
+      expect(paths.length).to.be.greaterThan(10)
+      for (const path of paths) {
+        cy.visit(path)
+        cy.get("article header")
+          .contains(/^\d+ min read$/)
+          .then(([readTime]) => {
+            const edge = Math.max(...textLines(readTime).map(({ right }) => right))
+            cy.get("article header ~ div").should(([text]) => {
+              expect(text.getBoundingClientRect().right, path).to.be.closeTo(edge, 0.5)
+            })
+          })
+      }
+    })
+  })
+})

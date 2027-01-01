@@ -58,6 +58,8 @@ const formatMonth = (value: string): string => {
   return `${name} ${year}`
 }
 
+const formatPeriod = ({ start, end, location }: Resume["experience"][number]) => `${formatMonth(start)} - ${formatMonth(end)}${location ? `, ${location}` : ""}`
+
 const renderResumeMarkdown = (document: ResumeDocument): string => {
   const { person } = document
   const lines: string[] = [`# ${person.name} - Resume`, "", `${person.headline}, ${person.location}`, "", `Website: ${person.url}`]
@@ -68,7 +70,7 @@ const renderResumeMarkdown = (document: ResumeDocument): string => {
 
   lines.push("", "## Professional experience")
   for (const job of document.experience) {
-    lines.push("", `### ${job.title}, ${job.company.name}`, "", `${formatMonth(job.start)} - ${formatMonth(job.end)}${job.location ? `, ${job.location}` : ""}`, "", job.summary, "", `Technologies: ${job.technologies.join(", ")}`, "")
+    lines.push("", `### ${job.title}, ${job.company.name}`, "", formatPeriod(job), "", job.summary, "", `Technologies: ${job.technologies.join(", ")}`, "")
     for (const highlight of job.highlights) lines.push(`- ${highlight}`)
   }
 
@@ -124,5 +126,5 @@ const buildPersonJsonLd = (graph: SiteGraph): PersonJsonLd => {
   }
 }
 
-export { buildExpertiseEvidence, buildPersonJsonLd, buildResumeDocument, renderResumeMarkdown }
+export { buildExpertiseEvidence, buildPersonJsonLd, buildResumeDocument, formatPeriod, renderResumeMarkdown }
 export type { ExpertiseEvidence, PersonJsonLd, ResumeDocument }

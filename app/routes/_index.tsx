@@ -53,7 +53,7 @@ const HomeRoute = () => {
         >
           I create robust, scalable applications and drive engineering teams.
         </Typography>
-        <CallToAction secondaryTitle="View Recommendations" secondaryAction="/recommendations?priority=featured" tertiaryTitle="Read my Posts" tertiaryAction="/posts" />
+        <CallToAction />
       </PageHeader>
       <Section>
         <SectionHeader title="Recommendations" fitScreen>

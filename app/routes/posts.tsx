@@ -51,14 +51,7 @@ const PostsRoute = () => {
           Read about my experiences and thoughts on technology and software
           engineering.
         </Typography>
-        <CallToAction
-          secondaryTitle="View Recommendations"
-          secondaryAction="/recommendations?priority=featured"
-          {...(isPostPage && {
-            tertiaryTitle: "Read My Posts",
-            tertiaryAction: "/posts",
-          })}
-        />
+        <CallToAction />
       </PageHeader>
 
       {!isPostPage && (

@@ -45,13 +45,12 @@ describe("connect-with-me route", () => {
     }
   })
 
-  it("offers to view the resume, then recommendations, instead of a connect link", () => {
+  it("offers to view the resume, then the menu, instead of a connect link", () => {
     const html = renderPage()
 
     expect(html).not.toContain("Download Resume")
     expect(html.indexOf("View Resume")).toBeGreaterThan(-1)
-    expect(html.indexOf("View Recommendations")).toBeGreaterThan(html.indexOf("View Resume"))
-    expect(html).toContain('href="/recommendations?priority=featured"')
+    expect(html.indexOf('command="show-modal"', html.indexOf("View Resume"))).toBeGreaterThan(-1)
     expect(html).not.toContain("Connect / Resume")
     expect(html).not.toContain('href="/connect-with-me"')
   })
