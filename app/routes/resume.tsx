@@ -281,11 +281,8 @@ const ResumeRoute = () => {
       >
         <Tools query={query} onSearch={search} />
         <Stack spacing={3} sx={{ pt: 1 }}>
-          <Box
-            role="status"
-            className="ph-no-capture" // Kept while empty, so that the first words put in it are announced. Empty, it takes no room.
-            sx={{ color: soft, "&:empty": { position: "absolute", width: "1px", height: "1px", overflow: "hidden" }, "@media print": { display: "none" } }}
-          >
+          {/* Kept while empty, so that the first words put in it are announced. Empty, it takes no room. */}
+          <Box role="status" className="ph-no-capture" sx={{ color: soft, "&:empty": { position: "absolute", width: "1px", height: "1px", overflow: "hidden" }, "@media print": { display: "none" } }}>
             {words.length === 0 ? "" : count ? `Found ${count}` : `Nothing in the resume matches “${query.trim()}”.`}
           </Box>
           <Contact />
