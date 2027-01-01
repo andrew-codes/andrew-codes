@@ -1,6 +1,6 @@
 // Asked for: every post ends with "Read next" and one or two post cards, two in a row from 600px wide and stacked below, left out in print, with the same links in the post's markdown twin.
 
-import { enlargeText, textLines } from "../support/text"
+import { drawnTexts, enlargeText } from "../support/text"
 
 const section = () => cy.get('section[aria-labelledby="read-next"]')
 
@@ -114,10 +114,10 @@ describe("the end of a post", () => {
             .should(($cards) => {
               $cards.each((_, card) => {
                 const { left, right } = card.getBoundingClientRect()
-                // Each element's own text, which leaves out the end of Read more that only screen readers get.
-                const texts = Array.from(card.querySelectorAll(".MuiTypography-root, time, a")).flatMap((element) => Array.from(element.childNodes).filter((node): node is Text => node.nodeName === "#text"))
+                // Read more ends with the post's title, clipped to nothing for screen readers only.
+                const texts = drawnTexts(card).filter(({ text }) => getComputedStyle(text.parentElement!).clip !== "rect(0px, 0px, 0px, 0px)")
                 expect(getComputedStyle(card.querySelector("time")!).fontSize, "enlarged text").to.equal("24px")
-                texts.flatMap(textLines).forEach((line) => {
+                texts.forEach((line) => {
                   expect(line.left, `left edge of text in a card on ${path}`).to.be.at.least(left - 0.5)
                   expect(line.right, `right edge of text in a card on ${path}`).to.be.at.most(right + 0.5)
                 })
