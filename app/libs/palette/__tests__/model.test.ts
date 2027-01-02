@@ -64,9 +64,10 @@ describe("Connect", () => {
 
   // Rule: on every device, page and Wallet state, Connect lists each of its items
   // exactly once, and typing an item's title or any of its words finds it, once.
+  // Read my resume is an item on every page but the resume, where Menu never lists it.
   it("lists each item exactly once and finds it by its title and words, on every device, page and Wallet state", async () => {
+    const readItem = { "Read my resume": "cv online page experience" }
     const items: Record<string, string> = {
-      "Read my resume": "cv online page experience",
       "Download resume": "cv pdf save print file",
       LinkedIn: "JamesAndrewSmith message social profile hire",
       GitHub: "andrew-codes follow social profile open source",
@@ -75,20 +76,25 @@ describe("Connect", () => {
     }
     const walletItem = { "Add my card to Apple Wallet": "business card digital pass phone iphone" }
     const built = (await getPrerenderPaths(await getSiteGraph())).filter((path) => !/\.\w+$/.test(path))
-    const pages = new Set([undefined, ...built.map(pageKind)])
-    expect(pages.size).toBe(4)
+    expect(new Set(built.map(pageKind)).size).toBe(4)
 
-    for (const page of pages) {
+    for (const path of [...built, "/resume/"]) {
+      const page = pageKind(path)
+      const onResume = path === "/resume" || path === "/resume/"
       for (const wallet of [undefined, "iphone", "mac"] as const) {
         for (const touch of [false, true]) {
           for (const searchFile of [file, undefined]) {
-            const on = (query: string) => groupsFor({ scope: "connect" }, query, { ...context, file: searchFile, page, wallet, touch }).flatMap((group) => group.rows.map((row) => row.title))
-            const expected = { ...items, ...(wallet && walletItem) }
-            const about = JSON.stringify({ page, wallet, touch, file: Boolean(searchFile) })
-            const resumeFirst = page === "resume" ? ["Download resume", "Read my resume"] : ["Read my resume", "Download resume"]
+            const on = (query: string, scope = "connect") => groupsFor({ scope }, query, { ...context, file: searchFile, page, wallet, touch }).flatMap((group) => group.rows.map((row) => row.title))
+            const expected = { ...(!onResume && readItem), ...items, ...(wallet && walletItem) }
+            const about = JSON.stringify({ path, wallet, touch, file: Boolean(searchFile) })
 
             expect(on("").slice().sort(), about).toEqual(Object.keys(expected).sort())
-            expect(on("").slice(0, 2), about).toEqual(resumeFirst)
+            expect(on("").slice(0, 2), about).toEqual(onResume ? ["Download resume", "LinkedIn"] : ["Read my resume", "Download resume"])
+            if (onResume) {
+              for (const query of ["", "Read my resume", "read", ...readItem["Read my resume"].split(" ")]) {
+                expect([...on(query), ...on(query, "")], `${about} ${query}`).not.toContain("Read my resume")
+              }
+            }
             for (const [title, words] of Object.entries(expected)) {
               for (const query of [title, title.toUpperCase(), ...words.split(" ")]) {
                 expect(

@@ -197,10 +197,17 @@ describe("Connect in Menu", () => {
     }
   })
 
-  it("puts the download first on the resume page", () => {
+  // Intent: "the resume page should exclude the read my resume in the command
+  // palette since you are already reading through my resume".
+  it("leaves Read my resume out on the resume page, and starts on the download", () => {
     cy.visit("/resume#connect")
 
-    titles().should("deep.eq", ["Download resume", "Read my resume", ...rows.slice(2)])
+    titles().should("deep.eq", rows.slice(1))
+    status().should("have.text", "Connect, 6 choices")
+    palette().find('[role="group"]').first().find("p").should("have.text", "Resume")
+    palette().find('[role="option"]').first().should("have.attr", "aria-selected", "true").and("have.attr", "download")
+    box().type("read")
+    palette().should("contain.text", "Nothing matches “read” here")
   })
 
   it("puts the picture and blurb above the rows on a phone, until words are typed", () => {
