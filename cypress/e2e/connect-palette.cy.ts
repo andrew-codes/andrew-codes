@@ -1,4 +1,4 @@
-import { setBrowserTextSize } from "../support/text"
+import { setBrowserTextSize, textLines } from "../support/text"
 import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
 
 const WALLET = "Add my card to Apple Wallet"
@@ -433,6 +433,38 @@ describe("Connect in Menu", () => {
           expect(shown.scrollHeight, "nothing cut off below").to.be.at.most(shown.clientHeight)
         })
     }
+
+    // Intent: "the chip that leaves Connect and the Filter links placeholder can both be read".
+    it("shows the chip and the box's placeholder whole on a 320px screen at 48px text", () => {
+      setBrowserTextSize(48)
+      cy.viewport(320, 690)
+      visitAs("/#connect", IPHONE)
+
+      cy.get("html").should("have.css", "font-size", "48px")
+      expectWhole(() => chip().find("span"))
+      chip()
+        .find("span")
+        .should(([label]) => expect(textLines(label), "lines of the chip").to.have.length(1))
+      box()
+        .should("be.visible")
+        .and(([shown]) => {
+          const input = shown as HTMLInputElement
+          const { font, paddingLeft, paddingRight } = input.ownerDocument.defaultView!.getComputedStyle(input)
+          const { left, right, width } = input.getBoundingClientRect()
+          const pen = input.ownerDocument.createElement("canvas").getContext("2d")!
+          pen.font = font
+          expect(left).to.be.at.least(0)
+          expect(right).to.be.at.most(320)
+          expect(pen.measureText(input.placeholder).width, "nothing cut off the placeholder").to.be.at.most(width - parseFloat(paddingLeft) - parseFloat(paddingRight))
+        })
+      // The longest of the other steps' chips, which wraps and leaves Close beside it.
+      box().type("{esc}", { force: true })
+      box().type("@", { force: true })
+      expectWhole(() => palette().find('button[aria-label="Leave Recommendations"] span'))
+      palette()
+        .find('button[aria-label="Close"]')
+        .should(([close]) => expect(close.getBoundingClientRect().left).to.be.at.least(close.parentElement!.querySelector('button[aria-label^="Leave"]')!.getBoundingClientRect().right))
+    })
 
     it("shows every row's second line whole on a 320px screen at 48px text", () => {
       setBrowserTextSize(48)

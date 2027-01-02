@@ -337,7 +337,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
           placeholder={description.placeholder}
           value={query}
           onChange={(event) => type(event.currentTarget.value)}
-          sx={styles.input}
+          sx={[styles.input, steps.length > 1 && styles.inputInStep]}
         />
         <Box component="button" type="button" sx={styles.plainButton} aria-label="Close" onClick={closePalette}>
           <CloseIcon aria-hidden />

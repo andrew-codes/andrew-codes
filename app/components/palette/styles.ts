@@ -80,13 +80,17 @@ const box = {
 // A 280px screen, or a wider one with large text: the scope chip leaves the box little room.
 const cramped = "@container (max-width: 17rem)"
 
+// Large text on a phone: the chip and the box no longer fit side by side, so the box goes under the chip and Close.
+// Just below what a 280px screen has at the usual text size.
+const stacked = "@container (max-width: 14.4rem)"
+
 // A phone's palette, at any text size: the box inside it is this wide or less.
 const phone = "@container (max-width: 36rem)"
 
 const searchIcon = { display: "flex" } as const
 const searchIconInStep = { [cramped]: { display: "none" } } as const
 
-const top = { containerType: "inline-size", display: "flex", alignItems: "center", gap: 1, pl: 2, pr: 0.75, minHeight: 60, borderBottom: line, flexShrink: 0, color: soft }
+const top = { containerType: "inline-size", display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 1, pl: 2, pr: 0.75, minHeight: 60, borderBottom: line, flexShrink: 0, color: soft }
 
 const input = {
   flex: 1,
@@ -109,6 +113,11 @@ const input = {
   "&::placeholder": { color: soft, opacity: 1 },
 } as const
 
+// One line cannot wrap, so its text stops growing where "Filter links" fills it.
+const inputInStep = {
+  [stacked]: { order: 1, flexBasis: "100%", height: "max(56px, 1.4em)", ml: "-10px", mr: 0, mb: 0.5, fontSize: "min(max(16px, 1.125rem), 20cqi)" },
+} as const
+
 const chip = {
   ...plainButton,
   ...brightFocusRing,
@@ -125,6 +134,8 @@ const chip = {
   whiteSpace: "nowrap",
   [touchScreen]: { minHeight: 44 },
   [cramped]: { maxWidth: "34%" },
+  // All the room that the gap and Close, which grows with the text, leave.
+  [stacked]: { maxWidth: "calc(100% - 8px - max(44px, 1rem))", my: 1, mr: "auto", fontSize: "min(0.875rem, 14.5cqi)", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left" },
 } as const
 
 const middle = { display: "flex", minHeight: 0, flex: "1 1 auto" }
@@ -316,6 +327,7 @@ export {
   highlightText,
   highlights,
   input,
+  inputInStep,
   into,
   intro,
   kbd,
