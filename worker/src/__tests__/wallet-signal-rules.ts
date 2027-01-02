@@ -467,7 +467,7 @@ const events: Event[] = [
 
 const readState = async () => ((await (await request("GET", "/wallet/status")).json()) as { state: string }).state
 
-beforeAll(async () => {
+const openDatabase = async () => {
   folder = await mkdtemp(join(tmpdir(), "wallet-signal-rules-"))
   const served = resolve("app/public", walletCard.path.slice(1))
   const manifest = JSON.parse(execFileSync("unzip", ["-p", served, "manifest.json"]).toString())
@@ -491,17 +491,22 @@ beforeAll(async () => {
   database = new DatabaseSync(":memory:")
   database.function("unixepoch", () => NOW)
   database.function("date", { varargs: true }, () => "2026-12-31")
+  statements.clear()
   for (const statement of await readMigrations()) database.exec(statement)
-})
-afterAll(async () => {
+}
+const closeDatabase = async () => {
   vi.restoreAllMocks()
   database.close()
   await rm(folder, { recursive: true })
-})
+}
 
 // Each search has a test file of its own, because Vitest runs files side by side
-// and the tests of one file in turn.
+// and the tests of one file in turn. Two files can share this module, so each
+// asks for a database of its own.
 const testRules = (search: "rules 1 to 4" | "rules 1 to 5, with repeats") => {
+  beforeAll(openDatabase)
+  afterAll(closeDatabase)
+
   it(`hold from every state that deploys, checks, phones and failures can reach: ${search}`, async () => {
     withRepeats = search === "rules 1 to 5, with repeats"
     const deepest = withRepeats ? DEPTH_WITH_REPEATS : DEPTH

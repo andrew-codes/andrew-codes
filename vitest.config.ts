@@ -1,14 +1,16 @@
+import { resolve } from "node:path"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vitest/config"
 import { BaseSequencer, type TestSpecification } from "vitest/node"
 
-// The Wallet signal tests take the longest. They start first, so that the run
-// does not end with waiting for one of them. Vitest itself goes by how long each
-// file took last time, which CI does not know, or by the size of the file.
+// The test files that take the longest. CI starts them first, so that its run does
+// not end with waiting for one of them. It keeps no times of earlier runs, and
+// Vitest then goes by the size of a file, which is small for two of these.
+const SLOWEST = ["wallet-signal", "wallet-signal-rules-with-repeats", "wallet-signal-rules-1-to-4"].map((name) => resolve(import.meta.dirname, `worker/src/__tests__/${name}.test.ts`))
 class SlowestFirst extends BaseSequencer {
   async sort(files: TestSpecification[]) {
     const sorted = await super.sort(files)
-    const isSlow = ({ moduleId }: TestSpecification) => moduleId.includes("/wallet-signal")
+    const isSlow = ({ moduleId }: TestSpecification) => SLOWEST.includes(moduleId)
     return [...sorted.filter(isSlow), ...sorted.filter((file) => !isSlow(file))]
   }
 }
@@ -27,6 +29,7 @@ export default defineConfig({
     // for a test and 10 for a hook, also fail sound tests on a busy computer.
     testTimeout: 120_000,
     hookTimeout: 120_000,
-    sequence: { sequencer: SlowestFirst },
+    // Elsewhere Vitest knows the last run, and starts with what failed then.
+    sequence: process.env.CI ? { sequencer: SlowestFirst } : {},
   },
 })
