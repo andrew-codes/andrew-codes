@@ -1,16 +1,9 @@
 import { useLayoutEffect } from "react"
 import { useLocation } from "react-router"
+import { readFragment } from "../libs/fragment"
 
 // The history entry the browser made last, and where it put the page for it.
 let made: { key: string; scrollY?: number } | undefined
-
-const namesElement = (hash: string) => {
-  try {
-    return document.getElementById(decodeURIComponent(hash.slice(1))) !== null
-  } catch {
-    return false
-  }
-}
 
 // React Router remembers how far each history entry was scrolled by the key in
 // its state. When only the # part of the address changes outside the router, by
@@ -56,7 +49,7 @@ const HashScroll = () => {
 
   useLayoutEffect(() => {
     if (made?.key === location.key) {
-      if (!namesElement(location.hash)) window.scrollTo({ top: made.scrollY, behavior: "instant" })
+      if (!document.getElementById(readFragment(location.hash))) window.scrollTo({ top: made.scrollY, behavior: "instant" })
       made = undefined
     }
     // For the next location, this runs before the router scrolls.

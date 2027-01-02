@@ -17,6 +17,7 @@ import { STICKY_HEADER_HEIGHT } from "../components/StickyHeader"
 import { getSocialLink, profile } from "../data/profile"
 import { resume } from "../data/resume"
 import { markdownPaths } from "../libs/agent/markdown-paths"
+import { readFragment } from "../libs/fragment"
 import { buildMeta } from "../libs/meta"
 import { toWords } from "../libs/palette/search"
 import { resumeHref } from "../libs/resume"
@@ -32,10 +33,10 @@ const meta: MetaFunction = () =>
   })
 
 const view = buildResumeView(resume)
-const entryHashes = new Set(
+const entryIds = new Set(
   Object.values(view)
     .flat()
-    .map(({ id }) => `#${id}`),
+    .map(({ id }) => id),
 )
 
 const soft = "#9e9b91"
@@ -155,7 +156,7 @@ const columns = { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", 
 const Entries = ({ found, words, here }: { found: ResumeView; words: string[]; here: string }) => {
   const text = (value: string) => <Marked text={value} words={words} />
   // Where a result of Menu's Search resume leads, ringed on arrival.
-  const entry = (id: string) => ({ id, "data-entry": "", "data-here": here === `#${id}` || undefined })
+  const entry = (id: string) => ({ id, "data-entry": "", "data-here": here === id || undefined })
 
   return (
     <>
@@ -242,19 +243,22 @@ const Entries = ({ found, words, here }: { found: ResumeView; words: string[]; h
 const ResumeRoute = () => {
   const location = useLocation()
   const hydrated = useHydrated()
-  // A # that names no entry, such as #connect, goes on with the same visit.
-  const [visit, setVisit] = useState(location.key)
-  if (visit !== location.key && (location.hash === "" || entryHashes.has(location.hash))) setVisit(location.key)
-  // Kept with the visit it was typed on: a choice in Menu that leads here again shows the whole resume.
-  const [typed, setTyped] = useState({ key: visit, query: "" })
-  const query = typed.key === visit ? typed.query : ""
+  const target = readFragment(location.hash)
+  // Kept with the visit it was typed on, for Back: a choice in Menu that leads here again shows the whole resume.
+  const [searches, setSearches] = useState<{ visit: string; queries: Record<string, string> }>({ visit: location.key, queries: { [location.key]: "" } })
+  if (searches.visit !== location.key) {
+    // A # that names no entry, such as #connect, goes on with the search.
+    const goesOn = target !== "" && !entryIds.has(target)
+    setSearches({ visit: location.key, queries: { [location.key]: goesOn ? searches.queries[searches.visit] : "", ...searches.queries } })
+  }
+  const query = searches.queries[location.key] ?? ""
   const words = toWords(query)
   const found = searchResume(view, query)
   const count = describeFound(found)
   const results = useRef<HTMLElement>(null)
 
   const search = (next: string) => {
-    setTyped({ key: visit, query: next })
+    setSearches({ visit: location.key, queries: { ...searches.queries, [location.key]: next } })
     // With the search bar stuck, the first thing found would be above the window.
     const { top } = results.current!.getBoundingClientRect()
     if (top < STICKY_HEADER_HEIGHT) window.scrollBy({ top: top - STICKY_HEADER_HEIGHT, behavior: "instant" })
@@ -287,7 +291,7 @@ const ResumeRoute = () => {
             {words.length === 0 ? "" : count ? `Found ${count}` : `Nothing in the resume matches “${query.trim()}”.`}
           </Box>
           <Contact />
-          <Entries found={found} words={words} here={hydrated ? location.hash : ""} />
+          <Entries found={found} words={words} here={hydrated ? target : ""} />
         </Stack>
       </Box>
     </Stack>

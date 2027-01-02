@@ -14,6 +14,7 @@ describe("changing only the # part of the address", () => {
   // comes from outside the page, and that hides the fault.
   const changeTo = (part: string) => cy.window().then((page) => page.setTimeout(`location.hash = "${part}"`))
   const expectAt = (top: number) => cy.window().should((page) => expect(page.scrollY, "scrolled to").to.be.closeTo(top, 1))
+  const search = () => cy.get("[data-resume-tools] input")
   // The router marks the role it has gone to. Before that, the browser alone has scrolled.
   const expectBelowBars = (id: string) =>
     cy.get(`[id="${id}"][data-here]`).should(([role]) => {
@@ -34,10 +35,12 @@ describe("changing only the # part of the address", () => {
       expectBelowBars(role)
     }
 
-    cy.get("[data-resume-tools] input").type("rovo")
-    cy.get(`[id="${roles[0]}"]`).should("not.exist")
-    changeTo(roles[0])
-    expectBelowBars(roles[0])
+    for (const spelling of [roles[0], roles[0].replace("m", "%6D")]) {
+      search().type("rovo")
+      cy.get(`[id="${roles[0]}"]`).should("not.exist")
+      changeTo(spelling)
+      expectBelowBars(roles[0])
+    }
   })
 
   it("goes back and forward to where each part was left", () => {
@@ -68,14 +71,27 @@ describe("changing only the # part of the address", () => {
     }
   })
 
-  it("keeps the resume search for #connect, which names no part of the page", () => {
-    cy.get("[data-resume-tools] input").type("rovo")
+  it("keeps the resume search for a # that names no part of the page, also on the way back", () => {
+    search().type("rovo")
     for (const _ of ["first", "second"]) {
       changeTo("connect")
       cy.get("#command-palette").should("be.visible")
       cy.get('#command-palette button[aria-label="Close"]').click()
       cy.get("#command-palette").should("not.be.visible")
-      cy.get("[data-resume-tools] input").should("have.value", "rovo")
+      search().should("have.value", "rovo")
+    }
+    changeTo("no-such-part")
+    cy.location("hash").should("eq", "#no-such-part")
+    search().should("have.value", "rovo")
+
+    changeTo(roles[0])
+    expectBelowBars(roles[0])
+    search().should("have.value", "")
+    // Closing Connect took #connect off the address.
+    for (const part of ["#no-such-part", ""]) {
+      cy.window().then((page) => page.history.back())
+      cy.location("hash").should("eq", part)
+      search().should("have.value", "rovo")
     }
   })
 })
