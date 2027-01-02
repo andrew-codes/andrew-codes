@@ -3,7 +3,7 @@ import { contactCard, getSocialLink, profile } from "../../data/profile"
 import { walletCard } from "../../data/wallet-card"
 import { tryFormatDate } from "../utils"
 import { resumeHref } from "../resume"
-import { postAddress, sharePlaces, type SharedPost } from "../share"
+import { postAddress, recommendationAddress, sharePlaces, type SharedPost } from "../share"
 import { find, score, toWords, type Fields } from "./search"
 import type { WalletDevice } from "../wallet-device"
 import type { SearchFile, SearchPost, SearchRecommendation } from "./types"
@@ -52,7 +52,7 @@ type PageKind = "posts" | "recommendations" | "resume"
 
 // `post` is the post being read, and `shareSheet` says that a touch screen has a share sheet of its own.
 // `wallet` is set on a device that can add the Wallet card.
-type Context = { file: SearchFile | undefined; touch: boolean; shortcutName: string; siteUrl: string; page?: PageKind; post?: SharedPost; shareSheet?: boolean; wallet?: WalletDevice }
+type Context = { file: SearchFile | undefined; touch: boolean; shortcutName: string; page?: PageKind; post?: SharedPost; shareSheet?: boolean; wallet?: WalletDevice }
 
 const row = (entry: Omit<Row, "fields"> & { keywords?: string; fields?: Fields }): Row => {
   const { keywords = "", fields, ...rest } = entry
@@ -331,7 +331,7 @@ const listStep = (query: string, name: string, rows: readonly Row[]): Group => {
 }
 
 const stepGroups = ({ scope }: Step, query: string, context: Context): Group[] => {
-  const { file, touch, shortcutName, siteUrl, page, post, shareSheet, wallet } = context
+  const { file, touch, shortcutName, page, post, shareSheet, wallet } = context
   const typed = toWords(query).length > 0
   const [kind, id] = scope.split(":")
   switch (kind) {
@@ -366,11 +366,9 @@ const stepGroups = ({ scope }: Step, query: string, context: Context): Group[] =
   }
   const item = kind === "post" ? file.posts.find((post) => post.slug === id) : file.recommendations.find((recommendation) => recommendation.id === id)
   if (!item) return []
-  const path = kind === "post" ? `/posts/${id}` : `/recommendations#${id}`
-  const opens = kind === "post" ? path : openRecommendation(id)
   const actions = [
-    row({ key: "open", icon: "open", title: kind === "post" ? "Open post" : "Open recommendation", href: opens }),
-    row({ key: "copy", icon: "copy", title: "Copy link", copy: kind === "post" ? postAddress(id) : new URL(path, siteUrl).href }),
+    row({ key: "open", icon: "open", title: kind === "post" ? "Open post" : "Open recommendation", href: kind === "post" ? `/posts/${id}` : openRecommendation(id) }),
+    row({ key: "copy", icon: "copy", title: "Copy link", copy: kind === "post" ? postAddress(id) : recommendationAddress(id) }),
   ]
   const groups = [listStep(query, "title" in item && "slug" in item ? item.title : (item as SearchRecommendation).name, actions)]
   if ("slug" in item) {

@@ -31,7 +31,7 @@ const cases = Object.entries(platforms).flatMap(([platform, token]) =>
   ),
 )
 
-const context: Context = { file: undefined, touch: false, shortcutName: "Ctrl K", siteUrl: "https://andrew.codes" }
+const context: Context = { file: undefined, touch: false, shortcutName: "Ctrl K" }
 const rowsFor = (scope: string, query: string, wallet: Context["wallet"]) => groupsFor({ scope }, query, { ...context, wallet }).flatMap((group) => group.rows)
 
 describe("walletDevice", () => {

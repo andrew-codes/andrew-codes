@@ -5,7 +5,7 @@ import Box from "@mui/joy/Box"
 import posthog from "posthog-js"
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react"
 import { Link as RemixLink, useLocation, useMatches } from "react-router"
-import { contactCard, profile } from "../../data/profile"
+import { contactCard } from "../../data/profile"
 import { walletCard } from "../../data/wallet-card"
 import { describeStep, groupsFor, listsWallet, needsFile, pageKind, previewOf, type PageKind, type Row } from "../../libs/palette/model"
 import { mark, snippet, toWords } from "../../libs/palette/search"
@@ -89,7 +89,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
 
   const step = steps[steps.length - 1]
   const words = toWords(query)
-  const groups = groupsFor(step, query, { file, touch, shortcutName, siteUrl: profile.url, page, post, shareSheet, wallet })
+  const groups = groupsFor(step, query, { file, touch, shortcutName, page, post, shareSheet, wallet })
   const rows = groups.flatMap((group) => group.rows)
   const at = Math.min(selected, Math.max(0, rows.length - 1))
   const current = rows[at]
@@ -521,7 +521,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
 // What the prerendered page holds: the main pages as plain links, so Menu works
 // before the page's scripts have run. On a post, the places to share it come first.
 const PlainMenu = ({ onCard, post }: { onCard: boolean; post: SharedPost | undefined }) => {
-  const context = { file: undefined, touch: false, shortcutName: "", siteUrl: profile.url }
+  const context = { file: undefined, touch: false, shortcutName: "" }
   const pages = { name: post ? "Menu" : "", rows: groupsFor({ scope: "" }, "", context)[0].rows }
   // Only links work without scripts, so Copy link is left out.
   const places = post ? [{ name: "Share this post to", rows: groupsFor({ scope: "share" }, "", { ...context, post })[0].rows.filter((row) => row.href) }] : []
