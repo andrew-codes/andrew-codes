@@ -134,8 +134,8 @@ const listsWallet = (rows: readonly Row[]) => rows.some((entry) => entry.key ===
 const readRow = row({ key: "k-read", icon: "resume", title: "Read my resume", href: "/resume", sub: "Opens on this site", keywords: "cv online page experience" })
 const downloadRow = row({ key: "k-download", icon: "download", title: "Download resume", href: resumeHref, document: true, download: true, sub: "Saves the PDF", keywords: "cv pdf save print file" })
 
-// Reading comes first, except on the resume page, which is being read already.
-const resumeChoices = (page: PageKind | undefined): Row[] => (page === "resume" ? [downloadRow, readRow] : [readRow, downloadRow])
+// The resume page is being read already, so there only the download is offered.
+const resumeChoices = (page: PageKind | undefined): Row[] => (page === "resume" ? [downloadRow] : [readRow, downloadRow])
 
 const contactRows = (wallet: WalletDevice | undefined): Row[] => [saveContactRow, ...walletRows(wallet), contactCardRow]
 
