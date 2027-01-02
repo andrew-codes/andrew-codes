@@ -14,7 +14,11 @@ export const contrast = (one: Color, other: Color) => {
 type Layer = { color: Color; alpha: number }
 
 const layer = (color: string): Layer => {
-  const parts = color.match(/^rgba?\((.+)\)$/)?.[1].split(/[\s,/]+/).map(Number) ?? []
+  const parts =
+    color
+      .match(/^rgba?\((.+)\)$/)?.[1]
+      .split(/[\s,/]+/)
+      .map(Number) ?? []
   if (parts.length < 3 || parts.some(Number.isNaN)) throw new Error(`Not a color this can read: "${color}"`)
   const [red, green, blue, alpha = 1] = parts
   return { color: [red, green, blue], alpha }

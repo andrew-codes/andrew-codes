@@ -1,9 +1,13 @@
 {
   "compilerOptions": {
     "target": "ES2019",
-    "lib": ["ES2019", "DOM"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
     "types": ["cypress"],
-    "isolatedModules": false
+    "isolatedModules": false,
+    "noEmit": true,
+    "moduleDetection": "force"
   },
   "include": ["**/*.ts"]
 }

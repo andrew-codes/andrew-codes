@@ -21,7 +21,11 @@ describe("sharing a post", () => {
 
     chip().should("be.visible")
     titles().should("deep.eq", ["Copy link", ...places])
-    palette().contains("a", "LinkedIn").should("have.attr", "href", `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(address)}`).and("have.attr", "target", "_blank").and("have.attr", "rel", "noopener noreferrer")
+    palette()
+      .contains("a", "LinkedIn")
+      .should("have.attr", "href", `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(address)}`)
+      .and("have.attr", "target", "_blank")
+      .and("have.attr", "rel", "noopener noreferrer")
     palette().contains("a", "Email").should("not.have.attr", "target")
     box().type("{backspace}")
     chip().should("not.exist")

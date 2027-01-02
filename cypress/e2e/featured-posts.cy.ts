@@ -7,7 +7,13 @@ const shownTitles = () =>
 
 // The markdown version of home lists every post the section picks from, newest first.
 const eligibleTitles = () =>
-  cy.request("/index.md").then(({ body }) => [...String(body).split("## Featured posts")[1].matchAll(/^- \[(.+?)\]\(/gm)].map(([, title]) => title))
+  cy.request("/index.md").then(({ body }) =>
+    [
+      ...String(body)
+        .split("## Featured posts")[1]
+        .matchAll(/^- \[(.+?)\]\(/gm),
+    ].map(([, title]) => title),
+  )
 
 // Makes the first draw take the oldest post, which the prerendered page does not show.
 const drawLast = { onBeforeLoad: (win: Cypress.AUTWindow) => cy.stub(win.Math, "random").returns(0.999) }
@@ -45,7 +51,9 @@ describe("featured posts on home", () => {
       cy.get("[data-sticky-header][data-shown] a[href='/']").click()
       cy.location("pathname").should("eq", "/")
 
-      shownTitles().should("have.length", Math.min(3, eligible.length)).and("include", eligible[eligible.length - 1])
+      shownTitles()
+        .should("have.length", Math.min(3, eligible.length))
+        .and("include", eligible[eligible.length - 1])
     })
   })
 

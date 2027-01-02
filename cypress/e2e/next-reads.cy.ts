@@ -4,7 +4,10 @@ import { drawnTexts, enlargeText } from "../support/text"
 
 const section = () => cy.get('section[aria-labelledby="read-next"]')
 
-const boxes = () => section().find(".MuiCard-root").then(($cards) => $cards.toArray().map((card) => card.getBoundingClientRect()))
+const boxes = () =>
+  section()
+    .find(".MuiCard-root")
+    .then(($cards) => $cards.toArray().map((card) => card.getBoundingClientRect()))
 
 const postPaths = () =>
   cy.request("/sitemap.xml").then((response) => {
@@ -70,7 +73,6 @@ describe("the end of a post", () => {
     section().contains("a", "All posts").click()
     cy.location("pathname").should("eq", "/posts")
   })
-
   ;[
     { width: 390, columns: 1 },
     { width: 599, columns: 1 },

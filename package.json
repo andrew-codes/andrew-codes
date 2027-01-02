@@ -14,7 +14,7 @@
     "build": "yarn react-router build",
     "test": "vitest run",
     "lint": "eslint .",
-    "typecheck": "react-router typegen && tsc --noEmit",
+    "typecheck": "react-router typegen && tsc --noEmit && tsc -p cypress/tsconfig.json",
     "cy:open": "cypress open",
     "cy:run": "cypress run",
     "e2e:serve": "serve build/client -l ${PORT:-4173}",

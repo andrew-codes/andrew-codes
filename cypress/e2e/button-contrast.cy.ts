@@ -87,7 +87,7 @@ describe("the focus ring of Leave Connect has at least 3:1 contrast", { browser:
     cy.contains("a", "Connect / Resume").click()
     cy.focused().should("have.attr", "placeholder", "Filter links")
     pressShiftTab()
-    cy.focused<HTMLElement>()
+    cy.focused()
       .should("have.attr", "aria-label", "Leave Connect")
       .then(async ([button]) => {
         await startForcing()

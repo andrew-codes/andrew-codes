@@ -435,7 +435,7 @@ describe("LinkedIn profile of each author", () => {
             // As a link to the card does, which leaves the author's line where it rests. Cypress's own command puts the card under the header.
             .then(([card]) => card.scrollIntoView({ behavior: "instant" }))
             .should(($card) => {
-              const [link] = $card.find<HTMLElement>(profileLink)
+              const [link] = $card.find(profileLink)
               const box = link.getBoundingClientRect()
               expect(box.width, `width of the link of ${id}`).to.be.at.least(44)
               expect(box.height, `height of the link of ${id}`).to.be.at.least(44)
@@ -452,7 +452,7 @@ describe("LinkedIn profile of each author", () => {
                 expect(link.contains(pressed), `${x}, ${y} from the middle of the link of ${id} presses the link`).to.equal(true)
               }
               // The square is as far as it can be pressed, so no words may lie under it.
-              for (const words of $card.find<HTMLElement>("h3, .MuiChip-root, .MuiTypography-body-sm, .MuiTypography-body-md")) {
+              for (const words of $card.find("h3, .MuiChip-root, .MuiTypography-body-sm, .MuiTypography-body-md")) {
                 for (const line of textLines(words)) {
                   const under = line.left < box.right && line.right > box.left && line.top < box.bottom && line.bottom > box.top
                   expect(under, `"${words.textContent!.slice(0, 20)}" under the link of ${id}`).to.equal(false)

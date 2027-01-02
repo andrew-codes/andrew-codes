@@ -39,7 +39,9 @@ const visitWithTextSize = (post: string, textSize: number, width: number) => {
   cy.visit(`/posts/${post}`)
   setBrowserTextSize(textSize)
   // A tag's text is 0.875rem.
-  cy.get("article header ul a").first().should("have.css", "font-size", `${textSize * 0.875}px`)
+  cy.get("article header ul a")
+    .first()
+    .should("have.css", "font-size", `${textSize * 0.875}px`)
   cy.document().its("fonts.status").should("equal", "loaded")
 }
 
@@ -455,12 +457,14 @@ describe("posts", () => {
     it("prints the header in colors that can be read on white", () => {
       cy.visit("/posts/devtools-declared")
       cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "print" } }))
-      cy.get("article header").find("h2, time, time + span, ul a").should((texts) => {
-        expect(texts.length, "texts").to.be.above(3)
-        for (const text of texts.toArray()) {
-          expect(printedContrast(text), text.textContent!).to.be.at.least(4.5)
-        }
-      })
+      cy.get("article header")
+        .find("h2, time, time + span, ul a")
+        .should((texts) => {
+          expect(texts.length, "texts").to.be.above(3)
+          for (const text of texts.toArray()) {
+            expect(printedContrast(text), text.textContent!).to.be.at.least(4.5)
+          }
+        })
     })
   })
 

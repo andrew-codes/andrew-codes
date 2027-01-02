@@ -35,7 +35,7 @@ describe("recommendations with text enlarged to 200%", () => {
           expect($link, "View All links").to.have.length(hasLink ? 1 : 0)
           $link.each((_, link) => expectOnScreen(link, "the View All link"))
 
-          const $cards = $section.find<HTMLElement>(".MuiCard-root")
+          const $cards = $section.find(".MuiCard-root")
           expect($cards, "cards").not.to.have.length(0)
           $cards.each((index, card) => {
             const $name = Cypress.$(card).find("h3")

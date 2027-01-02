@@ -50,9 +50,11 @@ describe("markdown twins", () => {
   })
 
   it("serves tags, the posts index, the home page and recommendations as markdown", () => {
-    cy.request("/tags/home-assistant.md").its("body").should("contain", "# Posts tagged \"Home Assistant\"")
+    cy.request("/tags/home-assistant.md").its("body").should("contain", '# Posts tagged "Home Assistant"')
     cy.request("/posts.md").its("body").should("contain", "# Posts by Andrew Smith")
-    cy.request("/index.md").its("body").should("match", /^# Andrew Smith\n/)
+    cy.request("/index.md")
+      .its("body")
+      .should("match", /^# Andrew Smith\n/)
     cy.request("/recommendations.md").then((response) => {
       expect(response.body).to.contain("## Denise Architetto")
       expect(response.body).to.contain("Microsoft")
