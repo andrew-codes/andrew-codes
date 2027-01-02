@@ -18,7 +18,7 @@ import { startWalletWorker, type WalletWorker } from "./wallet-harness"
 //
 // The real scheduled handler runs in Cloudflare's own runtime against a local
 // D1 database and the card the site serves. Only Apple is a stand-in, reached
-// through a Worker bound where the certificate is, because its failures cannot
+// through a module bound where the certificate is, because its failures cannot
 // be caused on demand. The answers are typed from Apple's documentation:
 // https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns
 

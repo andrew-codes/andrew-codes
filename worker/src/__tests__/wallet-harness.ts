@@ -1,7 +1,6 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { vi } from "vitest"
 import { createTestHarness, unstable_readConfig, unstable_splitSqlQuery } from "wrangler"
 import { walletCard } from "../../../app/data/wallet-card"
 import type { WalletEnv } from "../wallet"
@@ -12,10 +11,6 @@ import type { WalletEnv } from "../wallet"
 // tests need no build of the site.
 
 const root = resolve(__dirname, "../../..")
-
-// Publishing a card starts the local server again, which takes seconds on a busy
-// machine. A test cut off while it starts also fails every test after it.
-vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 
 type Registration = { device_id: string; push_token: string }
 type Totals = { phones: number; day: string; written: number }
@@ -33,25 +28,29 @@ const readMigrations = async () => {
 // it at once leaves no time for that.
 const readAtOnce = async (answer: Response) => new Response(answer.body && (await answer.arrayBuffer()), answer)
 
-// "apple" names a Worker that answers in place of the certificate binding.
+// "apple" names a module that answers in place of the certificate binding. It is
+// a second entrypoint of the one Worker, because the local server starts again
+// for each Worker whenever a card is published.
 const startWalletWorker = async ({ apple }: { apple?: string } = {}) => {
   const assets = await mkdtemp(join(tmpdir(), "wallet-assets-"))
+  const source = join(root, "worker/src/index.ts")
+  const main = apple ? `${apple}.main.mjs` : source
+  if (apple) await writeFile(main, `export { default } from ${JSON.stringify(source)}\nexport { default as apple } from ${JSON.stringify(apple)}\n`)
   const { name, compatibility_date, compatibility_flags, d1_databases, ratelimits } = unstable_readConfig({ config: join(root, "wrangler.toml") })
   const options = () => ({
     workers: [
       {
         config: {
           name,
-          main: join(root, "worker/src/index.ts"),
+          main,
           compatibility_date,
           compatibility_flags,
           d1_databases,
           ratelimits,
           assets: { directory: assets, binding: "ASSETS" },
-          ...(apple && { services: [{ binding: "WALLET_SIGNAL", service: "apple" }] }),
+          ...(apple && { services: [{ binding: "WALLET_SIGNAL", service: name!, entrypoint: "apple" }] }),
         },
       },
-      ...(apple ? [{ config: { name: "apple", main: apple, compatibility_date } }] : []),
     ],
   })
 
@@ -89,7 +88,9 @@ const startWalletWorker = async ({ apple }: { apple?: string } = {}) => {
     setState: async (registrations: readonly Registration[], { day, written }: Omit<Totals, "phones">) => {
       await env.WALLET_DB.batch([
         env.WALLET_DB.prepare("DELETE FROM registrations").bind(),
-        ...registrations.map((row) => env.WALLET_DB.prepare("INSERT INTO registrations (device_id, push_token, generation) VALUES (?1, ?2, hex(randomblob(16)))").bind(row.device_id, row.push_token)),
+        env.WALLET_DB.prepare("INSERT INTO registrations (device_id, push_token, generation) SELECT value ->> 'device_id', value ->> 'push_token', hex(randomblob(16)) FROM json_each(?1)").bind(
+          JSON.stringify(registrations),
+        ),
         env.WALLET_DB.prepare("UPDATE registration_totals SET day = ?1, written = ?2").bind(day, written),
       ])
     },
