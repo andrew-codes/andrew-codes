@@ -28,7 +28,7 @@ const pageLastmod: Readonly<Record<string, PageLastmod>> = {
   "/resume": {
     lastmod: "2027-01-01",
     sources: ["app/routes/resume.tsx", "app/components/SearchField.tsx", "app/libs/resume-view.ts", "app/data/resume.ts", "app/data/profile.ts", "app/components/PageHeader.tsx"],
-    hash: "b3ab83984a8fa3fcd269f413f2e831bba983ead048274ec6b7ccb79158b86501",
+    hash: "03c64440d052589b9f17e842ebdb10213a49d962d3708ae848f9bf2d7c702eaf",
   },
   "/privacy": {
     lastmod: "2027-01-01",

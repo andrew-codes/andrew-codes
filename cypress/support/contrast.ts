@@ -29,3 +29,6 @@ export const textContrast = (element: Element) => {
   const behind = fills.reduceRight(paint, [255, 255, 255] as Color)
   return contrast(paint(behind, layer(getComputedStyle(element).color)), behind)
 }
+
+// For a color as the browser computes it, such as "rgb(74, 73, 67)".
+export const contrastOnWhite = (color: string) => contrast(color.match(/[\d.]+/g)!.slice(0, 3).map(Number) as Color, [255, 255, 255])
