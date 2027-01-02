@@ -23,7 +23,7 @@ const menuAddress = (index: number) => {
 
 // The links that the home page's cards are, each with the name it gives its card.
 const Home = createRoutesStub([{ id: "home", path: "/", Component: HomeRoute }])
-const home = renderToStaticMarkup(<Home hydrationData={{ loaderData: { home: { posts: [], profilePage: {} } } }} />)
+const home = renderToStaticMarkup(<Home hydrationData={{ loaderData: { home: { posts: [], featured: [], profilePage: {} } } }} />)
 const homeLinks = Array.from(home.matchAll(/<a [^>]*data-card-link[^>]*href="([^"]+)"[^>]*><span[^>]*>([^<]+?)(?:<!-- -->)?’s recommendation<\/span>/g), ([, href, name]) => ({ name, href }))
 
 describe("a recommendation's published addresses", () => {
