@@ -4,7 +4,9 @@ import { buildResumeView, searchResume } from "../resume-view"
 
 // Rule: for any words typed, the resume page keeps exactly the roles, skill
 // groups, schools and other entries that hold every one of them, each word at
-// the start of a word. The expected answer comes from the resume data alone.
+// the start of a word. Staff and principal name one level of engineer, so either
+// one typed in full is held where the other is. The expected answer comes from
+// the resume data alone.
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 const month = (value: string) => (value === "present" ? "Present" : `${MONTHS[Number(value.slice(5)) - 1]} ${value.slice(0, 4)}`)
@@ -33,7 +35,8 @@ const startsAWordOf = (text: string, word: string) => {
   }
   return false
 }
-const holdsAll = (fields: string[], words: string[]) => words.every((word) => fields.some((field) => startsAWordOf(field, word)))
+const namesOf = (word: string) => (word === "staff" || word === "principal" ? ["staff", "principal"] : [word])
+const holdsAll = (fields: string[], words: string[]) => words.every((word) => namesOf(word).some((name) => fields.some((field) => startsAWordOf(field, name))))
 
 // A fixed seed, so that every run tries the same cases.
 const random = (seed: number) => () => {
@@ -55,7 +58,7 @@ describe("searching the resume", () => {
     const word = () => {
       const from = pick(vocabulary)
       const cut = 1 + Math.floor(next() * from.length)
-      const text = pick([from, from.slice(0, cut), from.slice(cut - 1), "xylophone", "c#", "react.js", "(", "2b+"])
+      const text = pick([from, from.slice(0, cut), from.slice(cut - 1), "xylophone", "c#", "react.js", "(", "2b+", "staff", "principal"])
       return pick([text, text.toUpperCase(), text.toLowerCase()])
     }
     let found = 0
@@ -74,6 +77,10 @@ describe("searching the resume", () => {
       else missed++
     }
     expect(Math.min(found, missed), "both answers were tried often").toBeGreaterThan(500)
+  })
+
+  it.each(["staff engineer", "principal engineer", "Staff", "principal eng"])("finds the same entries for either name of the level: %s", (query) => {
+    expect(ids(searchResume(view, query))).toEqual({ summary: ["summary"], experience: ["atlassian-2025-11", "microsoft-2020-12", "experience-2019-06"], community: [], skills: [], education: [] })
   })
 
   it("gives every entry an id of its own", () => {

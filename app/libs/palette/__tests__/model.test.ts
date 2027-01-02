@@ -234,6 +234,21 @@ describe("searching the whole site", () => {
     expect(titles(step("", query), group)).toContain(title)
   })
 
+  // Rule: staff and principal find each other's results in the resume alone.
+  it("takes staff and principal for each other in the resume, and nowhere else", () => {
+    const resumeTitles = ["Principal Software Engineer, Atlassian", "Staff-level Software Engineer, Microsoft", "Lead Front-End Engineer (Staff-level), Experience", "Summary"]
+
+    for (const word of ["staff", "principal"]) {
+      for (const query of [word, `${word} engineer`]) {
+        expect(titles(step("resume", query), "Resume"), query).toEqual(resumeTitles)
+        expect(step("", query)[0], query).toMatchObject({ name: "Resume", found: 4 })
+      }
+      for (const scope of ["posts", "recommendations"]) {
+        for (const row of step(scope, word).flatMap((group) => group.rows)) expect(row.fields.map(([text]) => text).join("\n"), `${word} in ${row.title}`).toMatch(new RegExp(`\\b${word}`, "i"))
+      }
+    }
+  })
+
   it("finds nothing for a word the site does not have", () => {
     expect(step("", "xylophone")).toEqual([])
   })

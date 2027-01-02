@@ -2,7 +2,7 @@ import CloseIcon from "@mui/icons-material/Close"
 import SearchIcon from "@mui/icons-material/Search"
 import Box from "@mui/joy/Box"
 import { useRef } from "react"
-import { mark } from "../libs/palette/search"
+import { mark, type Word } from "../libs/palette/search"
 import useHydrated from "../libs/use-hydrated"
 
 // A search inside one page: the field, and the marks on what it found. The page does the matching.
@@ -10,7 +10,7 @@ import useHydrated from "../libs/use-hydrated"
 const soft = "#9e9b91"
 const bright = "#e2e0d8"
 
-const Marked = ({ text, words }: { text: string; words: string[] }) => (
+const Marked = ({ text, words }: { text: string; words: Word[] }) => (
   <>
     {mark(text, words).map(({ text: part, hit }, index) =>
       hit ? (

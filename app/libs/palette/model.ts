@@ -4,7 +4,7 @@ import { walletCard } from "../../data/wallet-card"
 import { tryFormatDate } from "../utils"
 import { resumeHref } from "../resume"
 import { postAddress, recommendationAddress, sharePlaces, type SharedPost } from "../share"
-import { find, score, toWords, type Fields } from "./search"
+import { find, resumeSynonyms, score, toWords, type Fields } from "./search"
 import type { WalletDevice } from "../wallet-device"
 import type { SearchFile, SearchPost, SearchRecommendation } from "./types"
 
@@ -40,6 +40,8 @@ type Row = {
   // In Connect every row's line wraps as far as it needs. With this set it does in a search too, where others are cut short.
   wholeSub?: boolean
   body?: string
+  // Words that find this row as each other.
+  synonyms?: readonly string[]
   fields: Fields
 }
 
@@ -228,6 +230,7 @@ const resumeRows = (file: SearchFile): Row[] =>
       href: `/resume#${entry.id}`,
       sub: entry.detail,
       body: entry.body,
+      synonyms: resumeSynonyms,
       fields: [
         [entry.title, 80],
         [entry.keywords, 40],
@@ -301,6 +304,7 @@ const firstStep = (page: PageKind | undefined, post: SharedPost | undefined): Gr
 
 const searchEverything = (query: string, { file, page, post, wallet }: Context): Group[] => {
   const words = toWords(query)
+  const best = ([{ fields, synonyms }]: Row[]) => score(fields, toWords(query, synonyms))
   const lists = [
     { scope: "", name: "Pages", rows: [...pages, ...morePages(file), contactCardRow] },
     { scope: "", name: "Commands", rows: [...commandsFor(post), ...walletRows(wallet)] },
@@ -311,7 +315,7 @@ const searchEverything = (query: string, { file, page, post, wallet }: Context):
     .map((list) => ({ ...list, rows: find(list.rows, query) }))
     .filter((list) => list.rows.length > 0)
     // The group with the best single match leads, so Enter opens what the words name.
-    .sort((a, b) => score(b.rows[0].fields, words) - score(a.rows[0].fields, words))
+    .sort((a, b) => best(b.rows) - best(a.rows))
   // On a page with a kind of its own, that kind leads instead, unless the words start the name of a page or command.
   const named = page && matched.find((list) => !list.scope && list.rows.some(startsName))
   if (named) named.rows.sort((a, b) => Number(startsName(b)) - Number(startsName(a)))

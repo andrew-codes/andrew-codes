@@ -20,7 +20,7 @@ import { resume } from "../data/resume"
 import { markdownPaths } from "../libs/agent/markdown-paths"
 import { readFragment } from "../libs/fragment"
 import { buildMeta } from "../libs/meta"
-import { toWords } from "../libs/palette/search"
+import { resumeSynonyms, toWords, type Word } from "../libs/palette/search"
 import { resumeHref } from "../libs/resume"
 import { buildResumeView, describeFound, searchResume, type ResumeView } from "../libs/resume-view"
 import useHydrated from "../libs/use-hydrated"
@@ -154,7 +154,7 @@ const ResumeSection = ({ title, shown, children }: PropsWithChildren<{ title: st
 
 const columns = { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "152px minmax(0, 1fr)" }, columnGap: 3 } as const
 
-const Entries = ({ found, words, here }: { found: ResumeView; words: string[]; here: string }) => {
+const Entries = ({ found, words, here }: { found: ResumeView; words: Word[]; here: string }) => {
   const text = (value: string) => <Marked text={value} words={words} />
   // Where a result of Menu's Search resume leads, ringed on arrival.
   const entry = (id: string) => ({ id, "data-entry": "", "data-here": here === id || undefined })
@@ -255,7 +255,7 @@ const ResumeRoute = () => {
   }
   const searched = typed.visits.includes(location.key)
   const query = searched ? typed.query : ""
-  const words = toWords(query)
+  const words = toWords(query, resumeSynonyms)
   const found = searchResume(view, query)
   const count = describeFound(found)
   const results = useRef<HTMLElement>(null)

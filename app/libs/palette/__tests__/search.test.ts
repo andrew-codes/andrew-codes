@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { find, mark, snippet, type Fields } from "../search"
+import { find, mark, snippet, toWords, type Fields } from "../search"
 
 // Intent: the site is searched by the words a visitor types, a title match
 // comes before a match in the text, and a result shows where the words are.
@@ -51,6 +51,15 @@ describe("mark", () => {
       { text: "st vs. ", hit: false },
       { text: "Mo", hit: true },
       { text: "cha", hit: false },
+    ])
+  })
+
+  it("marks the synonym that stands where the typed word does not", () => {
+    expect(mark("Principal Engineer", toWords("staff eng", ["staff", "principal"]))).toEqual([
+      { text: "Principal", hit: true },
+      { text: " ", hit: false },
+      { text: "Eng", hit: true },
+      { text: "ineer", hit: false },
     ])
   })
 })

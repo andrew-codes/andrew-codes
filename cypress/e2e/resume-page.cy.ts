@@ -99,6 +99,25 @@ describe("resume page", () => {
     search().parents(".ph-no-capture").should("exist")
   })
 
+  it("finds staff and principal roles for either word, and marks the one each role has, on the page and in Menu", () => {
+    const marked = ($marks: JQuery<HTMLElement>) => Array.from($marks, (mark) => mark.textContent)
+    cy.visit("/resume")
+
+    for (const query of ["staff engineer", "principal engineer"]) {
+      search().type(`{selectall}${query}`)
+      status().should("have.text", "Found the summary, 3 roles")
+      cy.get("article h3 mark").should(($marks) => expect(marked($marks)).to.deep.eq(["Principal", "Engineer", "Staff", "Engineer", "Engineer", "Staff"]))
+    }
+
+    openMenu()
+    options().contains("Search resume…").click()
+    for (const query of ["staff engineer", "principal engineer"]) {
+      box().type(`{selectall}${query}`)
+      options().should("have.length", 4)
+      options().find("span > span mark").should(($marks) => expect(marked($marks)).to.deep.eq(["Principal", "Engineer", "Staff", "Engineer", "Engineer", "Staff"]))
+    }
+  })
+
   it("links the button that stays in view to the served PDF, as a download", () => {
     cy.visit("/resume")
 
