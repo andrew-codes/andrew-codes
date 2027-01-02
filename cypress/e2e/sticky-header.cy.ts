@@ -106,23 +106,34 @@ describe("sticky header", () => {
   })
 
   // Intent: with reduced motion the bar appears without sliding.
-  it("slides in, unless motion is reduced", () => {
+  describe("motion", () => {
     const motion = (value: string) => cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { features: [{ name: "prefers-reduced-motion", value }] } }))
-    motion("no-preference")
-    cy.visit("/")
-    scrollTo(600)
-    bar().should("be.visible").and("have.css", "transition-duration", "0.18s, 0s")
-    motion("reduce")
-    bar().should("have.css", "transition-duration", "0s")
-    motion("")
+
+    // Also after a failure, so the tests that follow inherit neither reduced motion nor the no-preference set before it.
+    afterEach(() => motion(""))
+
+    it("slides in, unless motion is reduced", () => {
+      motion("no-preference")
+      cy.visit("/")
+      scrollTo(600)
+      bar().should("be.visible").and("have.css", "transition-duration", "0.18s, 0s")
+      motion("reduce")
+      bar().should("have.css", "transition-duration", "0s")
+    })
   })
 
-  it("is left out of print", () => {
-    cy.visit("/")
-    scrollTo(600)
-    bar().should("be.visible")
-    cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "print" } }))
-    bar().should("have.css", "display", "none")
-    cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "" } }))
+  describe("printing", () => {
+    // Also after a failure, or the tests that follow would run with the print styles.
+    afterEach(() => {
+      cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "" } }))
+    })
+
+    it("is left out of print", () => {
+      cy.visit("/")
+      scrollTo(600)
+      bar().should("be.visible")
+      cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "print" } }))
+      bar().should("have.css", "display", "none")
+    })
   })
 })

@@ -131,11 +131,17 @@ describe("the end of a post", () => {
   })
 
   // Only Chromium can be told to render as it prints.
-  it("is left out of a printed post", { browser: { family: "chromium" } }, () => {
-    cy.visit("/posts/devtools-declared")
-    section().should("be.visible")
-    cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "print" } }))
-    section().should("not.be.visible")
-    cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "" } }))
+  describe("a printed post", { browser: { family: "chromium" } }, () => {
+    // Also after a failure, or the tests that follow would run with the print styles.
+    afterEach(() => {
+      cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "" } }))
+    })
+
+    it("is left out of a printed post", () => {
+      cy.visit("/posts/devtools-declared")
+      section().should("be.visible")
+      cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "print" } }))
+      section().should("not.be.visible")
+    })
   })
 })
