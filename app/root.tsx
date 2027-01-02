@@ -4,6 +4,7 @@ import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router"
 import { type FC } from "react"
 import { useAnalytics } from "./analytics/useAnalytics"
 import Baseline from "./components/Baseline"
+import HashScroll from "./components/HashScroll"
 import CommandPalette from "./components/palette/CommandPalette"
 import StickyHeader from "./components/StickyHeader"
 import { feed, profile } from "./data/profile"
@@ -40,6 +41,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <body>
         {children}
         <ScrollRestoration />
+        <HashScroll />
         <Scripts />
       </body>
     </html>
