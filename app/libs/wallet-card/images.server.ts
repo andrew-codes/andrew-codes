@@ -1,4 +1,4 @@
-import { join, resolve } from "node:path"
+import { join } from "node:path"
 import sharp from "sharp"
 import { profile } from "../../data/profile.ts"
 import { asMarkupText, latoBlack } from "../lato/lato.server.ts"
