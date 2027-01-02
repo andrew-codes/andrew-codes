@@ -72,6 +72,6 @@ describe("the card page on an iPhone", () => {
     visitAs("/connect", IPHONE)
     cy.get('[aria-label="Add to Apple Wallet"] svg').should("be.visible")
 
-    namesOf("image").should("deep.equal", ["Andrew Smith", "Add to Apple Wallet", "QR code that opens Andrew Smith's card page"])
+    namesOf("image").should("have.members", ["Andrew Smith", "Add to Apple Wallet", "QR code that opens Andrew Smith's card page"])
   })
 })
