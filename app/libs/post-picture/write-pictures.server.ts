@@ -5,15 +5,18 @@ import { profile } from "../../data/profile.ts"
 import type { MdxListItem } from "../../types"
 import { digest, getPostPicture, HEIGHT, picturePath, WIDTH } from "./picture.server.ts"
 
-// A comment, a script or style block, the end of the head, or a meta tag. Read
+// A comment, a script or style block, either end of the head, or a meta tag. Read
 // in one pass, so a tag inside a comment or a script is never taken for one.
-const HEAD_TOKEN = /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>|(<\/head>)|<meta (property|name)="([^"]*)" content="([^"]*)"/g
+const HEAD_TOKEN = /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>|(<head(?=[\s>]))|(<\/head>)|<meta (property|name)="([^"]*)" content="([^"]*)"/g
 
 // The values of one meta tag in the page's head.
 const headMeta = (html: string) => {
   const tags: { attribute: string; name: string; content: string }[] = []
+  let opened = false
   let ended = false
-  for (const [, , end, attribute, name, content] of html.matchAll(HEAD_TOKEN)) {
+  for (const [, , start, end, attribute, name, content] of html.matchAll(HEAD_TOKEN)) {
+    if (start) opened = true
+    if (!opened) continue
     if (end) {
       ended = true
       break

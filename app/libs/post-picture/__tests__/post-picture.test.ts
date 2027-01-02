@@ -96,7 +96,24 @@ describe("a post's picture and its address", () => {
 // Rule: the check passes only when every post page names a picture of its own
 // that the build holds, and otherwise names every post that does not.
 describe("the check of the built post pages", () => {
-  const FAULTS = ["none", "no page", "no tag", "relative address", "other origin", "headshot", "missing file", "shared picture", "wrong size", "twitter differs", "no twitter", "stale address", "extra query", "malformed escape", "tags outside head"] as const
+  const FAULTS = [
+    "none",
+    "no page",
+    "no tag",
+    "relative address",
+    "other origin",
+    "headshot",
+    "missing file",
+    "shared picture",
+    "wrong size",
+    "twitter differs",
+    "no twitter",
+    "stale address",
+    "extra query",
+    "malformed escape",
+    "tags outside head",
+    "tags before head",
+  ] as const
   type Fault = (typeof FAULTS)[number]
   const SLUGS = ["first", "second", "third"]
   let client: string
@@ -104,7 +121,10 @@ describe("the check of the built post pages", () => {
 
   beforeAll(async () => {
     client = await mkdtemp(join(tmpdir(), "post-pictures-"))
-    const blank = (width: number, background: string) => sharp({ create: { width, height: HEIGHT, channels: 3, background } }).png().toBuffer()
+    const blank = (width: number, background: string) =>
+      sharp({ create: { width, height: HEIGHT, channels: 3, background } })
+        .png()
+        .toBuffer()
     await mkdir(join(client, "images/link-previews"), { recursive: true })
     for (const [index, slug] of SLUGS.entries()) {
       pictures.set(slug, await blank(WIDTH, ["#100000", "#001000", "#000010"][index]))
@@ -126,20 +146,21 @@ describe("the check of the built post pages", () => {
     // A shared picture is the next post's.
     if (fault === "missing file") await rm(join(client, `images/link-previews/${slug}.png`))
     const other = SLUGS[(SLUGS.indexOf(slug) + 1) % SLUGS.length]
-    const image = {
-      "relative address": `/images/link-previews/${slug}.png`,
-      "other origin": address(slug).replace("andrew.codes", "example.com"),
-      headshot: "https://andrew.codes/images/andrew-smith.webp",
-      "shared picture": address(other),
-      "wrong size": address(slug, pictures.get(`${slug}-small`)!),
-      "stale address": address(slug, Buffer.from("old")),
-      "extra query": `${address(slug)}&amp;w=1`,
-      "malformed escape": `https://andrew.codes/images/link-previews/%E0%A4%A.png`,
-    }[fault as string] ?? address(slug)
+    const image =
+      {
+        "relative address": `/images/link-previews/${slug}.png`,
+        "other origin": address(slug).replace("andrew.codes", "example.com"),
+        headshot: "https://andrew.codes/images/andrew-smith.webp",
+        "shared picture": address(other),
+        "wrong size": address(slug, pictures.get(`${slug}-small`)!),
+        "stale address": address(slug, Buffer.from("old")),
+        "extra query": `${address(slug)}&amp;w=1`,
+        "malformed escape": `https://andrew.codes/images/link-previews/%E0%A4%A.png`,
+      }[fault as string] ?? address(slug)
     const og = fault === "no tag" ? "" : `<meta property="og:image" content="${image}"/>`
     const twitter = fault === "no twitter" ? "" : `<meta name="twitter:image" content="${fault === "twitter differs" ? address(other) : image}"/>`
     const tags = `${og}${twitter}`
-    await writeFile(file, fault === "tags outside head" ? `<head><!--${tags}--></head><body>${tags}</body>` : `<head>${tags}</head>`)
+    await writeFile(file, fault === "tags outside head" ? `<head><!--${tags}--></head><body>${tags}</body>` : fault === "tags before head" ? `${tags}<head></head>` : `<head>${tags}</head>`)
   }
 
   it("names exactly the failing posts, for every combination of faults in three posts", { timeout: 120_000 }, async () => {
