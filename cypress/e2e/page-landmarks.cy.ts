@@ -48,7 +48,7 @@ describe("every built page", () => {
         }
         namesOf("image").then((pictures) => {
           namesOf("image", knownUnnamedPictures).then((known) => {
-            const unnamed = withoutName(pictures) - withoutName(known)
+            const unnamed = withoutName(pictures) - (path === "/connect" ? withoutName(known) : 0)
             if (unnamed > 0) problems.push(`${path}: ${unnamed} pictures without a name`)
           })
         })
