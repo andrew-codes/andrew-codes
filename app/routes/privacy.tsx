@@ -8,7 +8,7 @@ import { buildMeta } from "../libs/meta"
 
 const meta: MetaFunction = () =>
   buildMeta({
-    title: "Andrew Smith | Privacy",
+    pageTitle: "Privacy",
     description: "What andrew.codes keeps when you add my card to Apple Wallet or visit the site, and when it is deleted.",
     path: "/privacy",
   })

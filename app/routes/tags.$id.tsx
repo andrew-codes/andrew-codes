@@ -39,7 +39,7 @@ const meta: MetaFunction<typeof loader> = ({ data, params }) => {
   const label = data?.topic.label ?? slug
 
   return buildMeta({
-    title: `Andrew Smith | Posts tagged ${label}`,
+    pageTitle: `Posts tagged ${label}`,
     description: `Posts by Andrew Smith about ${label}: experiences and thoughts on technology and software engineering.`,
     path: `/tags/${encodeURIComponent(slug)}`,
     markdownPath: markdownPaths.tag(encodeURIComponent(slug)),

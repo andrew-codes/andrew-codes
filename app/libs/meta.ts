@@ -15,7 +15,7 @@ type ArticleMeta = {
 }
 
 type BuildMetaOptions = {
-  title: string
+  pageTitle: string
   description: string
   // Site-relative pathname, e.g. `/posts/my-post`. Query strings are not part
   // of a canonical URL.
@@ -45,14 +45,12 @@ const toCanonicalUrl = (path: string) => {
 
 const toAbsoluteUrl = (path: string) => new URL(path, profile.url).toString()
 
-const buildMeta = ({ title, description, path, type = "website", article, jsonLd = [], markdownPath, picture }: BuildMetaOptions): MetaDescriptor[] => {
+const buildMeta = ({ pageTitle, description, path, type = "website", article, jsonLd = [], markdownPath, picture }: BuildMetaOptions): MetaDescriptor[] => {
   const url = toCanonicalUrl(path)
-  const sitePrefix = `${profile.displayName} | `
-  const pageTitle = title.startsWith(sitePrefix) ? title.slice(sitePrefix.length) : title
   const shown = picture ?? { path: profile.image, width: profile.imageWidth, height: profile.imageHeight, alt: profile.imageAlt }
 
   const meta: MetaDescriptor[] = [
-    { title },
+    { title: `${profile.displayName} | ${pageTitle}` },
     { name: "description", content: description },
     { tagName: "link", rel: "canonical", href: url },
     ...(markdownPath ? [{ tagName: "link", rel: "alternate", type: "text/markdown", href: toAbsoluteUrl(markdownPath) } as const] : []),

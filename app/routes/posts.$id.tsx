@@ -39,13 +39,13 @@ const loader = async ({ params, request }: LoaderFunctionArgs) => {
 
 const meta: MetaFunction<typeof loader> = ({ data, params }) => {
   const frontmatter = data?.frontmatter
-  const title = `Andrew Smith | ${frontmatter?.title || "Post"}`
+  const pageTitle = frontmatter?.title || "Post"
   const slug = data?.slug ?? params.id ?? ""
   const description = frontmatter?.description || DEFAULT_POST_DESCRIPTION
   const publishedTime = toIsoDate(frontmatter?.date)
 
   return buildMeta({
-    title,
+    pageTitle,
     description,
     path: `/posts/${encodeURIComponent(slug)}`,
     markdownPath: markdownPaths.post(encodeURIComponent(slug)),

@@ -23,7 +23,7 @@ describe("toCanonicalUrl", () => {
 })
 
 describe("buildMeta", () => {
-  const base = { title: "Andrew Smith | Posts", description: "All my posts.", path: "/posts" }
+  const base = { pageTitle: "Posts", description: "All my posts.", path: "/posts" }
 
   it("emits title, description and a canonical link", () => {
     const meta = buildMeta(base)
@@ -41,14 +41,10 @@ describe("buildMeta", () => {
     expect(content(meta, "property", "og:description")).toEqual(["All my posts."])
   })
 
-  it.each([
-    ["Andrew Smith | Posts", "Posts"],
-    ["Andrew Smith | Notes | Part 1", "Notes | Part 1"],
-    ["Notes | Part 1", "Notes | Part 1"],
-  ])("keeps the tab title %j and uses %j for link previews", (title, pageTitle) => {
-    const meta = buildMeta({ ...base, title })
+  it.each(["Posts", "Notes | Part 1"])("uses %j as the page title for both link previews", (pageTitle) => {
+    const meta = buildMeta({ ...base, pageTitle })
 
-    expect(meta).toContainEqual({ title })
+    expect(meta).toContainEqual({ title: `Andrew Smith | ${pageTitle}` })
     expect({
       openGraph: content(meta, "property", "og:title"),
       twitter: content(meta, "name", "twitter:title"),

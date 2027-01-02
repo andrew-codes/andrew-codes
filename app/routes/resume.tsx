@@ -27,7 +27,7 @@ import useHydrated from "../libs/use-hydrated"
 
 const meta: MetaFunction = () =>
   buildMeta({
-    title: "Andrew Smith | Resume",
+    pageTitle: "Resume",
     description: "Andrew Smith's resume: experience, technical skills and education. Read and search it online, or download the PDF.",
     path: "/resume",
     markdownPath: markdownPaths.resume,

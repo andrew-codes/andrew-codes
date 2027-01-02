@@ -37,7 +37,7 @@ const loader = async ({ request }: LoaderFunctionArgs) => {
 
 const meta: MetaFunction<typeof loader> = ({ data }) =>
   buildMeta({
-    title: "Andrew Smith | Home",
+    pageTitle: "Home",
     description: "Professional profile of Andrew Smith. View my resume, recommendations, and featured posts.",
     path: "/",
     markdownPath: markdownPaths.home,
