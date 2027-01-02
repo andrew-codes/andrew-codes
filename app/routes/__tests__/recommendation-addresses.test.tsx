@@ -13,12 +13,10 @@ const html = renderToStaticMarkup(<Stub initialEntries={["/recommendations"]} />
 // Each card of the page by its anchor, with the name that card shows.
 const cards = new Map(Array.from(html.matchAll(/<div[^>]* id="([^"]+)"[^>]*data-recommendation[\s\S]*?<h3[^>]*>([^<]+)<\/h3>/g), ([, id, name]) => [id, name]))
 
-// What the menu lists for one person, in its search or in that person's details.
-const menuRows = (index: number, scope: string) => {
-  const { id, author, paragraphs } = recommendations[index]
-  const file = { posts: [], topics: [], resume: [], privacy: "", recommendations: [{ id, name: author.name, title: author.title, company: author.company.name, paragraphs }] }
-  return groupsFor({ scope }, "", { file, touch: false, shortcutName: "Ctrl K", page: "recommendations" }).flatMap((group) => group.rows)
-}
+// What the menu lists in its search of everyone, or in one person's details.
+const people = recommendations.map(({ id, author, paragraphs }) => ({ id, name: author.name, title: author.title, company: author.company.name, paragraphs }))
+const file = { posts: [], topics: [], resume: [], privacy: "", recommendations: people }
+const menuRows = (scope: string) => groupsFor({ scope }, "", { file, touch: false, shortcutName: "Ctrl K", page: "recommendations" }).flatMap((group) => group.rows)
 
 // The links that the home page's cards are, each with the name it gives its card.
 const Home = createRoutesStub([{ id: "home", path: "/", Component: HomeRoute }])
@@ -31,10 +29,11 @@ describe("a recommendation's published addresses", () => {
   it("each name the anchor of that person's card", () => {
     const published = buildRecommendationsDocument(recommendations).data.recommendations
     const reviews = buildReviewJsonLd(recommendations)["@graph"]
+    const results = new Map(menuRows("recommendations").map((row) => [row.title, row.href!]))
     expect(cards.size).toBe(recommendations.length)
 
     recommendations.forEach(({ id, author }, index) => {
-      for (const address of [published[index].url, reviews[index]["@id"], menuRows(index, "recommendations")[0].href!, `/recommendations?open=${id}#${id}`]) {
+      for (const address of [published[index].url, reviews[index]["@id"], results.get(author.name)!, `/recommendations?open=${id}#${id}`]) {
         const { pathname, hash } = new URL(address, "https://andrew.codes")
         expect(pathname, address).toBe("/recommendations")
         expect(cards.get(hash.slice(1)), address).toBe(author.name)
@@ -51,7 +50,7 @@ describe("a recommendation's published addresses", () => {
     expect(canonical).toEqual(["https://andrew.codes/recommendations/"])
 
     recommendations.forEach(({ id, author }, index) => {
-      const copied = menuRows(index, `recommendation:${id}`).flatMap((row) => row.copy ?? [])
+      const copied = menuRows(`recommendation:${id}`).flatMap((row) => row.copy ?? [])
       const { hash } = new URL(published[index].url)
       expect(copied, author.name).toEqual([`${canonical[0]}${hash}`])
       expect(cards.get(hash.slice(1)), copied[0]).toBe(author.name)
