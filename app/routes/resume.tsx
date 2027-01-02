@@ -253,12 +253,7 @@ const ResumeRoute = () => {
   }
 
   return (
-    <Stack
-      direction="column"
-      spacing={3}
-      // The page's light text would not show on paper.
-      sx={{ "@media print": { "& *": { color: "#000 !important" } } }}
-    >
+    <Stack direction="column" spacing={3}>
       <PageHeader>
         <Box sx={{ "@media print": { display: "none" } }}>
           <CallToAction connectOnly />

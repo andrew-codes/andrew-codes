@@ -27,6 +27,24 @@ const Baseline = ({ children }: PropsWithChildren) => {
               padding: "0 !important",
             },
           },
+          // Every color scheme of the site is light text on dark surfaces. On paper all text takes the body's black instead, and no surface is filled, because not every browser prints backgrounds.
+          // A text that keeps a color of its own on paper sets it with !important, and what it holds follows.
+          "@media print": {
+            // In the dark scheme the browser fills the margins of the paper with black.
+            html: {
+              colorScheme: "light !important",
+            },
+            body: {
+              color: "#000 !important",
+            },
+            "body *, body *::marker": {
+              color: "inherit !important",
+            },
+            // A dividing line and the marks of a search are drawn with a background.
+            "body :not(hr, mark)": {
+              backgroundColor: "transparent !important",
+            },
+          },
           // A new page's heading takes the focus after a choice in the palette, to be announced and not to be ringed.
           "[data-quiet-focus]:focus": {
             outline: "none",

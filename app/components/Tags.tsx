@@ -57,7 +57,7 @@ const Tag = styled(Link)`
 
   /* The amber above is too faint on paper. */
   @media print {
-    color: #7a5214;
+    color: #7a5214 !important;
   }
 
   /* A finger gets 40px: the tag is 32px, and the hit area reaches 4px past it into the row's gap. */

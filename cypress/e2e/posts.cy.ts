@@ -1,4 +1,5 @@
 import { namesOf, pressShiftTab, ringedIn } from "../support/accessibility"
+import { printedContrast } from "../support/contrast"
 import { enlargeText, setBrowserTextSize, textLines } from "../support/text"
 
 // Space presses a button here, because the Enter of cy.press() does not press the button that has the focus. It does follow a link.
@@ -452,19 +453,12 @@ describe("posts", () => {
 
     // The page behind a printout is white.
     it("prints the header in colors that can be read on white", () => {
-      const contrastOnWhite = (element: Element) => {
-        const [r, g, b] = getComputedStyle(element).color.match(/[\d.]+/g)!.slice(0, 3).map((value) => {
-          const channel = Number(value) / 255
-          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
-        })
-        return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
-      }
       cy.visit("/posts/devtools-declared")
       cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setEmulatedMedia", params: { media: "print" } }))
       cy.get("article header").find("h2, time, time + span, ul a").should((texts) => {
         expect(texts.length, "texts").to.be.above(3)
         for (const text of texts.toArray()) {
-          expect(contrastOnWhite(text), text.textContent!).to.be.at.least(4.5)
+          expect(printedContrast(text), text.textContent!).to.be.at.least(4.5)
         }
       })
     })

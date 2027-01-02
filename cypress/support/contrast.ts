@@ -22,10 +22,24 @@ const layer = (color: string): Layer => {
 
 const paint = (under: Color, { color, alpha }: Layer) => color.map((value, part) => value * alpha + under[part] * (1 - alpha)) as Color
 
-// The contrast of an element's text with the fills behind it, its own and those it sits on.
-export const textContrast = (element: Element) => {
-  const fills: Layer[] = []
-  for (let box: Element | null = element; box && fills.at(-1)?.alpha !== 1; box = box.parentElement) fills.push(layer(getComputedStyle(box).backgroundColor))
-  const behind = fills.reduceRight(paint, [255, 255, 255] as Color)
-  return contrast(paint(behind, layer(getComputedStyle(element).color)), behind)
+// What shows where a color as the browser computes it, such as "rgba(74, 73, 67, 0.5)", lies over another one.
+export const over = (color: string, under: Color) => paint(under, layer(color))
+
+const withAncestors = (element: Element | null): Element[] => (element ? [...withAncestors(element.parentElement), element] : [])
+
+// The ink on white, inside all the boxes. A see-through box fades its fill and what it holds together. Pictures, gradients and blending are left out, because the styles alone do not tell what they show.
+const drawn = ([box, ...inside]: Element[], ink: string, fills: boolean, under: Color = [255, 255, 255]): Color => {
+  if (!box) return over(ink, under)
+  const { backgroundColor, opacity } = getComputedStyle(box)
+  return paint(under, { color: drawn(inside, ink, fills, fills ? over(backgroundColor, under) : under), alpha: Number(opacity) })
 }
+
+export const backdrop = (element: Element, fills = true) => drawn(withAncestors(element), "rgba(0, 0, 0, 0)", fills)
+
+const inkContrast = (element: Element, ink: string, fills: boolean) => contrast(drawn(withAncestors(element), ink, fills), backdrop(element, fills))
+
+// The contrast of an element's text with the fills behind it, its own and those it sits on.
+export const textContrast = (element: Element) => inkContrast(element, getComputedStyle(element).color, true)
+
+// A browser can leave the fills out, so this is the lower contrast of a printout with them and one without.
+export const printedContrast = (element: Element, ink = getComputedStyle(element).color) => Math.min(...[true, false].map((fills) => inkContrast(element, ink, fills)))

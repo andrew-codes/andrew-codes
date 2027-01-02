@@ -58,7 +58,7 @@ const PostHeader: FC<{ title?: string; date?: string; readTime?: string; tags?: 
   <Box component="header" sx={{ containerType: "inline-size", display: "flex", flexDirection: "column" }}>
     <Box sx={{ display: "flex", alignItems: "flex-start", gap: 2, [enlargedText]: rowUnderTitle, [wideScreen]: { [enlargedOnWide]: rowUnderTitle } }}>
       {/* With enlarged text, one long word can be wider than the text column. The title then grows into the page's side margins, 24px each, and a word breaks only when the screen itself is too narrow. */}
-      <Typography level="h2" sx={{ flex: "1 1 0", minWidth: 0, fontSize: { xs: "1.75rem", sm: "2rem" }, lineHeight: 1.25, textWrap: "balance", [wideScreen]: { [enlargedOnWide]: { flex: "none" } }, [enlargedText]: { flex: "none", alignSelf: "center", width: "min-content", minWidth: "100%", maxWidth: "calc(100% + 48px)" }, "@media print": { color: "#1a1917" } }}>
+      <Typography level="h2" sx={{ flex: "1 1 0", minWidth: 0, fontSize: { xs: "1.75rem", sm: "2rem" }, lineHeight: 1.25, textWrap: "balance", [wideScreen]: { [enlargedOnWide]: { flex: "none" } }, [enlargedText]: { flex: "none", alignSelf: "center", width: "min-content", minWidth: "100%", maxWidth: "calc(100% + 48px)" } }}>
         {title}
       </Typography>
       {/* Its presses are not counted. */}
@@ -69,7 +69,7 @@ const PostHeader: FC<{ title?: string; date?: string; readTime?: string; tags?: 
         </Box>
       </Box>
     </Box>
-    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem", mt: "0.5rem", fontSize: "0.9375rem", color: "#b8b5aa", "& > time": { mr: "0.375rem" }, "& > span": { mr: "0.5rem" }, "@media print": { color: "#4a4943" } }}>
+    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem", mt: "0.5rem", fontSize: "0.9375rem", color: "#b8b5aa", "& > time": { mr: "0.375rem" }, "& > span": { mr: "0.5rem" }, "@media print": { color: "#4a4943 !important" } }}>
       {!!date && <time dateTime={toIsoDate(date)}>{tryFormatDate(date, { month: "long", year: "numeric" })}</time>}
       {!!readTime && <span>{readTime}</span>}
       {tags.length > 0 && <Tags tags={tags} />}
