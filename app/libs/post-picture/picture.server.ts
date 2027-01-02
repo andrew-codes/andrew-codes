@@ -69,7 +69,6 @@ const fitFrom = async (words: string[], largest: number) => {
   return undefined
 }
 
-// The title's lines and type size, or nothing when it does not fit.
 const fitTitle = async (title: string) => {
   // Only at these spaces: a no-break space holds two words together.
   const words = title.split(/[ \t\r\n]+/).filter(Boolean)
@@ -108,7 +107,6 @@ type PictureFrontmatter = { title?: string; pictureTitle?: unknown }
 
 type PostPicture = { path: string; width: number; height: number; alt: string }
 
-// The words the picture shows: `pictureTitle` when a post has one.
 const drawPostPicture = async (slug: string, { title, pictureTitle }: PictureFrontmatter) => {
   if (pictureTitle !== undefined && (typeof pictureTitle !== "string" || !pictureTitle.trim())) {
     throw new Error(`post \`${slug}\`: \`pictureTitle\` must be text.`)

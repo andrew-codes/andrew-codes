@@ -5,12 +5,16 @@ import { profile } from "../../data/profile.ts"
 import type { MdxListItem } from "../../types"
 import { digest, getPostPicture, HEIGHT, picturePath, WIDTH } from "./picture.server.ts"
 
-const metaContent = (html: string, name: string) => html.match(new RegExp(`<meta (?:property|name)="${name}" content="([^"]*)"`))?.[1]?.replaceAll("&amp;", "&")
+// The values of one meta tag in the page's head, leaving out comments and scripts.
+const headMeta = (html: string) => {
+  const head = html.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>/g, "").match(/<head[\s>][\s\S]*?<\/head>/)?.[0] ?? ""
+  return (attribute: "property" | "name", value: string) => [...head.matchAll(new RegExp(`<meta ${attribute}="${value}" content="([^"]*)"`, "g"))].map((match) => match[1].replaceAll("&amp;", "&"))
+}
 
-const pictureFile = (client: string, pathname: string) => join(client, decodeURIComponent(pathname))
+const pictureFile = (client: string, slug: string) => join(client, decodeURIComponent(picturePath(slug)))
 
-// Reads the built post pages back: each must name a picture of its own that the
-// build holds. Throws with every post that does not.
+// Reads the built post pages back: each must name its own picture, which the
+// build holds, at that picture's exact address. Throws with every post that does not.
 const checkPostPictures = async (client: string, slugs: readonly string[]) => {
   const problems: string[] = []
   for (const slug of slugs) {
@@ -20,21 +24,23 @@ const checkPostPictures = async (client: string, slugs: readonly string[]) => {
       problem("the build holds no page for it")
       continue
     }
-    const address = metaContent(html, "og:image")
-    if (!address || !URL.canParse(address)) {
-      problem(address ? `og:image is not a whole address: ${address}` : "its page names no og:image")
-      continue
-    }
-    const url = new URL(address)
-    if (url.origin !== profile.url) problem(`og:image is at ${url.origin}, not ${profile.url}`)
-    if (url.pathname === profile.image) problem("og:image is the headshot, not a picture of its own")
-    else if (url.pathname !== picturePath(slug)) problem(`og:image is ${url.pathname}, not its own picture ${picturePath(slug)}`)
-    if (metaContent(html, "twitter:image") !== address) problem("twitter:image differs from og:image")
-    const bytes = await readFile(pictureFile(client, url.pathname)).catch(() => undefined)
+    const bytes = await readFile(pictureFile(client, slug)).catch(() => undefined)
     const size = bytes && (await sharp(bytes).metadata().catch(() => undefined))
-    if (!bytes || !size) problem(`the build holds no picture at ${url.pathname}`)
+    if (!size) problem(`the build holds no picture at ${picturePath(slug)}`)
     else if (size.width !== WIDTH || size.height !== HEIGHT) problem(`its picture is ${size.width} by ${size.height}, not ${WIDTH} by ${HEIGHT}`)
-    else if (url.searchParams.get("v") !== digest(bytes)) problem("the ?v= in og:image is not that of the picture the build holds")
+
+    const own = `${profile.url}${picturePath(slug)}?v=`
+    const expected = bytes && own + digest(bytes)
+    const tags = headMeta(html)
+    for (const [attribute, name] of [
+      ["property", "og:image"],
+      ["name", "twitter:image"],
+    ] as const) {
+      const found = tags(attribute, name)
+      if (found.length !== 1) problem(found.length ? `its head has ${found.length} ${name} tags` : `its head names no ${name}`)
+      else if (found[0] === `${profile.url}${profile.image}`) problem(`${name} is the headshot, not a picture of its own`)
+      else if (expected ? found[0] !== expected : !found[0].startsWith(own)) problem(`${name} is ${found[0]}, not ${expected ?? own}`)
+    }
   }
   if (problems.length > 0) throw new Error(`Link preview pictures are missing or wrong (${problems.length}):\n${problems.map((problem) => `  - ${problem}`).join("\n")}`)
 }
@@ -42,8 +48,8 @@ const checkPostPictures = async (client: string, slugs: readonly string[]) => {
 // Writes every post's picture into the built site, then checks the pages.
 const writePostPictures = async (client: string, posts: readonly Pick<MdxListItem, "slug" | "frontmatter">[]) => {
   for (const { slug, frontmatter } of posts) {
-    const { bytes, picture } = await getPostPicture(slug, frontmatter)
-    const file = pictureFile(client, new URL(picture.path, profile.url).pathname)
+    const { bytes } = await getPostPicture(slug, frontmatter)
+    const file = pictureFile(client, slug)
     await mkdir(dirname(file), { recursive: true })
     await writeFile(file, bytes)
   }

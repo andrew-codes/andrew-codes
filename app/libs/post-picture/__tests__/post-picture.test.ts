@@ -1,10 +1,11 @@
+import { createHash } from "node:crypto"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import sharp from "sharp"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { missingFromLato } from "../../lato/lato.server"
-import { digest, drawPostPicture, HEIGHT, layOut, SMALLEST, WIDTH } from "../picture.server"
+import { drawPostPicture, getPostPicture, layOut } from "../picture.server"
 import { checkPostPictures } from "../write-pictures.server"
 
 // mulberry32: the same titles on every run.
@@ -14,6 +15,12 @@ const seeded = (seed: number) => () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
+
+// The limits as the approved plan states them, not as the code has them.
+const WIDTH = 1200
+const HEIGHT = 630
+const SMALLEST = 84
+const shortHash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex").slice(0, 8)
 
 // Wide letters, descenders, accented capitals, punctuation and markup characters.
 const WORDS = ["a", "the", "to", "vs.", "I", "Why?", "Estimates:", "Forecasting", "WWW", "MMMMMMMM", "jiggly", "ÉLÈVE", "Ågström", "Q&A", "<div>", "fjord", "“quoted”", "Kubernetes-in-Production", "…", "@home", "1000%"]
@@ -76,10 +83,20 @@ describe("a post's link preview picture", () => {
   })
 })
 
+describe("a post's picture and its address", () => {
+  it("is a 1200 by 630 PNG whose address ends in eight characters of its SHA-256", async () => {
+    // The published SHA-256 of "abc" begins ba7816bf.
+    expect(shortHash(Buffer.from("abc"))).toBe("ba7816bf")
+    const { bytes, picture } = await getPostPicture("a-post", { title: "Agile Estimation" })
+    expect(await sharp(bytes).metadata()).toMatchObject({ width: 1200, height: 630, format: "png" })
+    expect(picture).toMatchObject({ path: `/images/link-previews/a-post.png?v=${shortHash(bytes)}`, width: 1200, height: 630 })
+  })
+})
+
 // Rule: the check passes only when every post page names a picture of its own
 // that the build holds, and otherwise names every post that does not.
 describe("the check of the built post pages", () => {
-  const FAULTS = ["none", "no page", "no tag", "relative address", "other origin", "headshot", "missing file", "shared picture", "wrong size", "twitter differs", "no twitter", "stale address"] as const
+  const FAULTS = ["none", "no page", "no tag", "relative address", "other origin", "headshot", "missing file", "shared picture", "wrong size", "twitter differs", "no twitter", "stale address", "extra query", "malformed escape", "tags outside head"] as const
   type Fault = (typeof FAULTS)[number]
   const SLUGS = ["first", "second", "third"]
   let client: string
@@ -99,7 +116,7 @@ describe("the check of the built post pages", () => {
   })
   afterAll(() => rm(client, { recursive: true, force: true }))
 
-  const address = (name: string, bytes = pictures.get(name)!) => `https://andrew.codes/images/link-previews/${name}.png?v=${digest(bytes)}`
+  const address = (name: string, bytes = pictures.get(name)!) => `https://andrew.codes/images/link-previews/${name}.png?v=${shortHash(bytes)}`
 
   const writePage = async (slug: string, fault: Fault) => {
     const file = join(client, "posts", slug, "index.html")
@@ -107,19 +124,22 @@ describe("the check of the built post pages", () => {
     await writeFile(join(client, `images/link-previews/${slug}.png`), pictures.get(fault === "wrong size" ? `${slug}-small` : slug)!)
     if (fault === "no page") return rm(file, { force: true })
     // A shared picture is the next post's.
+    if (fault === "missing file") await rm(join(client, `images/link-previews/${slug}.png`))
     const other = SLUGS[(SLUGS.indexOf(slug) + 1) % SLUGS.length]
     const image = {
       "relative address": `/images/link-previews/${slug}.png`,
       "other origin": address(slug).replace("andrew.codes", "example.com"),
       headshot: "https://andrew.codes/images/andrew-smith.webp",
-      "missing file": address("absent", pictures.get(slug)),
       "shared picture": address(other),
       "wrong size": address(slug, pictures.get(`${slug}-small`)!),
       "stale address": address(slug, Buffer.from("old")),
+      "extra query": `${address(slug)}&amp;w=1`,
+      "malformed escape": `https://andrew.codes/images/link-previews/%E0%A4%A.png`,
     }[fault as string] ?? address(slug)
     const og = fault === "no tag" ? "" : `<meta property="og:image" content="${image}"/>`
     const twitter = fault === "no twitter" ? "" : `<meta name="twitter:image" content="${fault === "twitter differs" ? address(other) : image}"/>`
-    await writeFile(file, `<head>${og}${twitter}</head>`)
+    const tags = `${og}${twitter}`
+    await writeFile(file, fault === "tags outside head" ? `<head><!--${tags}--></head><body>${tags}</body>` : `<head>${tags}</head>`)
   }
 
   it("names exactly the failing posts, for every combination of faults in three posts", { timeout: 120_000 }, async () => {
