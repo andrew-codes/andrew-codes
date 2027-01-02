@@ -32,7 +32,7 @@ const loader = async (_args: LoaderFunctionArgs) => {
 
 const meta: MetaFunction = () =>
   buildMeta({
-    title: "Andrew Smith | Connect",
+    pageTitle: "Connect",
     description: "Save Andrew Smith's contact, connect on LinkedIn, follow on GitHub, see the resume and read the posts.",
     path: "/connect",
   })

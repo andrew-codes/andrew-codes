@@ -30,10 +30,8 @@ const expectPageMeta = (head: HTMLHeadElement, { url, type, title }: { url: stri
   expect(metaContents(head, "name", "description"), "single description").to.have.length(1)
   expect(metaContents(head, "property", "og:description"), "og:description").to.deep.eq([description])
 
-  const [ogTitle] = metaContents(head, "property", "og:title")
   expect(head.querySelectorAll("title"), "single title").to.have.length(1)
-  expect(head.querySelector("title")?.textContent).to.eq(ogTitle)
-  if (title) expect(ogTitle).to.eq(title)
+  if (title) expect(head.querySelector("title")?.textContent).to.eq(title)
 }
 
 describe("page metadata in the built HTML", () => {
@@ -58,6 +56,47 @@ describe("page metadata in the built HTML", () => {
     for (const [path, url, title] of pages) {
       withHead(path, (head) => expectPageMeta(head, { url, type: "website", title }))
     }
+  })
+
+  it("keeps the site name separate from every page's link preview titles", () => {
+    const expectedTitles: Record<string, string> = {
+      "/": "Home",
+      "/posts/": "Posts",
+      "/recommendations/": "Recommendations",
+      "/resume/": "Resume",
+      "/connect/": "Connect",
+      "/privacy/": "Privacy",
+      "/posts/1password-with-infinitary/": "Using 1Password With Infinitary From My Phone",
+      "/tags/voice-assistant/": "Posts tagged Voice assistants",
+    }
+
+    cy.request("/sitemap.xml").then((response) => {
+      const paths = Array.from((response.body as string).matchAll(/<loc>([^<]+)<\/loc>/g), ([, url]) => `${new URL(url).pathname.replace(/\/$/, "")}/`)
+      // Connect is published but deliberately left out of the sitemap.
+      paths.push("/connect/")
+      expect(paths).to.include.members(Object.keys(expectedTitles))
+
+      for (const path of paths) {
+        withHead(path, (head) => {
+          const pageTitle = expectedTitles[path]
+          const openGraph = metaContents(head, "property", "og:title")
+          const twitter = metaContents(head, "name", "twitter:title")
+          for (const [tag, titles] of [
+            ["og:title", openGraph],
+            ["twitter:title", twitter],
+          ] as const) {
+            expect(titles, `${path} ${tag}`).to.have.length(1)
+            expect(titles[0], `${path} ${tag}`).to.match(/^(?!Andrew Smith \|)\S/)
+            if (pageTitle) expect(titles[0], `${path} ${tag}`).to.eq(pageTitle)
+          }
+          expect(twitter, `${path} preview titles agree`).to.deep.eq(openGraph)
+          expect(metaContents(head, "property", "og:site_name"), `${path} og:site_name`).to.deep.eq(["Andrew Smith"])
+          const tabTitle = head.querySelector("title")?.textContent
+          expect(tabTitle, `${path} tab title`).to.match(/^Andrew Smith \| .+/)
+          if (pageTitle) expect(tabTitle, `${path} tab title`).to.eq(`Andrew Smith | ${pageTitle}`)
+        })
+      }
+    })
   })
 
   it("describes a post as an article with published time, section and one tag entry per tag", () => {

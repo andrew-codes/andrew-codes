@@ -13,7 +13,7 @@ import useHydrated from "../libs/use-hydrated"
 
 const meta: MetaFunction = () => [
   ...buildMeta({
-    title: "Andrew Smith | Recommendations",
+    pageTitle: "Recommendations",
     description: "Recommendations from my peers, managers, and leaders in the industry.",
     path: "/recommendations",
     markdownPath: markdownPaths.recommendations,

@@ -23,7 +23,7 @@ describe("toCanonicalUrl", () => {
 })
 
 describe("buildMeta", () => {
-  const base = { title: "Andrew Smith | Posts", description: "All my posts.", path: "/posts" }
+  const base = { pageTitle: "Posts", description: "All my posts.", path: "/posts" }
 
   it("emits title, description and a canonical link", () => {
     const meta = buildMeta(base)
@@ -38,8 +38,18 @@ describe("buildMeta", () => {
 
     expect(content(meta, "property", "og:url")).toEqual(["https://andrew.codes/posts/"])
     expect(content(meta, "property", "og:type")).toEqual(["website"])
-    expect(content(meta, "property", "og:title")).toEqual(["Andrew Smith | Posts"])
     expect(content(meta, "property", "og:description")).toEqual(["All my posts."])
+  })
+
+  it.each(["Posts", "Notes | Part 1"])("uses %j as the page title for both link previews", (pageTitle) => {
+    const meta = buildMeta({ ...base, pageTitle })
+
+    expect(meta).toContainEqual({ title: `Andrew Smith | ${pageTitle}` })
+    expect({
+      openGraph: content(meta, "property", "og:title"),
+      twitter: content(meta, "name", "twitter:title"),
+      site: content(meta, "property", "og:site_name"),
+    }).toEqual({ openGraph: [pageTitle], twitter: [pageTitle], site: ["Andrew Smith"] })
   })
 
   it("advertises the markdown twin as an absolute alternate link when there is one", () => {
