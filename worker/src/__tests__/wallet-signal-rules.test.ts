@@ -88,6 +88,7 @@ let folder: string
 // Without, no card has a time it was first sent, so no repeat falls due.
 let withRepeats = false
 let database: DatabaseSync
+let tables: string[] = []
 const statements = new Map<string, ReturnType<DatabaseSync["prepare"]>>()
 let state: State
 // Set for one run of the check.
@@ -270,7 +271,7 @@ const write = (next: State) => {
   // A run changes the phones in place, and nothing else that it shares.
   state = { ...next, phones: Object.fromEntries(Object.entries(next.phones).map(([device, phone]) => [device, { ...phone, told: codeOf(phone.told)! }])) }
   const { seen, told, target, handed, recalled, age, failed, isBusy, sentCard, sent, round, from } = next.signal
-  query("UPDATE card_signal SET seen = ?, told = ?, target = ?, handed = ?, recalled = ?, since = ?, failed = ?, busy_until = ?, sent_card = ?, sent_at = ?, round = ?, repeat_from = ?, last_tried = ''").run(
+  query("UPDATE card_signal SET seen = ?, told = ?, target = ?, handed = ?, recalled = ?, since = ?, failed = ?, busy_until = ?, sent_card = ?, sent_at = ?, round = ?, repeat_from = ?, last_tried = '', sends = 0").run(
     codeOf(seen),
     codeOf(told),
     codeOf(target),
@@ -287,9 +288,12 @@ const write = (next: State) => {
   query("DELETE FROM registrations").run()
   // The day's limit on registrations has its own rules.
   query("UPDATE registration_totals SET written = 0").run()
+  query("UPDATE published_card SET etag = '', changed_at = 0").run()
   const insert = query("INSERT INTO registrations (device_id, push_token, generation, told, served, receipt) VALUES (?, ?, ?, ?, ?, ?)")
   for (const row of next.rows) insert.run(row.device_id, tokenOf(row.device_id), `before-${row.device_id}`, codeOf(row.told), codeOf(row.served), codeOf(row.receipt))
 }
+// All that the Worker reads in this test: the live card and every stored row.
+const readStored = () => JSON.stringify([state.live, ...tables.map((table) => query(`SELECT * FROM ${table}`).all())])
 const readAll = (): State => {
   const signal = query("SELECT seen, told, target, handed, recalled, since, failed, busy_until, sent_card, sent_at, round, repeat_from FROM card_signal").get() as Record<string, number & string>
   return {
@@ -499,6 +503,7 @@ beforeAll(async () => {
   database.function("unixepoch", () => NOW)
   database.function("date", { varargs: true }, () => "2026-12-31")
   for (const statement of await readMigrations()) database.exec(statement)
+  tables = database.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map(({ name }) => name as string)
 })
 afterAll(async () => {
   vi.restoreAllMocks()
@@ -548,8 +553,8 @@ describe("rules for signalling a changed card, in every order", () => {
     // A Map also visits what is added while it is read, in the order of the
     // fewest events that reach it.
     const depth = new Map([...reached.keys()].map((key) => [key, 0]))
-    // Many events lead to one state, and many states to one once left alone. What
-    // the status says there, and how it goes on, is checked the first time only.
+    // Many events leave the same rows behind, and so do many states once left
+    // alone. What the status says then, and what follows, is checked once.
     const asksDone = new Set<string>()
     const leftAlone = new Set<string>()
     for (const [key, before] of reached) {
@@ -565,15 +570,14 @@ describe("rules for signalling a changed card, in every order", () => {
           throw new Error(`${name}, from ${key}: ${(error as Error).message}`)
         }
         if (name === "check: accepted") asksApple = asked.length > 0
-        const all = readAll()
-        const after = takenIn(all)
+        const after = read()
         const next = JSON.stringify(after)
         // Rule 5. Asked only when a phone has still to hear, the one case "done"
         // would be wrong.
         if (after.rows.some((row) => row.served !== null || (row.told ?? after.signal.told) !== after.live || (withRepeats && after.phones[row.device_id]?.signalled === after.live && after.phones[row.device_id].asked !== after.live))) {
-          const exact = withRepeats ? next : JSON.stringify(all)
-          if (!asksDone.has(exact)) expect(await readState(), `after ${name}, from ${key}`).not.toBe("done")
-          asksDone.add(exact)
+          const stored = readStored()
+          if (!asksDone.has(stored)) expect(await readState(), `after ${name}, from ${key}`).not.toBe("done")
+          asksDone.add(stored)
         }
         if (!depth.has(next)) depth.set(next, taken + 1)
         reached.set(next, after)
@@ -587,7 +591,8 @@ describe("rules for signalling a changed card, in every order", () => {
       let isKnown = false
       for (let run = 0; run < 3 && !isKnown; run++) {
         await check()
-        const left = `${run} ${JSON.stringify(readAll())}`
+        // With what the phones know, which the checks above and below read.
+        const left = `${run} ${readStored()} ${JSON.stringify(readAll())}`
         isKnown = leftAlone.has(left)
         leftAlone.add(left)
       }

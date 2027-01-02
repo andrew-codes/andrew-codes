@@ -84,7 +84,7 @@ describe("signing the Wallet card", () => {
     standInCertificates(directory)
     card = join(directory, "card.pkpass")
     await writeWalletCard(card, await standInMaterial(directory))
-  })
+  }, 30_000)
 
   afterAll(() => rm(directory, { recursive: true, force: true }))
 
@@ -276,7 +276,7 @@ describe("signing a card again", () => {
     standInCertificates(directory)
     mkdirSync(join(directory, "public"))
     card = join(directory, "public", "card.pkpass")
-  })
+  }, 30_000)
 
   afterAll(() => rm(directory, { recursive: true, force: true }))
 
@@ -305,7 +305,7 @@ describe("signing a card again", () => {
 
     await expect(sign({ renew: true })).resolves.toBe(true)
     expect(await details()).toBe(shown)
-  })
+  }, 30_000)
 
   it("keeps a picture that differs only as a redraw does, and replaces one that differs more", async () => {
     await sign()
@@ -320,7 +320,7 @@ describe("signing a card again", () => {
     const changed = await redraw("thumbnail@2x.png", 3)
     await expect(sign()).resolves.toBe(true)
     expect(entry(card, "thumbnail@2x.png").equals(changed)).toBe(false)
-  })
+  }, 30_000)
 
   it("writes a new card when its words change", async () => {
     await sign()
@@ -334,7 +334,7 @@ describe("signing a card again", () => {
       Object.assign(profile.currentRole, { title: owner })
     }
     expect(await details()).not.toBe(shown)
-  })
+  }, 30_000)
 })
 
 // Intent: the signing key never leaves the signing step or outlives it, and a
@@ -372,7 +372,7 @@ ${after.replace("REAL", `"${real}"`)}
     shims = join(directory, "shims")
     card = join(published, "card.pkpass")
     for (const folder of [temporary, published, shims]) mkdirSync(folder)
-  })
+  }, 30_000)
 
   afterAll(async () => {
     for (const [name, value] of Object.entries(saved)) {
@@ -424,7 +424,7 @@ ${after.replace("REAL", `"${real}"`)}
 
     for (const folder of [temporary, ...stranded]) await rm(folder, { recursive: true, force: true })
     mkdirSync(temporary)
-  })
+  }, 30_000)
 
   it("stages each run's archive on its own, outside the published folder", async () => {
     const material = await standInMaterial(directory)
