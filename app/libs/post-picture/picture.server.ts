@@ -43,7 +43,9 @@ const split = async (words: string[], count: number, limit: number) => {
     if (lines.length === count) {
       if (from < words.length) return
       const widest = Math.max(...sizes)
-      const cost = sizes.reduce((sum, size) => sum + (widest - size) ** 2, 0) + lines.slice(0, -1).reduce((sum, line) => sum + (LEANS_ON_NEXT.test(line.split(" ").at(-1)!) ? 3 : 0) - (/[:?!.]$/.test(line) && !/vs\.$/.test(line) ? 4 : 0), 0)
+      const cost =
+        sizes.reduce((sum, size) => sum + (widest - size) ** 2, 0) +
+        lines.slice(0, -1).reduce((sum, line) => sum + (LEANS_ON_NEXT.test(line.split(" ").at(-1)!) ? 3 : 0) - (/[:?!.]$/.test(line) && !/vs\.$/.test(line) ? 4 : 0), 0)
       if (!best || cost < best.cost) best = { lines, cost }
       return
     }
@@ -92,7 +94,12 @@ const layOut = async (lines: string[], size: number) => {
   const block = lines.length * size * LINE
   // Lato's capitals are 0.72 em tall, so this centers capitals, not line boxes.
   const first = TITLE_TOP + (TITLE_BOTTOM - TITLE_TOP - block) / 2 + size * (LINE / 2 + 0.36)
-  const title = lines.map((line, index) => `<text x="${LEFT - size * 0.03}" y="${Math.round(first + index * size * LINE)}" font-family="Lato" font-weight="900" font-size="${size}" letter-spacing="${size * TRACK}" fill="#f0ede4">${asMarkupText(line)}</text>`).join("")
+  const title = lines
+    .map(
+      (line, index) =>
+        `<text x="${LEFT - size * 0.03}" y="${Math.round(first + index * size * LINE)}" font-family="Lato" font-weight="900" font-size="${size}" letter-spacing="${size * TRACK}" fill="#f0ede4">${asMarkupText(line)}</text>`,
+    )
+    .join("")
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${WIDTH}" height="${HEIGHT}">` +
     `<rect width="100%" height="100%" fill="#1a1917"/><rect y="${HEIGHT - 20}" width="100%" height="20" fill="#b85c38"/>` +

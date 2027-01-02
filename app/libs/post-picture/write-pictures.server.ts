@@ -5,10 +5,22 @@ import { profile } from "../../data/profile.ts"
 import type { MdxListItem } from "../../types"
 import { digest, getPostPicture, HEIGHT, picturePath, WIDTH } from "./picture.server.ts"
 
-// The values of one meta tag in the page's head, leaving out comments and scripts.
+// A comment, a script or style block, the end of the head, or a meta tag. Read
+// in one pass, so a tag inside a comment or a script is never taken for one.
+const HEAD_TOKEN = /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>|(<\/head>)|<meta (property|name)="([^"]*)" content="([^"]*)"/g
+
+// The values of one meta tag in the page's head.
 const headMeta = (html: string) => {
-  const head = html.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>/g, "").match(/<head[\s>][\s\S]*?<\/head>/)?.[0] ?? ""
-  return (attribute: "property" | "name", value: string) => [...head.matchAll(new RegExp(`<meta ${attribute}="${value}" content="([^"]*)"`, "g"))].map((match) => match[1].replaceAll("&amp;", "&"))
+  const tags: { attribute: string; name: string; content: string }[] = []
+  let ended = false
+  for (const [, , end, attribute, name, content] of html.matchAll(HEAD_TOKEN)) {
+    if (end) {
+      ended = true
+      break
+    }
+    if (attribute) tags.push({ attribute, name, content: content.replaceAll("&amp;", "&") })
+  }
+  return (attribute: "property" | "name", name: string) => (ended ? tags.filter((tag) => tag.attribute === attribute && tag.name === name).map((tag) => tag.content) : [])
 }
 
 const pictureFile = (client: string, slug: string) => join(client, decodeURIComponent(picturePath(slug)))
@@ -25,7 +37,11 @@ const checkPostPictures = async (client: string, slugs: readonly string[]) => {
       continue
     }
     const bytes = await readFile(pictureFile(client, slug)).catch(() => undefined)
-    const size = bytes && (await sharp(bytes).metadata().catch(() => undefined))
+    const size =
+      bytes &&
+      (await sharp(bytes)
+        .metadata()
+        .catch(() => undefined))
     if (!size) problem(`the build holds no picture at ${picturePath(slug)}`)
     else if (size.width !== WIDTH || size.height !== HEIGHT) problem(`its picture is ${size.width} by ${size.height}, not ${WIDTH} by ${HEIGHT}`)
 
