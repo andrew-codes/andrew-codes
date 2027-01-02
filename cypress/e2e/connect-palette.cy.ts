@@ -1,3 +1,4 @@
+import { showScrollbar } from "../support/scrollbar"
 import { setBrowserTextSize } from "../support/text"
 import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
 
@@ -84,10 +85,13 @@ describe("Connect in Menu", () => {
     return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text()
   }
 
-  const openConnect = () => {
-    cy.visit("/")
+  const openStep = () => {
     cy.get("[data-page-menu]").click()
     palette().contains('[role="option"]', "Connect with me").click()
+  }
+  const openConnect = () => {
+    cy.visit("/")
+    openStep()
   }
 
   it("steps in from Menu's row, with the pane beside the rows, and back out three ways", () => {
@@ -433,6 +437,86 @@ describe("Connect in Menu", () => {
           expect(shown.scrollHeight, "nothing cut off below").to.be.at.most(shown.clientHeight)
         })
     }
+
+    // Drawn in the order the focus moves in: the chip, then the box with Close beside it.
+    const expectChipAboveBoxAndClose = (find: () => Cypress.Chainable<JQuery<HTMLElement>>) =>
+      find().then(([chip]) =>
+        palette()
+          .find('input, button[aria-label="Close"]')
+          .should("be.visible")
+          .and(($parts) => {
+            const [box, close] = Array.from($parts, (part) => part.getBoundingClientRect())
+            expect(box.top, "the box is under the chip").to.be.at.least(chip.getBoundingClientRect().bottom)
+            expect(close.left, "Close starts after the box").to.be.at.least(box.right)
+            expect(close.right, "Close ends inside the screen").to.be.at.most(320)
+            expect((close.top + close.bottom) / 2, "Close is on the box's line")
+              .to.be.greaterThan(box.top)
+              .and.lessThan(box.bottom)
+          }),
+      )
+
+    // Intent: "the chip that leaves Connect and the Filter links placeholder can both be read".
+    it("shows the chip and the box's placeholder whole on a 320px screen at 48px text", () => {
+      setBrowserTextSize(48)
+      cy.viewport(320, 690)
+      visitAs("/#connect", IPHONE)
+
+      cy.get("html").should("have.css", "font-size", "48px")
+      chip().find("span").should("have.text", "Connect")
+      expectWhole(() => chip().find("span"))
+      expectChipAboveBoxAndClose(chip)
+      box()
+        .should("be.visible")
+        .and("have.attr", "placeholder", "Filter links")
+        .and(([shown]) => {
+          const { font, paddingLeft, paddingRight } = shown.ownerDocument.defaultView!.getComputedStyle(shown)
+          const { left, right, width } = shown.getBoundingClientRect()
+          const pen = shown.ownerDocument.createElement("canvas").getContext("2d")!
+          pen.font = font
+          expect(left).to.be.at.least(0)
+          expect(right).to.be.at.most(320)
+          expect(pen.measureText("Filter links").width, "nothing cut off the placeholder").to.be.at.most(width - parseFloat(paddingLeft) - parseFloat(paddingRight))
+        })
+      box().type("{esc}", { force: true })
+      box().type("@", { force: true })
+      const recommendations = () => palette().find('button[aria-label="Leave Recommendations"]')
+      expectWhole(() => recommendations().find("span"))
+      expectChipAboveBoxAndClose(recommendations)
+    })
+
+    it("keeps the row the keys move to and the line of keys in view in a short window at 48px text", () => {
+      setBrowserTextSize(48)
+      cy.viewport(320, 550)
+      visitAs("/#connect", MAC)
+
+      box().type("{downArrow}{downArrow}")
+      for (const [part, text] of [
+        ['[role="option"][aria-selected="true"] span > span', "LinkedIn"],
+        ["span", "move focus"],
+      ]) {
+        palette()
+          .contains(part, text)
+          .should(([shown]) => {
+            const { top, bottom, right } = shown.getBoundingClientRect()
+            for (const y of [top + 2, bottom - 2]) expect(shown.contains(shown.ownerDocument.elementFromPoint(right - 4, y)), `${text} is in view at ${y}px`).to.equal(true)
+          })
+      }
+    })
+
+    it("keeps the chip, the box and Close on one line at 16px text on a 280px screen beside a scrollbar", () => {
+      cy.viewport(280, 640)
+      cy.visit("/")
+      showScrollbar(17)
+      openStep()
+      palette().should(([dialog]) => expect(dialog.getBoundingClientRect().width, "the palette beside the scrollbar").to.equal(239))
+      palette()
+        .find('button[aria-label="Leave Connect"], input, button[aria-label="Close"]')
+        .should(($parts) => {
+          const centers = Array.from($parts, (part) => part.getBoundingClientRect()).map(({ top, bottom }) => (top + bottom) / 2)
+          expect(centers).to.have.length(3)
+          expect(Math.max(...centers) - Math.min(...centers), "between their middles").to.be.lessThan(1)
+        })
+    })
 
     it("shows every row's second line whole on a 320px screen at 48px text", () => {
       setBrowserTextSize(48)

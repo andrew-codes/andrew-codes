@@ -66,6 +66,8 @@ const dialog = {
 } as const
 
 const box = {
+  containerType: "inline-size",
+  containerName: "palette",
   outline: "none",
   display: "flex",
   flexDirection: "column",
@@ -80,6 +82,10 @@ const box = {
 // A 280px screen, or a wider one with large text: the scope chip leaves the box little room.
 const cramped = "@container (max-width: 17rem)"
 
+// Large text: the chip and the box no longer fit side by side, so the chip gets a line of its own.
+// At the usual text size this is narrower than a 280px screen leaves beside a scrollbar.
+const stacked = "@container palette (max-width: calc(17rem - 38px))"
+
 // A phone's palette, at any text size: the box inside it is this wide or less.
 const phone = "@container (max-width: 36rem)"
 
@@ -87,6 +93,7 @@ const searchIcon = { display: "flex" } as const
 const searchIconInStep = { [cramped]: { display: "none" } } as const
 
 const top = { containerType: "inline-size", display: "flex", alignItems: "center", gap: 1, pl: 2, pr: 0.75, minHeight: 60, borderBottom: line, flexShrink: 0, color: soft }
+const topInStep = { [stacked]: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", pt: 1, pb: 0.5 } } as const
 
 const input = {
   flex: 1,
@@ -109,6 +116,11 @@ const input = {
   "&::placeholder": { color: soft, opacity: 1 },
 } as const
 
+// A placeholder cannot wrap, so its text stops growing where "Filter links" fills the box.
+const inputInStep = {
+  [stacked]: { width: "calc(100% + 14px)", height: "max(56px, 1.4em)", ml: "-10px", fontSize: "min(max(16px, 1.125rem), 15.5cqi)" },
+} as const
+
 const chip = {
   ...plainButton,
   ...brightFocusRing,
@@ -125,6 +137,7 @@ const chip = {
   whiteSpace: "nowrap",
   [touchScreen]: { minHeight: 44 },
   [cramped]: { maxWidth: "34%" },
+  [stacked]: { gridColumn: "1 / -1", justifySelf: "start", maxWidth: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left" },
 } as const
 
 const middle = { display: "flex", minHeight: 0, flex: "1 1 auto" }
@@ -280,6 +293,11 @@ const foot = {
   "& span": { display: "inline-flex", alignItems: "center", gap: 0.625 },
 }
 
+// In a window too short for large text, the keys stop at twice their usual size, or they would leave the list no room.
+const footInStep = {
+  [stacked]: { "@media (max-height: 16em)": { px: 1.5, py: 0.5, columnGap: 1.5, rowGap: 0.25, fontSize: "min(0.8125rem, 26px)", "& kbd": { fontSize: "min(0.75rem, 24px)" } } },
+} as const
+
 const toast = {
   position: "fixed",
   left: 16,
@@ -308,6 +326,7 @@ export {
   dialog,
   figure,
   foot,
+  footInStep,
   groupName,
   handle,
   hidden,
@@ -316,6 +335,7 @@ export {
   highlightText,
   highlights,
   input,
+  inputInStep,
   into,
   intro,
   kbd,
@@ -334,6 +354,7 @@ export {
   softText,
   toast,
   top,
+  topInStep,
   walletNote,
   walletNoteLink,
   who,

@@ -306,7 +306,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
 
   return (
     <Box ref={body} tabIndex={-1} sx={styles.box} onKeyDown={onKeyDown} onClickCapture={countLink} onAuxClickCapture={countLink}>
-      <Box sx={styles.top}>
+      <Box sx={[styles.top, steps.length > 1 && styles.topInStep]}>
         <Box component="span" sx={[styles.searchIcon, steps.length > 1 && styles.searchIconInStep]}>
           <SearchIcon aria-hidden />
         </Box>
@@ -337,7 +337,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
           placeholder={description.placeholder}
           value={query}
           onChange={(event) => type(event.currentTarget.value)}
-          sx={styles.input}
+          sx={[styles.input, steps.length > 1 && styles.inputInStep]}
         />
         <Box component="button" type="button" sx={styles.plainButton} aria-label="Close" onClick={closePalette}>
           <CloseIcon aria-hidden />
@@ -463,7 +463,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
       </Box>
 
       {!touch && (
-        <Box sx={styles.foot}>
+        <Box sx={[styles.foot, steps.length > 1 && styles.footInStep]}>
           <span>
             <Box component="kbd" sx={styles.kbd}>
               ↑↓
