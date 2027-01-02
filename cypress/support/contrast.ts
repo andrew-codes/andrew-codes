@@ -1,7 +1,5 @@
 export type Color = [red: number, green: number, blue: number]
 
-const WHITE: Color = [255, 255, 255]
-
 // WCAG 2.2, relative luminance and contrast ratio.
 const luminance = (color: Color) => {
   const [red, green, blue] = color.map((value) => value / 255).map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
@@ -24,27 +22,24 @@ const layer = (color: string): Layer => {
 
 const paint = (under: Color, { color, alpha }: Layer) => color.map((value, part) => value * alpha + under[part] * (1 - alpha)) as Color
 
-// The contrast of an element's text with the fills behind it, its own and those it sits on.
-export const textContrast = (element: Element) => {
-  const fills: Layer[] = []
-  for (let box: Element | null = element; box && fills.at(-1)?.alpha !== 1; box = box.parentElement) fills.push(layer(getComputedStyle(box).backgroundColor))
-  const behind = fills.reduceRight(paint, [255, 255, 255] as Color)
-  return contrast(paint(behind, layer(getComputedStyle(element).color)), behind)
-}
-
 // What shows where a color as the browser computes it, such as "rgba(74, 73, 67, 0.5)", lies over another one.
-export const over = (color: string, backdrop: Color, opacity = 1) => {
-  const [red, green, blue, alpha = 1] = color.match(/[\d.]+/g)!.map(Number)
-  return [red, green, blue].map((value, index) => value * alpha * opacity + backdrop[index] * (1 - alpha * opacity)) as Color
-}
+export const over = (color: string, under: Color) => paint(under, layer(color))
 
 const withAncestors = (element: Element | null): Element[] => (element ? [...withAncestors(element.parentElement), element] : [])
 
-// White paper with the backgrounds of the element and everything around it.
-export const printedBackdrop = (element: Element) => withAncestors(element).reduce((backdrop, layer) => over(getComputedStyle(layer).backgroundColor, backdrop), WHITE)
-
-// A browser can leave the backgrounds out, so this is the lower contrast of a printout with them and one without.
-export const printedContrast = (element: Element, color = getComputedStyle(element).color) => {
-  const opacity = withAncestors(element).reduce((all, layer) => all * Number(getComputedStyle(layer).opacity), 1)
-  return Math.min(...[WHITE, printedBackdrop(element)].map((backdrop) => contrast(over(color, backdrop, opacity), backdrop)))
+// The ink on white, inside all the boxes. A see-through box fades its fill and what it holds together. Pictures, gradients and blending are left out, because the styles alone do not tell what they show.
+const drawn = ([box, ...inside]: Element[], ink: string, fills: boolean, under: Color = [255, 255, 255]): Color => {
+  if (!box) return over(ink, under)
+  const { backgroundColor, opacity } = getComputedStyle(box)
+  return paint(under, { color: drawn(inside, ink, fills, fills ? over(backgroundColor, under) : under), alpha: Number(opacity) })
 }
+
+export const backdrop = (element: Element, fills = true) => drawn(withAncestors(element), "rgba(0, 0, 0, 0)", fills)
+
+const inkContrast = (element: Element, ink: string, fills: boolean) => contrast(drawn(withAncestors(element), ink, fills), backdrop(element, fills))
+
+// The contrast of an element's text with the fills behind it, its own and those it sits on.
+export const textContrast = (element: Element) => inkContrast(element, getComputedStyle(element).color, true)
+
+// A browser can leave the fills out, so this is the lower contrast of a printout with them and one without.
+export const printedContrast = (element: Element, ink = getComputedStyle(element).color) => Math.min(...[true, false].map((fills) => inkContrast(element, ink, fills)))

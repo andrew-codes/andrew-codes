@@ -1,4 +1,4 @@
-import { printedBackdrop, printedContrast } from "../support/contrast"
+import { backdrop, printedContrast } from "../support/contrast"
 import { sitePages } from "../support/pages"
 import { openSections } from "../support/sections"
 import { drawnTexts } from "../support/text"
@@ -14,7 +14,7 @@ describe("a printed page", { browser: { family: "chromium" } }, () => {
   })
 
   const withSection = "/posts/voice-assistant"
-  const inSection = "Three decisions involved enough exploration"
+  const openPanel = 'article [role="region"] > *'
 
   for (const scheme of ["light", "dark"]) {
     it(`is dark text on white paper in the ${scheme} color scheme`, () => {
@@ -31,18 +31,18 @@ describe("a printed page", { browser: { family: "chromium" } }, () => {
           openSections()
           media("print")
           // A closed section keeps its text in the page, so the text is also measured while nobody can see it.
-          if (path === withSection) cy.get('article [role="region"] > *').should("be.visible")
+          if (path === withSection) cy.get(openPanel).should("be.visible")
           cy.get("body").should(([body]) => {
-            const texts = drawnTexts(body).map(({ text }) => ({ text: text.data.trim(), contrast: printedContrast(text.parentElement!) }))
+            const texts = drawnTexts(body).map(({ text }) => ({ text: text.data.trim(), contrast: printedContrast(text.parentElement!), inPanel: text.parentElement!.closest(openPanel) !== null }))
             const markers = Array.from(body.querySelectorAll("li"), (item) => ({ text: `marker of "${item.textContent}"`, contrast: printedContrast(item, getComputedStyle(item, "::marker").color) }))
             expect(texts.length, `texts on ${path}`).to.be.greaterThan(5)
-            if (path === withSection) expect(texts.map(({ text }) => text).join(), "texts read").to.contain(inSection)
+            if (path === withSection) expect(texts.filter(({ text, inPanel }) => inPanel && text !== "").length, "texts read in the open section").to.be.greaterThan(0)
             expect(
               [...texts, ...markers].filter(({ contrast }) => contrast < 4.5),
               `faint texts on ${path}`,
             ).to.deep.equal([])
 
-            expect(printedBackdrop(body), `paper of ${path}`).to.deep.equal([255, 255, 255])
+            expect(backdrop(body), `paper of ${path}`).to.deep.equal([255, 255, 255])
             // In the dark scheme the browser would fill the paper's margins.
             expect(getComputedStyle(body.parentElement!).colorScheme, `color scheme of ${path}`).to.equal("light")
           })
