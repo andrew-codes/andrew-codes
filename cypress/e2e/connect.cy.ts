@@ -60,8 +60,35 @@ describe("connect page", () => {
   })
 
   describe("in Chromium", { browser: { family: "chromium" } }, () => {
+    const setTouch = (enabled: boolean) => cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setTouchEmulationEnabled", params: { enabled } }))
+
     afterEach(() => {
       setBrowserTextSize(16)
+      setTouch(false)
+    })
+
+    // Measures the link's area by what is under each row of pixels, and presses
+    // nothing. A few points would also pass on a shorter area, or on one that
+    // reaches what is above the link.
+    it("gives the Privacy link an area of 44px from its top down in touch mode, and of its text alone in mouse mode", () => {
+      const expectRowsFromTheTop = (count: number) =>
+        cy.contains("a", "Privacy").should(([link]) => {
+          const { left, top, width } = link.getBoundingClientRect()
+          const rows = Array.from({ length: 120 }, (_, row) => row - 40).filter((row) => link.contains(link.ownerDocument.elementFromPoint(left + width / 2, Math.round(top) + row)))
+          expect(rows, "rows with the link under them, from its top").to.deep.eq(Array.from({ length: count }, (_, row) => row))
+        })
+      cy.viewport(393, 690)
+      visitAs("/connect", IPHONE)
+      waitForStartup()
+      // A row that is only partly the link's counts too, so the link is moved to start on a whole one.
+      cy.contains("a", "Privacy").then(([link]) => {
+        const { top } = link.getBoundingClientRect()
+        link.parentElement!.style.transform = `translateY(${Math.ceil(top) - top}px)`
+      })
+
+      expectRowsFromTheTop(21)
+      setTouch(true)
+      expectRowsFromTheTop(44)
     })
 
     // A scrollbar that takes up width squeezes the pairs. One is forced, since a
