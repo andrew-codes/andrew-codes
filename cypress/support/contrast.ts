@@ -1,5 +1,7 @@
 export type Color = [red: number, green: number, blue: number]
 
+const WHITE: Color = [255, 255, 255]
+
 // WCAG 2.2, relative luminance and contrast ratio.
 const luminance = (color: Color) => {
   const [red, green, blue] = color.map((value) => value / 255).map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
@@ -30,5 +32,19 @@ export const textContrast = (element: Element) => {
   return contrast(paint(behind, layer(getComputedStyle(element).color)), behind)
 }
 
-// For a color as the browser computes it, such as "rgb(74, 73, 67)".
-export const contrastOnWhite = (color: string) => contrast(color.match(/[\d.]+/g)!.slice(0, 3).map(Number) as Color, [255, 255, 255])
+// What shows where a color as the browser computes it, such as "rgba(74, 73, 67, 0.5)", lies over another one.
+export const over = (color: string, backdrop: Color, opacity = 1) => {
+  const [red, green, blue, alpha = 1] = color.match(/[\d.]+/g)!.map(Number)
+  return [red, green, blue].map((value, index) => value * alpha * opacity + backdrop[index] * (1 - alpha * opacity)) as Color
+}
+
+const withAncestors = (element: Element | null): Element[] => (element ? [...withAncestors(element.parentElement), element] : [])
+
+// White paper with the backgrounds of the element and everything around it.
+export const printedBackdrop = (element: Element) => withAncestors(element).reduce((backdrop, layer) => over(getComputedStyle(layer).backgroundColor, backdrop), WHITE)
+
+// A browser can leave the backgrounds out, so this is the lower contrast of a printout with them and one without.
+export const printedContrast = (element: Element, color = getComputedStyle(element).color) => {
+  const opacity = withAncestors(element).reduce((all, layer) => all * Number(getComputedStyle(layer).opacity), 1)
+  return Math.min(...[WHITE, printedBackdrop(element)].map((backdrop) => contrast(over(color, backdrop, opacity), backdrop)))
+}

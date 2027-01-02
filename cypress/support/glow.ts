@@ -1,4 +1,4 @@
-import { type Color, contrast } from "./contrast"
+import { type Color, contrast, over } from "./contrast"
 
 type Box = () => Cypress.Chainable<JQuery<HTMLElement>>
 type Edges<T> = { left: T; right: T }
@@ -77,13 +77,13 @@ export const readHeadings = (box: Box): Cypress.Chainable<Edges<{ glows: boolean
     box().then(([element]) => {
       const { left, right } = element.getBoundingClientRect()
       const heading = element.querySelector("th")!
-      const text = getComputedStyle(heading).color.match(/\d+/g)!.map(Number) as Color
+      const text = getComputedStyle(heading).color
       // Above the letters, in the padding of the heading.
       const y = heading.getBoundingClientRect().top + 4
 
       const read = (from: number, to: number) => {
         const colors = between(from, to).map((x) => colorAt(x, y))
-        return { glows: colors.some(isGlow), contrast: Math.min(...colors.map((color) => contrast(text, color))) }
+        return { glows: colors.some(isGlow), contrast: Math.min(...colors.map((color) => contrast(over(text, color), color))) }
       }
 
       return { left: read(left, left + 16), right: read(right - 16, right) }

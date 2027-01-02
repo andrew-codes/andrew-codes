@@ -1,6 +1,7 @@
 import { readGlow, readHeadings } from "../support/glow"
 import { showScrollbar } from "../support/scrollbar"
 import { sitemapPaths } from "../support/pages"
+import { openSections, sectionButtons, startedSectionButtons, whereSectionsExist } from "../support/sections"
 import { enlargeText, setBrowserTextSize, textLines } from "../support/text"
 
 const articlePaths = () =>
@@ -9,23 +10,6 @@ const articlePaths = () =>
     expect(articles, "articles in the sitemap").to.include.members(["/posts/devtools-declared", "/posts/software-craftsmanship"])
     return articles
   })
-
-const sectionButtons = "article [aria-expanded]"
-
-const whereSectionsExist = (check: () => void) => {
-  cy.get("h1")
-  cy.document().then((page) => {
-    if (page.querySelector(sectionButtons) !== null) check()
-  })
-}
-
-// A click does nothing until the page's code has started. React adds its keys to the button then.
-const startedSectionButtons = () =>
-  cy.get(sectionButtons).should(($buttons) => {
-    $buttons.each((_, button) => expect(Object.keys(button).join(), "keys React added").to.contain("__reactProps"))
-  })
-
-const openSections = () => whereSectionsExist(() => startedSectionButtons().click({ multiple: true }))
 
 const expectToFit = (path: string, width: number) => {
   cy.document().should(({ documentElement }) => {
@@ -176,7 +160,6 @@ describe("pages with text enlarged to 200%", () => {
       })
     })
   })
-
   ;[320, 360].forEach((width) => {
     it(`open and close a section with its arrow on a ${width}px wide phone`, () => {
       const arrow = `${sectionButtons} svg`
@@ -310,7 +293,6 @@ describe("tables in articles", { browser: { family: "chromium" } }, () => {
         expect(inView, `lines of the second column that start before ${edge}px`).not.to.have.length(0)
       })
   })
-
   ;[
     // The edge of the screen falls exactly between two columns of these tables, so no text is cut off.
     { path: "/posts/devtools-declared", heading: "Ansible", width: 390, size: 32 },

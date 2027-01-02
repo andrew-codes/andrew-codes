@@ -1,5 +1,5 @@
 import { namesOf, pressShiftTab, ringedIn } from "../support/accessibility"
-import { contrastOnWhite } from "../support/contrast"
+import { printedContrast } from "../support/contrast"
 import { enlargeText, setBrowserTextSize, textLines } from "../support/text"
 
 // Space presses a button here, because the Enter of cy.press() does not press the button that has the focus. It does follow a link.
@@ -458,7 +458,7 @@ describe("posts", () => {
       cy.get("article header").find("h2, time, time + span, ul a").should((texts) => {
         expect(texts.length, "texts").to.be.above(3)
         for (const text of texts.toArray()) {
-          expect(contrastOnWhite(getComputedStyle(text).color), text.textContent!).to.be.at.least(4.5)
+          expect(printedContrast(text), text.textContent!).to.be.at.least(4.5)
         }
       })
     })

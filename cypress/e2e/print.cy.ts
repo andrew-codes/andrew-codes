@@ -1,5 +1,6 @@
-import { contrastOnWhite } from "../support/contrast"
+import { printedBackdrop, printedContrast } from "../support/contrast"
 import { sitePages } from "../support/pages"
+import { openSections } from "../support/sections"
 import { drawnTexts } from "../support/text"
 
 // Intent: a printed page is dark text on white paper, whichever color scheme the reader has and whether or not their browser prints backgrounds.
@@ -12,6 +13,9 @@ describe("a printed page", { browser: { family: "chromium" } }, () => {
     media("")
   })
 
+  const withSection = "/posts/voice-assistant"
+  const inSection = "Three decisions involved enough exploration"
+
   for (const scheme of ["light", "dark"]) {
     it(`is dark text on white paper in the ${scheme} color scheme`, () => {
       sitePages().then((listed) => {
@@ -19,24 +23,28 @@ describe("a printed page", { browser: { family: "chromium" } }, () => {
         const oneTopic = listed.find((path) => path.startsWith("/tags/"))
         const paths = listed.filter((path) => !path.startsWith("/tags/") || path === oneTopic)
         expect(paths.filter((path) => path.startsWith("/posts/")).length, "posts").to.be.greaterThan(10)
+        expect(paths, "pages").to.include(withSection)
 
         for (const path of paths) {
           cy.visit(path, { onBeforeLoad: (page) => page.localStorage.setItem("joy-mode", scheme) })
           cy.get("html").should("have.attr", "data-joy-color-scheme", scheme)
+          openSections()
           media("print")
+          // A closed section keeps its text in the page, so the text is also measured while nobody can see it.
+          if (path === withSection) cy.get('article [role="region"] > *').should("be.visible")
           cy.get("body").should(([body]) => {
-            const colors = drawnTexts(body).map(({ text }) => [text.data.trim(), getComputedStyle(text.parentElement!).color])
-            const markers = Array.from(body.querySelectorAll("li"), (item) => [`marker of "${item.textContent}"`, getComputedStyle(item, "::marker").color])
-            expect(colors.length, `texts on ${path}`).to.be.greaterThan(5)
+            const texts = drawnTexts(body).map(({ text }) => ({ text: text.data.trim(), contrast: printedContrast(text.parentElement!) }))
+            const markers = Array.from(body.querySelectorAll("li"), (item) => ({ text: `marker of "${item.textContent}"`, contrast: printedContrast(item, getComputedStyle(item, "::marker").color) }))
+            expect(texts.length, `texts on ${path}`).to.be.greaterThan(5)
+            if (path === withSection) expect(texts.map(({ text }) => text).join(), "texts read").to.contain(inSection)
             expect(
-              [...colors, ...markers].filter(([, color]) => contrastOnWhite(color) < 4.5),
+              [...texts, ...markers].filter(({ contrast }) => contrast < 4.5),
               `faint texts on ${path}`,
             ).to.deep.equal([])
 
-            const filled = Array.from(body.querySelectorAll(":not(hr)")).filter((element) => element.getClientRects().length > 0 && getComputedStyle(element).backgroundColor !== "rgba(0, 0, 0, 0)")
-            expect(filled, `filled surfaces on ${path}`).to.deep.equal([])
+            expect(printedBackdrop(body), `paper of ${path}`).to.deep.equal([255, 255, 255])
             // In the dark scheme the browser would fill the paper's margins.
-            expect(getComputedStyle(body).colorScheme, `color scheme of ${path}`).to.equal("light")
+            expect(getComputedStyle(body.parentElement!).colorScheme, `color scheme of ${path}`).to.equal("light")
           })
           media("")
         }
