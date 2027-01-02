@@ -91,7 +91,7 @@ describe("the check of the built post pages", () => {
     await mkdir(join(client, "images/link-previews"), { recursive: true })
     for (const [index, slug] of SLUGS.entries()) {
       pictures.set(slug, await blank(WIDTH, ["#100000", "#001000", "#000010"][index]))
-      pictures.set(`${slug}-small`, await blank(WIDTH - 1, "#000000"))
+      pictures.set(`${slug}-small`, await blank(WIDTH - 1, ["#100000", "#001000", "#000010"][index]))
     }
     for (const [name, bytes] of pictures) await writeFile(join(client, `images/link-previews/${name}.png`), bytes)
     await writeFile(join(client, "images/andrew-smith.webp"), await blank(WIDTH, "#333333"))
@@ -103,6 +103,8 @@ describe("the check of the built post pages", () => {
 
   const writePage = async (slug: string, fault: Fault) => {
     const file = join(client, "posts", slug, "index.html")
+    // The wrong size is the post's own file, so that only its size is wrong.
+    await writeFile(join(client, `images/link-previews/${slug}.png`), pictures.get(fault === "wrong size" ? `${slug}-small` : slug)!)
     if (fault === "no page") return rm(file, { force: true })
     // A shared picture is the next post's.
     const other = SLUGS[(SLUGS.indexOf(slug) + 1) % SLUGS.length]
@@ -112,7 +114,7 @@ describe("the check of the built post pages", () => {
       headshot: "https://andrew.codes/images/andrew-smith.webp",
       "missing file": address("absent", pictures.get(slug)),
       "shared picture": address(other),
-      "wrong size": address(`${slug}-small`),
+      "wrong size": address(slug, pictures.get(`${slug}-small`)!),
       "stale address": address(slug, Buffer.from("old")),
     }[fault as string] ?? address(slug)
     const og = fault === "no tag" ? "" : `<meta property="og:image" content="${image}"/>`
