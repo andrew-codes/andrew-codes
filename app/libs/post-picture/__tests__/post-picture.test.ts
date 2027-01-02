@@ -5,7 +5,7 @@ import { join } from "node:path"
 import sharp from "sharp"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { missingFromLato } from "../../lato/lato.server"
-import { drawPostPicture, getPostPicture, layOut } from "../picture.server"
+import { digest, drawPostPicture, getPostPicture, layOut } from "../picture.server"
 import { checkPostPictures } from "../write-pictures.server"
 
 // mulberry32: the same titles on every run.
@@ -86,7 +86,7 @@ describe("a post's link preview picture", () => {
 describe("a post's picture and its address", () => {
   it("is a 1200 by 630 PNG whose address ends in eight characters of its SHA-256", async () => {
     // The published SHA-256 of "abc" begins ba7816bf.
-    expect(shortHash(Buffer.from("abc"))).toBe("ba7816bf")
+    expect(digest(Buffer.from("abc"))).toBe("ba7816bf")
     const { bytes, picture } = await getPostPicture("a-post", { title: "Agile Estimation" })
     expect(await sharp(bytes).metadata()).toMatchObject({ width: 1200, height: 630, format: "png" })
     expect(picture).toMatchObject({ path: `/images/link-previews/a-post.png?v=${shortHash(bytes)}`, width: 1200, height: 630 })
