@@ -29,6 +29,8 @@ type BuildMetaOptions = {
   // Site-relative path of this page's markdown twin, advertised to agents as
   // `<link rel="alternate" type="text/markdown">`.
   markdownPath?: string
+  // A page's own link preview picture. Without one, the headshot.
+  picture?: { path: string; width: number; height: number; alt: string }
 }
 
 // The deployed site serves every page from a directory index, and redirects
@@ -43,8 +45,9 @@ const toCanonicalUrl = (path: string) => {
 
 const toAbsoluteUrl = (path: string) => new URL(path, profile.url).toString()
 
-const buildMeta = ({ title, description, path, type = "website", article, jsonLd = [], markdownPath }: BuildMetaOptions): MetaDescriptor[] => {
+const buildMeta = ({ title, description, path, type = "website", article, jsonLd = [], markdownPath, picture }: BuildMetaOptions): MetaDescriptor[] => {
   const url = toCanonicalUrl(path)
+  const shown = picture ?? { path: profile.image, width: profile.imageWidth, height: profile.imageHeight, alt: profile.imageAlt }
 
   const meta: MetaDescriptor[] = [
     { title },
@@ -55,13 +58,13 @@ const buildMeta = ({ title, description, path, type = "website", article, jsonLd
     { property: "og:description", content: description },
     { property: "og:url", content: url },
     { property: "og:type", content: type },
-    { property: "og:image", content: toAbsoluteUrl(profile.image) },
-    { property: "og:image:width", content: String(profile.imageWidth) },
-    { property: "og:image:height", content: String(profile.imageHeight) },
-    { property: "og:image:alt", content: profile.imageAlt },
-    { name: "twitter:card", content: "summary" },
-    { name: "twitter:image", content: toAbsoluteUrl(profile.image) },
-    { name: "twitter:image:alt", content: profile.imageAlt },
+    { property: "og:image", content: toAbsoluteUrl(shown.path) },
+    { property: "og:image:width", content: String(shown.width) },
+    { property: "og:image:height", content: String(shown.height) },
+    { property: "og:image:alt", content: shown.alt },
+    { name: "twitter:card", content: picture ? "summary_large_image" : "summary" },
+    { name: "twitter:image", content: toAbsoluteUrl(shown.path) },
+    { name: "twitter:image:alt", content: shown.alt },
     { property: "og:site_name", content: profile.displayName },
     { property: "og:locale", content: "en_US" },
   ]

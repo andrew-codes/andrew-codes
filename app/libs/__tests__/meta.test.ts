@@ -108,6 +108,17 @@ describe("buildMeta", () => {
     expect(JSON.stringify(buildMeta(base))).not.toMatch(/charset/i)
   })
 
+  it("shows a page's own picture in the large card", () => {
+    const meta = buildMeta({ ...base, picture: { path: "/images/link-previews/a.png?v=0123abcd", width: 1200, height: 630, alt: "A, by Andrew Smith" } })
+
+    expect(content(meta, "property", "og:image")).toEqual(["https://andrew.codes/images/link-previews/a.png?v=0123abcd"])
+    expect(content(meta, "property", "og:image:width")).toEqual(["1200"])
+    expect(content(meta, "property", "og:image:height")).toEqual(["630"])
+    expect(content(meta, "property", "og:image:alt")).toEqual(["A, by Andrew Smith"])
+    expect(content(meta, "name", "twitter:image")).toEqual(["https://andrew.codes/images/link-previews/a.png?v=0123abcd"])
+    expect(content(meta, "name", "twitter:card")).toEqual(["summary_large_image"])
+  })
+
   it("emits the profile image with dimensions and alt text for og and twitter", () => {
     const meta = buildMeta(base)
 
@@ -116,5 +127,6 @@ describe("buildMeta", () => {
     expect(content(meta, "property", "og:image:height")).toEqual(["768"])
     expect(content(meta, "property", "og:image:alt")).toHaveLength(1)
     expect(content(meta, "name", "twitter:image")).toEqual(["https://andrew.codes/images/andrew-smith.webp"])
+    expect(content(meta, "name", "twitter:card")).toEqual(["summary"])
   })
 })

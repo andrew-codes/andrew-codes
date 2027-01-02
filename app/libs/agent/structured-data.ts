@@ -15,6 +15,8 @@ type BlogPostingInput = {
   slug: string
   title: string
   description: string
+  // Site-relative path of the post's link preview picture.
+  image: string
   // `YYYY-MM-DD`, or any ISO 8601 date-time.
   date?: string
   category?: string
@@ -62,7 +64,7 @@ const buildProfilePageJsonLd = (person: JsonLd): JsonLd => {
   }
 }
 
-const buildBlogPostingJsonLd = ({ slug, title, description, date, category, tags = [] }: BlogPostingInput): JsonLd => {
+const buildBlogPostingJsonLd = ({ slug, title, description, image, date, category, tags = [] }: BlogPostingInput): JsonLd => {
   const url = toCanonicalUrl(`/posts/${encodeURIComponent(slug)}`)
   const keywords = tags.filter((tag) => !NON_TOPIC_TAGS.includes(tag))
 
@@ -74,7 +76,7 @@ const buildBlogPostingJsonLd = ({ slug, title, description, date, category, tags
     description,
     url,
     mainEntityOfPage: url,
-    image: toAbsoluteUrl(profile.image),
+    image: toAbsoluteUrl(image),
     inLanguage: "en-US",
     ...(date ? { datePublished: date } : {}),
     ...(category ? { articleSection: category } : {}),

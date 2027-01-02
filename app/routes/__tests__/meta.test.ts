@@ -11,6 +11,9 @@ import { meta as tagMeta } from "../tags.$id"
 
 const at = (meta: MetaDescriptor[], key: string, value: string) => meta.find((entry) => (entry as Record<string, unknown>)[key] === value) as Record<string, string> | undefined
 
+// What the post loader returns for every post's link preview picture.
+const picture = { path: "/images/link-previews/a-post.png?v=0123abcd", width: 1200, height: 630, alt: "A post, by Andrew Smith" }
+
 const canonicalOf = (meta: MetaDescriptor[]) => at(meta, "rel", "canonical")?.href
 
 // The route `meta` signatures only read a few args, so stubs stay minimal.
@@ -39,7 +42,7 @@ describe("route meta", () => {
     ["posts", postsMeta, {}, "https://andrew.codes/posts.md"],
     ["recommendations", recommendationsMeta, {}, "https://andrew.codes/recommendations.md"],
     ["resume", resumeMeta, {}, "https://andrew.codes/resume.md"],
-    ["a post", postMeta, { params: { id: "devtools" }, data: { slug: "devtools", frontmatter: { title: "Devtools" } } }, "https://andrew.codes/posts/devtools.md"],
+    ["a post", postMeta, { params: { id: "devtools" }, data: { slug: "devtools", picture, frontmatter: { title: "Devtools" } } }, "https://andrew.codes/posts/devtools.md"],
     ["a tag", tagMeta, { params: { id: "voice assistant" } }, "https://andrew.codes/tags/voice%20assistant.md"],
   ])("links %s to its markdown twin", (_name, meta, args, href) => {
     expect(at(run(meta, args), "type", "text/markdown")).toMatchObject({ tagName: "link", rel: "alternate", href })
@@ -68,6 +71,7 @@ describe("route meta", () => {
     const result = run(postMeta, {
       data: {
         slug: "devtools-declared",
+        picture,
         frontmatter: {
           title: "My Developer Workbench, Declared",
           description: "Why I replaced Ansible with Nix.",

@@ -15,6 +15,7 @@ import PostHeader from "../components/PostHeader"
 import { markdownPaths } from "../libs/agent/markdown-paths"
 import { getSiteGraph } from "../libs/agent/site-graph.server"
 import { getMdxPage } from "../libs/mdx.server"
+import { getPostPicture } from "../libs/post-picture/picture.server"
 import { buildMeta } from "../libs/meta"
 import { buildBlogPostingJsonLd } from "../libs/agent/structured-data"
 import { toIsoDate } from "../libs/utils"
@@ -30,8 +31,10 @@ const loader = async ({ params, request }: LoaderFunctionArgs) => {
 
   const [post, graph] = await Promise.all([getMdxPage(id, { request }), getSiteGraph()])
 
+  const { picture } = await getPostPicture(id, post.frontmatter)
+
   // Slugs only: the parent route (posts.tsx) already loads every post's card.
-  return { ...post, nextReads: graph.posts.find((candidate) => candidate.slug === id)?.nextReads ?? [] }
+  return { ...post, picture, nextReads: graph.posts.find((candidate) => candidate.slug === id)?.nextReads ?? [] }
 }
 
 const meta: MetaFunction<typeof loader> = ({ data, params }) => {
@@ -47,17 +50,19 @@ const meta: MetaFunction<typeof loader> = ({ data, params }) => {
     path: `/posts/${encodeURIComponent(slug)}`,
     markdownPath: markdownPaths.post(encodeURIComponent(slug)),
     type: "article",
+    picture: data?.picture,
     article: {
       publishedTime,
       tags: frontmatter?.tags,
       section: frontmatter?.category,
     },
-    jsonLd: frontmatter
+    jsonLd: data && frontmatter
       ? [
           buildBlogPostingJsonLd({
             slug,
             title: frontmatter.title || "Post",
             description,
+            image: data.picture.path,
             date: publishedTime,
             category: frontmatter.category,
             tags: frontmatter.tags,

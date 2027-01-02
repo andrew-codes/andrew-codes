@@ -59,7 +59,7 @@ describe("privacy allowlist", () => {
 
   it("keeps them out of the ProfilePage and BlogPosting JSON-LD", () => {
     scan("profile page json-ld", JSON.stringify(buildProfilePageJsonLd(buildPersonJsonLd(graph))))
-    scan("blog posting json-ld", JSON.stringify(buildBlogPostingJsonLd({ slug: post.slug, title: "A React post", description: "About React", date: "2026-01-01" })))
+    scan("blog posting json-ld", JSON.stringify(buildBlogPostingJsonLd({ slug: post.slug, title: "A React post", description: "About React", date: "2026-01-01", image: "/images/link-previews/a-post.png" })))
   })
 
   describe("markdown twins and llms.txt", () => {

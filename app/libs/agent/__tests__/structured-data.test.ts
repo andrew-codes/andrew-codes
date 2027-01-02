@@ -77,7 +77,7 @@ describe("buildProfilePageJsonLd", () => {
 })
 
 describe("buildBlogPostingJsonLd", () => {
-  const input = { slug: "devtools-declared", title: "Devtools, declared", description: "Declaring my tools.", date: "2026-08-10", category: "engineering", tags: ["devtools", "featured", "nix"] }
+  const input = { slug: "devtools-declared", title: "Devtools, declared", description: "Declaring my tools.", date: "2026-08-10", category: "engineering", tags: ["devtools", "featured", "nix"], image: "/images/link-previews/devtools-declared.png?v=0123abcd" }
 
   it("describes the post with its canonical url and dates", () => {
     expect(buildBlogPostingJsonLd(input)).toMatchObject({
@@ -89,7 +89,7 @@ describe("buildBlogPostingJsonLd", () => {
       mainEntityOfPage: "https://andrew.codes/posts/devtools-declared/",
       datePublished: "2026-08-10",
       articleSection: "engineering",
-      image: "https://andrew.codes/images/andrew-smith.webp",
+      image: "https://andrew.codes/images/link-previews/devtools-declared.png?v=0123abcd",
     })
   })
 
@@ -106,7 +106,7 @@ describe("buildBlogPostingJsonLd", () => {
   })
 
   it("omits fields it has no value for", () => {
-    const posting = buildBlogPostingJsonLd({ slug: "bare", title: "Bare", description: "d" })
+    const posting = buildBlogPostingJsonLd({ slug: "bare", title: "Bare", description: "d", image: "/bare.png" })
 
     expect(posting).not.toHaveProperty("datePublished")
     expect(posting).not.toHaveProperty("articleSection")
