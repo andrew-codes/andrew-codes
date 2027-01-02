@@ -18,7 +18,7 @@ const posts = [
   item("Jest vs. Mocha: Why Jest Wins", "Comparing two test runners for JavaScript."),
 ]
 
-const found = (query: string) => find(posts, query).map((post) => post.title)
+const found = (query: string) => find(posts, toWords(query)).map((post) => post.title)
 
 describe("find", () => {
   it("puts a match in a title above a match in the text", () => {
@@ -32,6 +32,14 @@ describe("find", () => {
   it("matches the start of a word only", () => {
     expect(found("script")).toEqual([])
     expect(found("java")).toEqual(["Jest vs. Mocha: Why Jest Wins"])
+  })
+
+  it("puts a title first for its start as typed, not for a letter that only folds to it", () => {
+    const roles = [item("Senior Software Engineer", ""), item("Software Engineer", "")]
+    const first = (query: string) => find(roles, toWords(query))[0].title
+
+    expect(first("software")).toBe("Software Engineer")
+    expect(first("ſoftware")).toBe("Senior Software Engineer")
   })
 
   it("keeps the order given when nothing is typed", () => {

@@ -242,9 +242,19 @@ describe("searching the whole site", () => {
       for (const query of [word, `${word} engineer`]) {
         expect(titles(step("resume", query), "Resume"), query).toEqual(resumeTitles)
         expect(step("", query)[0], query).toMatchObject({ name: "Resume", found: 4 })
-      }
-      for (const scope of ["posts", "recommendations"]) {
-        for (const row of step(scope, word).flatMap((group) => group.rows)) expect(row.fields.map(([text]) => text).join("\n"), `${word} in ${row.title}`).toMatch(new RegExp(`\\b${word}`, "i"))
+        for (const [scope, name] of [
+          ["posts", "Posts"],
+          ["recommendations", "Recommendations"],
+        ]) {
+          const own = step(scope, query)
+          const mixed = step("", query).filter((group) => group.name === name)
+          const about = `${query} in ${name}`
+
+          for (const row of own.flatMap((group) => group.rows)) expect(row.fields.map(([text]) => text).join("\n"), about).toMatch(new RegExp(`\\b${word}`, "i"))
+          // The first step lists the same results, three at most, and both mark the typed words alone.
+          expect(mixed.flatMap((group) => group.rows.filter((row) => !row.keepQuery).map((row) => row.key)), about).toEqual(own.flatMap((group) => group.rows.slice(0, 3).map((row) => row.key)))
+          for (const group of [...own, ...mixed]) expect(group.words, about).toEqual(query.split(" "))
+        }
       }
     }
   })

@@ -362,8 +362,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
                 {group.rows.map((row) => {
                   const position = index++
                   const Icon = row.icon ? icons[row.icon] : undefined
-                  const rowWords = toWords(query, row.synonyms)
-                  const line = row.sub && (words.length > 0 || step.scope) ? snippet(row.title, row.sub, row.body ?? "", rowWords) : ""
+                  const line = row.sub && (words.length > 0 || step.scope) ? snippet(row.title, row.sub, row.body ?? "", group.words ?? []) : ""
                   const isMore = row.keepQuery === true
                   return (
                     <Box
@@ -386,10 +385,10 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
                       >
                         {Icon && <Icon aria-hidden />}
                         <Box component="span" sx={styles.optionText}>
-                          <span>{isMore ? row.title : <Marked text={row.title} words={rowWords} />}</span>
+                          <span>{isMore ? row.title : <Marked text={row.title} words={group.words ?? []} />}</span>
                           {line && (
                             <small data-whole={connecting || row.wholeSub || undefined}>
-                              <Marked text={line} words={rowWords} />
+                              <Marked text={line} words={group.words ?? []} />
                             </small>
                           )}
                         </Box>

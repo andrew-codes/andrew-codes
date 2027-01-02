@@ -32,15 +32,15 @@ const score = (fields: Fields, words: readonly Word[]): number => {
     total += field[1]
   }
   const [title, weight] = fields[0]
-  if (new RegExp(`^${words.map(pattern).join(" ")}`, "iu").test(title)) total += Math.min(60, weight / 4)
+  if (new RegExp(`^${words.map(pattern).join(" ")}`).test(title.toLowerCase())) total += Math.min(60, weight / 4)
   return total
 }
 
 // The items that match, best first. Every item, in its own order, for an empty query.
-const find = <T extends { fields: Fields; synonyms?: readonly string[] }>(items: readonly T[], query: string): T[] => {
-  if (toWords(query).length === 0) return [...items]
+const find = <T extends { fields: Fields }>(items: readonly T[], words: readonly Word[]): T[] => {
+  if (words.length === 0) return [...items]
   return items
-    .map((item) => ({ item, points: score(item.fields, toWords(query, item.synonyms)) }))
+    .map((item) => ({ item, points: score(item.fields, words) }))
     .filter(({ points }) => points > 0)
     .sort((a, b) => b.points - a.points)
     .map(({ item }) => item)
