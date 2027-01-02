@@ -41,5 +41,11 @@ const inkContrast = (element: Element, ink: string, fills: boolean) => contrast(
 // The contrast of an element's text with the fills behind it, its own and those it sits on.
 export const textContrast = (element: Element) => inkContrast(element, getComputedStyle(element).color, true)
 
+// The contrast of an element's focus ring with the fill it lies on or the one around the element, whichever is lower.
+export const ringContrast = (element: HTMLElement) => {
+  const ring = drawn(withAncestors(element), getComputedStyle(element).outlineColor, true)
+  return Math.min(...[element, element.parentElement!].map((box) => contrast(ring, backdrop(box))))
+}
+
 // A browser can leave the fills out, so this is the lower contrast of a printout with them and one without.
 export const printedContrast = (element: Element, ink = getComputedStyle(element).color) => Math.min(...[true, false].map((fills) => inkContrast(element, ink, fills)))

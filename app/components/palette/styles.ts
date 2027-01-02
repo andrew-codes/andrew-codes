@@ -5,6 +5,8 @@ const wide = "@media (min-width: 760px)"
 const touchScreen = "@media (pointer: coarse)"
 
 const focusRing = { "&:focus-visible": { outline: "3px solid #b85c38", outlineOffset: "-3px" } }
+// Brighter, for what has a fill of its own, which leaves the usual ring too faint.
+const brightFocusRing = { "&:focus-visible": { outline: "3px solid #e9a386", outlineOffset: "-3px" } }
 
 const plainButton = {
   appearance: "none",
@@ -109,6 +111,7 @@ const input = {
 
 const chip = {
   ...plainButton,
+  ...brightFocusRing,
   display: "inline-flex",
   gap: 0.5,
   maxWidth: "45%",
@@ -257,8 +260,7 @@ const highlight = {
   color: "#e2e0d8",
   textDecoration: "none",
   "&:hover": { background: "#33312e", borderColor: hot },
-  // Brighter than elsewhere, to stand out from the card under a pointer.
-  "&:focus-visible": { outline: "3px solid #e9a386", outlineOffset: "-3px" },
+  ...brightFocusRing,
 } as const
 
 const figure = { minWidth: "5.75rem", fontSize: "1.375rem", fontWeight: 700, lineHeight: 1.2, color: "#e9a386", whiteSpace: "nowrap" } as const
