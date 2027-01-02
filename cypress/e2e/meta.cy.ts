@@ -116,5 +116,3 @@ describe("page metadata in the built HTML", () => {
     })
   })
 })
-
-export {}

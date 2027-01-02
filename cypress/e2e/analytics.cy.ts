@@ -17,5 +17,3 @@ describe("analytics during a test run", () => {
     })
   })
 })
-
-export {}

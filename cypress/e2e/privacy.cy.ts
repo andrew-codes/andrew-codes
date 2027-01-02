@@ -23,5 +23,3 @@ describe("privacy", () => {
     }
   })
 })
-
-export {}

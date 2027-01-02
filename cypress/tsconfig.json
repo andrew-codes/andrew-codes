@@ -6,7 +6,8 @@
     "moduleResolution": "Bundler",
     "types": ["cypress"],
     "isolatedModules": false,
-    "noEmit": true
+    "noEmit": true,
+    "moduleDetection": "force"
   },
   "include": ["**/*.ts"]
 }

@@ -106,5 +106,3 @@ describe("llms.txt", () => {
     }
   })
 })
-
-export {}

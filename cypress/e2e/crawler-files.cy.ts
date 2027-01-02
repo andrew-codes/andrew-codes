@@ -31,5 +31,3 @@ describe("crawler files", () => {
     }
   })
 })
-
-export {}

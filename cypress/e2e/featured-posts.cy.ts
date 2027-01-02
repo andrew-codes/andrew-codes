@@ -69,5 +69,3 @@ describe("featured posts on home", () => {
     })
   })
 })
-
-export {}

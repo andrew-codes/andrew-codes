@@ -25,5 +25,3 @@ describe("resume for machines", () => {
     })
   })
 })
-
-export {}
