@@ -174,15 +174,17 @@ describe("recommendations page", () => {
   const beforeHydration = (read: (page: Window) => void) => cy.then(() => void cy.once("window:before:load", (page) => page.document.addEventListener("DOMContentLoaded", () => read(page))))
 
   // The browser keeps its own restoration everywhere but where it loses the reader's place.
-  it("turns off the browser's own restoration only for a featured-order card that is reloaded", () => {
-    cy.viewport(1440, 900)
-    for (const [address, expected] of [
-      ["/recommendations?priority=featured#walker-smith", "manual"],
-      ["/recommendations?priority=featured#nobody", "auto"],
-      ["/recommendations?priority=featured-old#walker-smith", "auto"],
-      ["/recommendations#walker-smith", "auto"],
-      ["/?priority=featured#walker-smith", "auto"],
-    ]) {
+  // One test for each address: a hosted preview redirects to a trailing slash, and
+  // from there Cypress waits forever on a visit that differs only in its anchor.
+  for (const [address, expected] of [
+    ["/recommendations?priority=featured#walker-smith", "manual"],
+    ["/recommendations?priority=featured#nobody", "auto"],
+    ["/recommendations?priority=featured-old#walker-smith", "auto"],
+    ["/recommendations#walker-smith", "auto"],
+    ["/?priority=featured#walker-smith", "auto"],
+  ]) {
+    it(`leaves the browser's own restoration at ${expected} when ${address} is reloaded`, () => {
+      cy.viewport(1440, 900)
       cy.visit(address)
       cy.get(".MuiCard-root h3").should("exist")
       cy.document().its("fonts.status").should("equal", "loaded")
@@ -191,9 +193,9 @@ describe("recommendations page", () => {
       let found = ""
       beforeHydration((page) => (found = page.history.scrollRestoration))
       cy.reload()
-      cy.get(".MuiCard-root h3").should(() => expect(found, address).to.equal(expected))
-    }
-  })
+      cy.get(".MuiCard-root h3").should(() => expect(found).to.equal(expected))
+    })
+  }
 
   it("does not move a reader back who scrolls while a featured link reloads", () => {
     cy.viewport(1440, 900)
