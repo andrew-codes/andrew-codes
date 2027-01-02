@@ -4,10 +4,19 @@
 // broken in two or a character that does not show. Made-up resumes are printed
 // here by this file's own template, not by the check's, from a fixed seed.
 import { readFileSync } from "node:fs"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { linesOf, readPdf, type ResumeFacts } from "../check"
 import { checkDateGap, checkParagraphs, checkReadings } from "../rules"
 import facts from "./fixtures/facts.json"
+
+// Each case gives the rules all five readings, four of them unaltered, so the
+// same texts and dates come back thousands of times. Both functions stay the
+// real ones and keep each answer, which depends on their one argument alone.
+vi.mock("../shared", async (importOriginal) => {
+  const { memoize } = await import("lodash-es")
+  const shared = await importOriginal<typeof import("../shared")>()
+  return { ...shared, month: memoize(shared.month), normalize: memoize(shared.normalize) }
+})
 
 const SEEDS = 300
 const READERS = ["pdf.js", "Poppler, file order", "Poppler, reading order", "pdfminer.six", "pypdf"]
