@@ -1,4 +1,5 @@
-import { textContrast } from "../support/contrast"
+import { pressShiftTab, ringedIn } from "../support/accessibility"
+import { ringContrast, textContrast } from "../support/contrast"
 
 const devtools = (command: string, params: object = {}) => Cypress.automation("remote:debugger:protocol", { command, params })
 
@@ -15,6 +16,12 @@ const force = async (button: HTMLElement, forcedPseudoClasses: string[]) => {
   const { result } = await devtools("Runtime.evaluate", { expression: "window.buttonToForce" })
   const { nodeId } = await devtools("DOM.requestNode", { objectId: result.objectId })
   await devtools("CSS.forcePseudoState", { nodeId, forcedPseudoClasses })
+}
+
+const startForcing = async () => {
+  await devtools("DOM.enable")
+  await devtools("CSS.enable")
+  await devtools("DOM.getDocument")
 }
 
 // From the start of the fade to the new colors until its end.
@@ -39,9 +46,7 @@ describe("the text of every button has at least 4.5:1 contrast", { browser: { fa
       cy.visit(path)
       cy.window().should((page) => expect(page.matchMedia("(hover: hover)").matches, "a mouse to hover with").to.equal(true))
       cy.get<HTMLElement>(".MuiButton-root").then({ timeout: 60000 }, async ($buttons) => {
-        await devtools("DOM.enable")
-        await devtools("CSS.enable")
-        await devtools("DOM.getDocument")
+        await startForcing()
         const filled = $buttons.filter(".MuiButton-variantSolid").toArray()
         expect(filled.map(({ textContent }) => textContent)).to.deep.equal([filledButton])
 
@@ -67,4 +72,28 @@ describe("the text of every button has at least 4.5:1 contrast", { browser: { fa
       })
     })
   }
+})
+
+// Intent: whoever moves through Menu with the keyboard sees that it is on the button that leaves Connect. 3:1 is WCAG AA for what is not text.
+describe("the focus ring of Leave Connect has at least 3:1 contrast", { browser: { family: "chromium" } }, () => {
+  afterEach(() => {
+    cy.then(() => devtools("CSS.disable"))
+  })
+
+  it("with the keyboard on it, and also with the mouse on it or pressed", () => {
+    cy.visit("/")
+    cy.contains("a", "Connect / Resume").click()
+    cy.focused().should("have.attr", "placeholder", "Filter links")
+    pressShiftTab()
+    cy.focused<HTMLElement>()
+      .should("have.attr", "aria-label", "Leave Connect")
+      .then(async ([button]) => {
+        await startForcing()
+        for (const [state, pseudoClasses] of Object.entries(states)) {
+          await force(button, pseudoClasses)
+          expect(ringedIn(button), `what has a ring ${state}`).to.deep.equal([button])
+          expect(ringContrast(button), `contrast of the ring ${state}`).to.be.at.least(3)
+        }
+      })
+  })
 })
