@@ -94,6 +94,8 @@ const watchColumns = (list: Watched, place: typeof placeColumns) => {
   })
   const observe = () => cards.forEach((card) => observer.observe(card))
   view.addEventListener("scroll", note, { passive: true })
+  // Firefox can go to the linked card while the page still loads, before the cards are first placed.
+  note()
   arrange()
   observe()
 
