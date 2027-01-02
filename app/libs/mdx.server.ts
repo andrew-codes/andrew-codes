@@ -16,7 +16,10 @@ type HtmlNode = { type: string; tagName?: string; properties?: Record<string, un
 
 const childrenNamed = (node: HtmlNode | undefined, tagName: string) => (node?.children ?? []).filter((child) => child.tagName === tagName)
 
-// Where the first column of a table has an empty heading, its cells say what each row is about. They become row headers, so a screen reader says them with the other cells of the row.
+// The posts with a table that compares things row by row. Its first column has an empty heading and says what each row is about.
+const postsWithRowLabels = ["devtools-declared", "who-is-driving", "workflow-delegated"]
+
+// Makes those row labels row headers, so a screen reader says them with the other cells of the row.
 const rehypeRowHeaders = () => {
   const visit = (node: HtmlNode) => {
     const [headings] = childrenNamed(childrenNamed(node, "thead")[0], "tr")
@@ -54,7 +57,7 @@ const mdx = async (mdxFile: MdxPageFile, fileContents: Record<string, string> = 
         // remarkRehype,
         rehypeHighlight,
       ] as unknown as any
-      options.rehypePlugins = [...(options.rehypePlugins ?? []), rehypeRowHeaders]
+      if (postsWithRowLabels.includes(mdxFile.slug)) options.rehypePlugins = [...(options.rehypePlugins ?? []), rehypeRowHeaders]
 
       return options
     },

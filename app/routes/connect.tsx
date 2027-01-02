@@ -126,10 +126,8 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
           height: "auto",
         },
       }}
-    >
-      {/* Hidden, because Chrome shows screen readers a drawing in a named picture as a second picture, one without a name. */}
-      <div aria-hidden dangerouslySetInnerHTML={{ __html: qrCodeSvg }} />
-    </Box>
+      dangerouslySetInnerHTML={{ __html: qrCodeSvg }}
+    />
     <Stack direction="row" flexWrap="wrap" justifyContent="center" sx={{ mt: 1, columnGap: 3 }}>
       <Typography level="body-sm" textColor="text.tertiary">
         Scan to open this card

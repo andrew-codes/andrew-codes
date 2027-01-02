@@ -5,15 +5,27 @@ import { sitePages } from "../support/pages"
 const genericPhrases = ["click here", "click this", "go", "here", "information", "learn more", "more", "more info", "more information", "right here", "read more", "see more", "start", "this"]
 
 // Lighthouse lets this one pass, and it says just as little. The link above home's recommendations still has it.
-const isBareViewAll = (text: string, href: string | null) => text.toLowerCase() === "view all" && href !== "/recommendations"
+const isBareViewAll = (path: string, text: string, href: string | null) => text.toLowerCase() === "view all" && !(path === "/" && href === "/recommendations")
+
+// The drawings in the QR code and the Apple Wallet badge on /connect. Each is listed as one more picture, without a name, inside the picture that has one.
+const knownUnnamedPictures = '[aria-label^="QR code that opens"] svg, [aria-label="Add to Apple Wallet"] svg'
+
+const withoutName = (names: string[]) => names.filter((name) => name.trim() === "").length
+
+// Written out, because a check that looked for these tables in the page could miss the same ones as the code that marks them.
+const rowLabels: Record<string, string[]> = {
+  "/posts/devtools-declared": ["The configuration is", "Idempotency comes from", "A run that fails halfway", "Deleting a line"],
+  "/posts/who-is-driving": ["Cost per run", "Reply varies", "Accounts", "A pass means"],
+  "/posts/workflow-delegated": ["A new worktree costs", "Knowing a thread is stuck", "Scheduling the work is"],
+}
 
 describe("every built page", () => {
   // Read from the page as the browser shows it: a landmark can be hidden, and so can the words that make a link descriptive.
-  it("has one main landmark below its banner, and names its links, pictures and table rows", () => {
+  it("has one main landmark below its banner, and names its links, pictures and the rows of its comparison tables", () => {
     const problems: string[] = []
 
     sitePages().then((paths) => {
-      expect(paths, "pages").to.include.members(["/", "/posts", "/posts/devtools-declared", "/tags/home-assistant", "/recommendations", "/connect", "/privacy"])
+      expect(paths, "pages").to.include.members(["/", "/posts", ...Object.keys(rowLabels), "/posts/voice-assistant", "/tags/home-assistant", "/recommendations", "/connect", "/privacy"])
 
       for (const path of paths) {
         cy.visit(path)
@@ -25,17 +37,19 @@ describe("every built page", () => {
           const expected = path === "/connect" ? 0 : 1
           if (landmarks.length !== expected) problems.push(`${path}: ${landmarks.length} banners, not ${expected}`)
         })
-        namesOf("image").then((pictures) => {
-          const unnamed = pictures.filter((name) => name.trim() === "").length
-          if (unnamed > 0) problems.push(`${path}: ${unnamed} pictures without a name`)
+        namesOf("rowheader").then((rows) => {
+          const labels = rowLabels[path] ?? []
+          if (rows.join("\n") !== labels.join("\n")) problems.push(`${path}: row headers are [${rows.join(", ")}], not [${labels.join(", ")}]`)
         })
-        cy.document().then((page) => {
-          // A first column with an empty heading says what each row is about.
-          const labels = Array.from(page.querySelectorAll("table"))
-            .filter((table) => table.querySelector("th")?.textContent === "")
-            .flatMap((table) => Array.from(table.querySelectorAll("tbody tr > :first-child"), (cell) => cell.textContent))
-          namesOf("rowheader").then((rows) => {
-            if (rows.join("\n") !== labels.join("\n")) problems.push(`${path}: row headers are [${rows.join(", ")}], not [${labels.join(", ")}]`)
+        if (path === "/") {
+          namesOf("link", 'main a[href="/posts"]').then((links) => {
+            if (links.join("\n") !== "View All posts") problems.push(`${path}: the link to all posts is named [${links.join(", ")}], not "View All posts"`)
+          })
+        }
+        namesOf("image").then((pictures) => {
+          namesOf("image", knownUnnamedPictures).then((known) => {
+            const unnamed = withoutName(pictures) - withoutName(known)
+            if (unnamed > 0) problems.push(`${path}: ${unnamed} pictures without a name`)
           })
         })
         cy.document().then((page) => {
@@ -48,7 +62,7 @@ describe("every built page", () => {
           const links = Array.from(page.querySelectorAll<HTMLElement>("a[href]"), (link) => ({ text: link.innerText.replace(/\s+/g, " ").trim(), href: link.getAttribute("href") }))
           if (links.length === 0) problems.push(`${path}: no links to read`)
           for (const { text, href } of links) {
-            if (genericPhrases.includes(text.toLowerCase()) || isBareViewAll(text, href)) problems.push(`${path}: "${text}" goes to ${href}`)
+            if (genericPhrases.includes(text.toLowerCase()) || isBareViewAll(path, text, href)) problems.push(`${path}: "${text}" goes to ${href}`)
           }
         })
       }

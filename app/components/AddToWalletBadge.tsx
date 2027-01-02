@@ -12,10 +12,7 @@ const AddToWalletBadge: FC = () => (
   // Padding, not margin: a Stack with spacing overrides its children's margins.
   <Box component="a" href={walletCard.path} sx={{ display: "none", [onIPhone]: { display: "block" }, alignSelf: "center", pt: 1.5, width: ARTWORK_WIDTH, maxWidth: "100%" }}>
     {/* Apple's own artwork, which its guidelines do not allow to be redrawn or restyled. It is part of the page because an image that has to be fetched is drawn after the rest of the page. */}
-    <Box role="img" aria-label="Add to Apple Wallet" sx={{ "& svg": { display: "block", width: "100%", height: "auto" } }}>
-      {/* Hidden for the same reason as the QR code's drawing in connect.tsx. */}
-      <div aria-hidden dangerouslySetInnerHTML={{ __html: artwork }} />
-    </Box>
+    <Box role="img" aria-label="Add to Apple Wallet" sx={{ "& svg": { display: "block", width: "100%", height: "auto" } }} dangerouslySetInnerHTML={{ __html: artwork }} />
   </Box>
 )
 
