@@ -4,7 +4,6 @@ import Link from "@mui/joy/Link"
 import type { FC } from "react"
 import { profile } from "../../data/profile"
 import { connectCard, type Row } from "../../libs/palette/model"
-import icons from "./icons"
 import * as styles from "./styles"
 
 const Who: FC<{ picture: string }> = ({ picture }) => (
@@ -37,41 +36,24 @@ const ConnectPane: FC<{ linkProps: (row: Row) => object }> = ({ linkProps }) => 
   // `data-palette-preview` widens the palette for a pane.
   <Box sx={styles.connectPane} data-palette-preview="" data-connect-pane="">
     <Who picture="7.5rem" />
-    <Box component="p" sx={styles.paneLabel}>
-      Profiles
-    </Box>
-    {connectCard.profiles.map((row) => {
-      const Icon = icons[row.icon!]
-      return (
-        <Box key={row.key} {...linkProps(row)} sx={styles.profileCard}>
-          <Icon aria-hidden />
-          <Box component="span" sx={{ minWidth: 0 }}>
-            <Box component="span" sx={{ display: "block", fontWeight: 700 }}>
-              {row.title}
+    <Box sx={styles.highlights} data-connect-highlights="">
+      <Box component="p" id="connect-highlights" sx={styles.paneLabel}>
+        Career highlights
+      </Box>
+      <Box component="ul" aria-labelledby="connect-highlights" sx={styles.highlightList}>
+        {connectCard.highlights.map(({ figure, text, row }) => (
+          <li key={row.key}>
+            <Box {...linkProps(row)} sx={styles.highlight}>
+              <Box component="span" sx={styles.figure}>
+                {figure}
+              </Box>{" "}
+              <Box component="span" sx={styles.highlightText}>
+                {text}
+              </Box>
             </Box>
-            <Box component="span" sx={[styles.softText, { display: "block" }]}>
-              {row.side}
-            </Box>
-          </Box>
-        </Box>
-      )
-    })}
-    <Box component="p" sx={styles.paneLabel}>
-      Ways to reach out
-    </Box>
-    <Box component="dl" sx={styles.ways}>
-      {connectCard.ways.map(([label, row]) => (
-        <Box key={row.key} sx={{ display: "contents" }}>
-          <Box component="dt" sx={styles.softText}>
-            {label}
-          </Box>
-          <Box component="dd" sx={{ m: 0 }}>
-            <Box {...linkProps(row)} sx={styles.wayLink}>
-              {row.title}
-            </Box>
-          </Box>
-        </Box>
-      ))}
+          </li>
+        ))}
+      </Box>
     </Box>
   </Box>
 )

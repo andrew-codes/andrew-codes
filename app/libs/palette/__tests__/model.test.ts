@@ -2,8 +2,10 @@ import { beforeAll, describe, expect, it } from "vitest"
 import { getPostMarkdown } from "../../agent/post-markdown.server"
 import { buildSearchFile } from "../../agent/search-file.server"
 import { getPrerenderPaths, getSiteGraph } from "../../agent/site-graph.server"
-import { groupsFor, pageKind, type Context, type Group, type PageKind } from "../model"
+import { connectCard, groupsFor, pageKind, type Context, type Group, type PageKind } from "../model"
 import type { SearchFile } from "../types"
+import { resume } from "../../../data/resume"
+import { buildResumeView } from "../../resume-view"
 import { postAddress, sharePlaces } from "../../share"
 
 // Intent: the palette's main pages are there at once, one search covers the
@@ -34,10 +36,13 @@ describe("the palette's first step", () => {
 })
 
 describe("Connect", () => {
-  it("lists profiles and ways to reach out, which its words filter", () => {
-    expect(step("connect").map((group) => [group.name, group.rows.map((row) => row.title)])).toEqual([
+  const listing = (groups: Group[]) => groups.map((group) => [group.name, group.rows.map((row) => row.title)])
+
+  it("lists the resume first, then profiles and contact details, which its words filter", () => {
+    expect(listing(step("connect"))).toEqual([
+      ["Resume", ["Read my resume", "Download resume"]],
       ["Profiles", ["LinkedIn", "GitHub"]],
-      ["Reach out", ["Save my contact", "Download resume", "Read the resume", "Contact card"]],
+      ["Contact details", ["Save my contact", "Contact card"]],
     ])
     expect(names(step("connect", "git"))).toEqual(["Profiles"])
   })
@@ -46,15 +51,77 @@ describe("Connect", () => {
     for (const wallet of ["iphone", "mac"] as const) {
       const on = (scope: string, query = "") => groupsFor({ scope }, query, { ...context, wallet })
 
-      expect(titles(on("connect"), "Reach out")).toEqual(["Save my contact", "Add my card to Apple Wallet", "Download resume", "Read the resume", "Contact card"])
+      expect(titles(on("connect"), "Contact details")).toEqual(["Save my contact", "Add my card to Apple Wallet", "Contact card"])
       for (const word of ["wallet", "apple", "business", "card", "digital", "pass", "phone", "iphone"]) {
-        expect(titles(on("connect", word), "Reach out"), word).toContain("Add my card to Apple Wallet")
+        expect(titles(on("connect", word), "Contact details"), word).toContain("Add my card to Apple Wallet")
         expect(titles(on("", word), "Commands"), word).toContain("Add my card to Apple Wallet")
       }
       expect(titles(on("", "Wallet"), "Pages")).toContain("Privacy")
       expect(names(on("connect", "git"))).toEqual(["Profiles"])
     }
     expect(titles(step("", "Wallet"), "Commands")).toBeUndefined()
+  })
+
+  // Rule: on every device, page and Wallet state, Connect lists each of its items
+  // exactly once, and typing an item's title or any of its words finds it, once.
+  it("lists each item exactly once and finds it by its title and words, on every device, page and Wallet state", async () => {
+    const items: Record<string, string> = {
+      "Read my resume": "cv online page experience",
+      "Download resume": "cv pdf save print file",
+      LinkedIn: "JamesAndrewSmith message social profile hire",
+      GitHub: "andrew-codes follow social profile open source",
+      "Save my contact": "vcard phone",
+      "Contact card": "qr code scan show",
+    }
+    const walletItem = { "Add my card to Apple Wallet": "business card digital pass phone iphone" }
+    const built = (await getPrerenderPaths(await getSiteGraph())).filter((path) => !/\.\w+$/.test(path))
+    const pages = new Set([undefined, ...built.map(pageKind)])
+    expect(pages.size).toBe(4)
+
+    for (const page of pages) {
+      for (const wallet of [undefined, "iphone", "mac"] as const) {
+        for (const touch of [false, true]) {
+          for (const searchFile of [file, undefined]) {
+            const on = (query: string) => groupsFor({ scope: "connect" }, query, { ...context, file: searchFile, page, wallet, touch }).flatMap((group) => group.rows.map((row) => row.title))
+            const expected = { ...items, ...(wallet && walletItem) }
+            const about = JSON.stringify({ page, wallet, touch, file: Boolean(searchFile) })
+            const resumeFirst = page === "resume" ? ["Download resume", "Read my resume"] : ["Read my resume", "Download resume"]
+
+            expect(on("").slice().sort(), about).toEqual(Object.keys(expected).sort())
+            expect(on("").slice(0, 2), about).toEqual(resumeFirst)
+            for (const [title, words] of Object.entries(expected)) {
+              for (const query of [title, title.toUpperCase(), ...words.split(" ")]) {
+                expect(
+                  on(query).filter((found) => found === title),
+                  `${about} ${query}`,
+                ).toHaveLength(1)
+              }
+            }
+          }
+        }
+      }
+    }
+  })
+
+  // Rule: each highlight's number, and the entry of the resume it opens, are in the resume data.
+  it("keeps each career highlight's number in the resume entry it opens", () => {
+    const view = buildResumeView(resume)
+    const entries = new Map<string, string>([...view.experience.map((job) => [job.id, [job.company, job.summary, ...job.highlights].join("\n")] as const), ...view.community.map((item) => [item.id, item.label] as const)])
+    // Each number with the words around it in the resume, so that 16 teams or under 4K members fails.
+    const claims = [
+      ["2B+", "serving 2B+ users", "Microsoft"],
+      ["6 teams", "across 6 teams", "Rovo Desktop"],
+      ["4K+", "with over 4K members", "ReactATL"],
+    ]
+
+    expect(connectCard.highlights.map(({ figure }) => figure)).toEqual(claims.map(([figure]) => figure))
+    connectCard.highlights.forEach(({ row }, index) => {
+      const [figure, claim, named] = claims[index]
+      const [path, fragment] = row.href!.split("#")
+      expect(path, figure).toBe("/resume")
+      expect(entries.get(fragment), figure).toContain(claim)
+      expect(entries.get(fragment), figure).toContain(named)
+    })
   })
 })
 
@@ -204,7 +271,32 @@ describe("searching one kind", () => {
 // and no row shows twice.
 describe("sharing a post", () => {
   // Marks that mean something in an address or in HTML, and letters beyond ASCII.
-  const pool = [..." &#?%+=/\\:;,.!'\"()<>@[]{}|^`~*-_$\n\t", "a", "Z", "7", "é", "ß", "Ω", "ж", "中", "ع", "ע", "‏", "\u00a0", "\u2028", "\u0000", "🚀", "👩‍💻", "%20", "%2F", "&amp;", "&url=", "#x", "Share this post…", "Copy link"]
+  const pool = [
+    ..." &#?%+=/\\:;,.!'\"()<>@[]{}|^`~*-_$\n\t",
+    "a",
+    "Z",
+    "7",
+    "é",
+    "ß",
+    "Ω",
+    "ж",
+    "中",
+    "ع",
+    "ע",
+    "‏",
+    "\u00a0",
+    "\u2028",
+    "\u0000",
+    "🚀",
+    "👩‍💻",
+    "%20",
+    "%2F",
+    "&amp;",
+    "&url=",
+    "#x",
+    "Share this post…",
+    "Copy link",
+  ]
 
   // mulberry32, so that each run checks the same titles.
   let seed = 20270101

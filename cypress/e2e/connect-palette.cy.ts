@@ -47,7 +47,13 @@ describe("Connect in Menu", () => {
     palette()
       .find('[role="option"]')
       .then(($rows) => Array.from($rows, (row) => row.querySelector("span > span")!.textContent))
-  const rows = ["LinkedIn", "GitHub", "Save my contact", WALLET, "Download resume", "Read the resume", "Contact card"]
+  const rows = ["Read my resume", "Download resume", "LinkedIn", "GitHub", "Save my contact", WALLET, "Contact card"]
+  const highlights = () => pane().find("[data-connect-highlights]")
+  const HIGHLIGHTS = [
+    ["2B+", "microsoft-2020-12"],
+    ["6 teams", "atlassian-2025-11"],
+    ["4K+", "community-1"],
+  ] as const
   const status = () => palette().find('[role="status"]')
   const walletRow = () => palette().find('a[role="option"][href="/andrew-smith.pkpass"]')
   const walletNote = () => palette().contains("p", "Wallet then asks this site for changes to the card.")
@@ -107,17 +113,94 @@ describe("Connect in Menu", () => {
     palette().should("be.visible")
   })
 
-  it("opens from Connect / Resume, and Tab reaches the pane's links", () => {
+  it("opens from Connect / Resume, and Tab reaches the pane's cards", () => {
     cy.visit("/")
     cy.contains("a", "Connect / Resume").click()
     cy.location("pathname").should("eq", "/")
     chip().should("be.visible")
 
-    // From the box: Close, the Privacy link under the list, then the first link of the pane. Enter on a link is the link's own.
+    // From the box: Close, the Privacy link under the list, then the first card of the pane. Enter on a link is the link's own.
     box().trigger("keydown", { key: "Tab", force: true })
     cy.focused().should("have.attr", "aria-label", "Close").trigger("keydown", { key: "Tab", force: true })
-    cy.focused().should("have.attr", "href", "/privacy/").trigger("keydown", { key: "Tab", force: true })
-    cy.focused().should("have.attr", "href", "https://linkedin.com/in/JamesAndrewSmith")
+    cy.focused().should("have.attr", "href", "/privacy/")
+    for (const [, entry] of HIGHLIGHTS) {
+      cy.focused().trigger("keydown", { key: "Tab", force: true })
+      cy.focused().should("have.attr", "href", `/resume#${entry}`)
+    }
+  })
+
+  it("shows three career highlights under the picture, and no other links there", () => {
+    openConnect()
+
+    highlights().should("be.visible").and("contain.text", "Career highlights")
+    highlights()
+      .find("a")
+      .should(($links) => expect(Array.from($links, (link) => link.getAttribute("href"))).to.deep.eq(HIGHLIGHTS.map(([, entry]) => `/resume#${entry}`)))
+    pane().find("a").should("have.length", HIGHLIGHTS.length)
+    // They stay while the list is filtered.
+    box().type("git")
+    highlights().should("be.visible")
+  })
+
+  for (const [figure, entry] of HIGHLIGHTS) {
+    it(`opens the resume at the entry that holds ${figure}, in view`, () => {
+      openConnect()
+      highlights().contains("a", figure).click()
+
+      palette().should("not.be.visible")
+      cy.location("pathname").should("eq", "/resume")
+      cy.location("hash").should("eq", `#${entry}`)
+      cy.focused().should("have.attr", "id", entry)
+      cy.get(`#${entry}`).should(([shown]) => {
+        const { top } = shown.getBoundingClientRect()
+        // The bars that stay in view: the header once it shows, and the resume's search and PDF.
+        for (const bar of shown.ownerDocument.querySelectorAll("[data-sticky-header][data-shown], [data-resume-tools]")) {
+          expect(top, "below the bars").to.be.at.least(bar.getBoundingClientRect().bottom - 1)
+        }
+        expect(top, "in the window").to.be.lessThan(shown.ownerDocument.defaultView!.innerHeight)
+      })
+    })
+  }
+
+  for (const [device, width, height] of [
+    ["a phone", 390, 844],
+    ["a narrow window", 700, 900],
+  ] as const) {
+    it(`leaves the career highlights out on ${device}`, () => {
+      cy.viewport(width, height)
+      openConnect()
+
+      titles().should("deep.eq", rows)
+      highlights().should("not.be.visible")
+    })
+  }
+
+  describe("by touch, in Chromium", { browser: { family: "chromium" } }, () => {
+    const touch = (enabled: boolean) => cy.then(() => Cypress.automation("remote:debugger:protocol", { command: "Emulation.setTouchEmulationEnabled", params: { enabled } }))
+
+    afterEach(() => {
+      touch(false)
+    })
+
+    for (const [device, width, height] of [
+      ["a phone on its side", 844, 390],
+      ["a large phone on its side", 829, 690],
+    ] as const) {
+      it(`leaves the career highlights out on ${device}`, () => {
+        cy.viewport(width, height)
+        touch(true)
+        openConnect()
+
+        pane().should("be.visible")
+        highlights().should("not.be.visible")
+      })
+    }
+  })
+
+  it("puts the download first on the resume page", () => {
+    cy.visit("/resume#connect")
+
+    titles().should("deep.eq", ["Download resume", "Read my resume", ...rows.slice(2)])
   })
 
   it("puts the picture and blurb above the rows on a phone, until words are typed", () => {
@@ -210,8 +293,8 @@ describe("Connect in Menu", () => {
     palette().contains('[role="option"]', "Contact card").should("have.attr", "target", "_blank")
     palette().contains('[role="option"]', "Save my contact").should("not.have.attr", "target")
     palette().contains('[role="option"]', "Download resume").should("have.attr", "download")
-    pane().contains("a", "Save my contact").should("not.have.attr", "target")
-    pane().contains("a", "Connect on LinkedIn").should("have.attr", "target", "_blank")
+    palette().contains('[role="option"]', "LinkedIn").should("have.attr", "target", "_blank")
+    highlights().find("a").should("have.attr", "target", "_blank")
   })
 
   for (const name of ["GitHub", WALLET]) {
@@ -317,7 +400,7 @@ describe("Connect in Menu", () => {
         }),
       )
 
-      box().type("{downarrow}{downarrow}{downarrow}{enter}")
+      box().type("{downarrow}{downarrow}{downarrow}{downarrow}{downarrow}{enter}")
       cy.wrap(opened).should("deep.eq", [["/andrew-smith.pkpass", null]])
     })
   }
