@@ -16,7 +16,8 @@ const TITLE_BOTTOM = 522
 const LINE = 1.08
 const TRACK = -0.015
 const LARGEST = 132
-// At LinkedIn's 104 px on a phone, this is 9 px.
+// The floor for the title: at LinkedIn's 104 px on a phone it is 9 px. The name
+// beside the portrait is not held to it and stays at 46 px.
 const SMALLEST = 84
 const STEP = 4
 
