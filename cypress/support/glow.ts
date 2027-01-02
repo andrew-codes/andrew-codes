@@ -9,17 +9,33 @@ const decode = (base64: string) =>
     .then((response) => response.blob())
     .then((blob) => createImageBitmap(blob))
 
+// Letters are drawn over a glow. How many cross the edge, and how much of a pixel
+// each one covers, depends on the browser and the computer. So a glow is read from
+// a picture without them.
+const hideText = () =>
+  cy.window().then((win) => {
+    const sheet = new win.CSSStyleSheet()
+    sheet.replaceSync("article table * { color: transparent !important; transition: none !important }")
+    win.document.adoptedStyleSheets = [...win.document.adoptedStyleSheets, sheet]
+    return () => {
+      win.document.adoptedStyleSheets = win.document.adoptedStyleSheets.filter((other) => other !== sheet)
+    }
+  })
+
 // The colors on the screen, by the page's own pixels. A glow is read from a
 // picture, because the styles are the same whether it shows or its cover hides
 // it.
-const takePicture = (): Cypress.Chainable<Picture> => {
+const takePicture = ({ withoutText = false } = {}): Cypress.Chainable<Picture> => {
   let file = ""
+  let showText = () => {}
   // The sticky header covers the top of the window once a page is scrolled, and
   // is not what is read here.
   const showHeader = (visibility: string) => cy.document().then((page) => page.querySelector<HTMLElement>("[data-sticky-header]")?.style.setProperty("visibility", visibility))
   showHeader("hidden")
+  if (withoutText) hideText().then((show) => (showText = show))
   cy.screenshot({ capture: "viewport", overwrite: true, onAfterScreenshot: (_, { path }) => (file = path) })
   showHeader("")
+  cy.then(() => showText())
   return cy.window().then(({ innerWidth }) =>
     cy
       .then(() => cy.readFile(file, "base64"))
@@ -41,7 +57,7 @@ const takePicture = (): Cypress.Chainable<Picture> => {
   )
 }
 
-// The text of a table is at most 13 more red than blue.
+// The page itself is 3 more red than blue, and the lines between rows are 6.
 const isGlow = ([red, , blue]: Color) => red - blue > 15
 
 const between = (from: number, to: number) => Array.from({ length: Math.floor(to) - Math.ceil(from) }, (_, step) => Math.ceil(from) + step)
@@ -51,7 +67,7 @@ const between = (from: number, to: number) => Array.from({ length: Math.floor(to
 // pixels at the ends of its scrollbar. Only a scrollbar that takes up space has
 // rows of its own, as on Linux and Windows.
 export const readGlow = (box: Box): Cypress.Chainable<Edges<number> & { scrollbar: number }> =>
-  takePicture().then((colorAt) =>
+  takePicture({ withoutText: true }).then((colorAt) =>
     box().then(([element]) => {
       const { left, right, top, bottom } = element.getBoundingClientRect()
       const tableEnd = bottom - (element.offsetHeight - element.clientHeight)
