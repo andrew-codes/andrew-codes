@@ -1,6 +1,7 @@
+import { type Color, contrast } from "./contrast"
+
 type Box = () => Cypress.Chainable<JQuery<HTMLElement>>
 type Edges<T> = { left: T; right: T }
-type Color = [red: number, green: number, blue: number]
 type Picture = (x: number, y: number) => Color
 
 const decode = (base64: string) =>
@@ -68,17 +69,6 @@ export const readGlow = (box: Box): Cypress.Chainable<Edges<number> & { scrollba
       }
     }),
   )
-
-// WCAG 2.2, relative luminance and contrast ratio.
-const luminance = (color: Color) => {
-  const [red, green, blue] = color.map((value) => value / 255).map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-}
-
-const contrast = (one: Color, other: Color) => {
-  const [dark, light] = [luminance(one), luminance(other)].sort((a, b) => a - b)
-  return (light + 0.05) / (dark + 0.05)
-}
 
 // What is drawn behind the headings of a table, in the 16px at each edge of its
 // box: whether it glows, and the lowest contrast that the headings have with it.

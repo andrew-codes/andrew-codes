@@ -92,8 +92,7 @@ const ConnectPageContent: FC<{ qrCodeSvg: string }> = ({ qrCodeSvg }) => (
     <Typography level="body-lg">@ {profile.currentRole.company}</Typography>
     <Stack spacing={1.5} sx={{ width: "100%", maxWidth: "20rem", mt: 2 }}>
       {/* A plain link with no `download`: an iPhone then previews the contact instead of filing it. */}
-      {/* White on the lighter hover color is hard to read. */}
-      <Button component="a" href={contactCard.path} size="lg" startDecorator={<PersonAddIcon />} sx={{ "&:hover": { color: "background.body" }, "&:active": { color: "common.white" } }}>
+      <Button component="a" href={contactCard.path} size="lg" startDecorator={<PersonAddIcon />}>
         Save my contact
       </Button>
       {/* Two equal columns, and one when enlarged text leaves no room for two. The narrowest screens tighten both so "LinkedIn" stays on one line beside a scrollbar; a smaller column anywhere wider lets enlarged text fit three. */}

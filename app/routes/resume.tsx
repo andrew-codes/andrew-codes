@@ -113,11 +113,9 @@ const Tools = ({ query, onSearch }: { query: string; onSearch: (query: string) =
             href={resumeHref}
             download=""
             startDecorator={<DownloadIcon aria-hidden />}
-            // Darker under the pointer: the site's lighter orange is too faint behind white text.
             sx={{
               flexShrink: 0,
               minHeight: 44,
-              "&:hover, &:active": { backgroundColor: "#a34f2f", color: "#ffffff" },
               // Tighter where the typed words would have no room. "PDF" stays beside the icon.
               "@container (max-width: 13em)": { minWidth: 44, px: 0.75, "& > span:first-of-type": { mr: 0.25 }, "& svg": { fontSize: 18 } },
             }}
