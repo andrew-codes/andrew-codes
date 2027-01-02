@@ -1,4 +1,5 @@
 import { recommendations } from "../../app/data/recommendations"
+import { placeColumns, watchColumns, type Watched } from "../../app/libs/recommendations/columns"
 import { namesOf } from "../support/accessibility"
 import { showScrollbar } from "../support/scrollbar"
 import { enlargeText, textLines } from "../support/text"
@@ -241,6 +242,33 @@ describe("recommendations page", () => {
       cy.get("[data-linked]").should(([card]) => expect(card.getBoundingClientRect().top).to.be.within(63, 65))
       cy.get('[role="dialog"]').should("not.exist")
     }
+  })
+
+  // Firefox goes to the card while the page still loads, with the cards in rows. No browser here does, so the test does it.
+  it("stays at the card of a link that was reached before the cards were placed", () => {
+    cy.viewport(1280, 900)
+    cy.visit("/recommendations#denise-architetto")
+    expectColumns(2)
+    cy.document().its("fonts.status").should("equal", "loaded")
+    cy.get(".MuiCard-root[data-recommendation]").then(([first]) => {
+      const list: Watched = first.parentElement!
+      const card = list.querySelector("#denise-architetto")!
+      list.stopColumns!()
+      delete list.stopColumns
+      list.removeAttribute("data-placed")
+      card.scrollIntoView({ behavior: "instant" })
+      expect(card.getBoundingClientRect().top, "in rows").to.be.within(63, 65)
+
+      watchColumns(list, placeColumns)
+      expect(list.dataset).to.have.property("placed")
+      expect(card.getBoundingClientRect().top, "in columns").to.be.within(63, 65)
+
+      // The watcher before had seen the reader leave the link. A new order then put the card where the reader is.
+      list.stopColumns!()
+      list.stopColumns = () => ({ there: false, back: 100 })
+      watchColumns(list, placeColumns)
+      expect(card.getBoundingClientRect().top, "after a new order").to.be.within(63, 65)
+    })
   })
 
   it("keeps the author below the sticky header while their text scrolls, unless the window is low", () => {

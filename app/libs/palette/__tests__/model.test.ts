@@ -16,7 +16,7 @@ let context: Context
 
 beforeAll(async () => {
   file = await buildSearchFile(await getSiteGraph(), getPostMarkdown)
-  context = { file, touch: false, shortcutName: "Ctrl K", siteUrl: "https://andrew.codes" }
+  context = { file, touch: false, shortcutName: "Ctrl K" }
 })
 
 const step = (scope: string, query = "") => groupsFor({ scope }, query, context)
@@ -250,13 +250,13 @@ describe("the resume page", () => {
   })
 })
 
-// Intent: a result leads to the recommendation's card, by the same plain address
-// that the site publishes and that is copied to share.
+// Intent: a result leads to the recommendation's card, and the link copied to
+// share is the one that the host answers without a redirect.
 describe("a recommendation's actions", () => {
-  it("opens the card, and copies its plain link", () => {
+  it("opens the card, and copies its canonical link", () => {
     const [actions] = step("recommendation:walker-smith")
 
-    expect(actions.rows.map((row) => row.href ?? row.copy)).toEqual(["/recommendations#walker-smith", "https://andrew.codes/recommendations#walker-smith"])
+    expect(actions.rows.map((row) => row.href ?? row.copy)).toEqual(["/recommendations#walker-smith", "https://andrew.codes/recommendations/#walker-smith"])
   })
 })
 

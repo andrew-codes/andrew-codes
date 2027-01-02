@@ -5,6 +5,8 @@ type SharedPost = { title: string; url: string }
 
 const postAddress = (slug: string) => toCanonicalUrl(`/posts/${encodeURIComponent(slug)}`)
 
+const recommendationAddress = (id: string) => `${toCanonicalUrl("/recommendations")}#${id}`
+
 // Not URLSearchParams, which writes a space as "+": a mail app shows that as a plus.
 // The marks encodeURIComponent leaves alone are encoded too, so an address holds no quote.
 const encode = (text: string) => encodeURIComponent(text).replace(/[!'()*]/g, (mark) => `%${mark.charCodeAt(0).toString(16).toUpperCase()}`)
@@ -27,5 +29,5 @@ const sharePlaces: { id: string; name: string; address: (post: SharedPost) => st
   { id: "email", name: "Email", address: ({ title, url }) => `mailto:?${query({ subject: title, body: url })}` },
 ]
 
-export { postAddress, sharePlaces }
+export { postAddress, recommendationAddress, sharePlaces }
 export type { SharedPost }

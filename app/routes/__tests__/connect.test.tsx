@@ -43,7 +43,7 @@ describe("connect route", () => {
   })
 
   it("opens the same resume as Connect's Download resume", async () => {
-    const download = groupsFor({ scope: "connect" }, "", { file: undefined, touch: false, shortcutName: "", siteUrl: "https://andrew.codes" })
+    const download = groupsFor({ scope: "connect" }, "", { file: undefined, touch: false, shortcutName: "" })
       .flatMap((group) => group.rows)
       .find((row) => row.download)!
     const resume = linkTags(await renderPage()).find((tag) => attribute(tag, "aria-label")?.startsWith("Resume"))!
