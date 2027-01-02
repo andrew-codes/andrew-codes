@@ -35,7 +35,7 @@ describe("changing only the # part of the address", () => {
       expectBelowBars(role)
     }
 
-    for (const spelling of [roles[0], roles[0].replace("m", "%6D")]) {
+    for (const spelling of ["medseek-2011-02", "%6Dedseek-2011-02"]) {
       search().type("rovo")
       cy.get(`[id="${roles[0]}"]`).should("not.exist")
       changeTo(spelling)
