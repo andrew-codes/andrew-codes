@@ -72,6 +72,11 @@ describe("changing only the # part of the address", () => {
   })
 
   it("keeps the resume search for a # that names no part of the page, also on the way back", () => {
+    const go = (way: "back" | "forward", part: string) => {
+      cy.window().then((page) => page.history[way]())
+      cy.location("hash").should("eq", part)
+    }
+
     search().type("rovo")
     for (const _ of ["first", "second"]) {
       changeTo("connect")
@@ -87,11 +92,20 @@ describe("changing only the # part of the address", () => {
     changeTo(roles[0])
     expectBelowBars(roles[0])
     search().should("have.value", "")
+    go("back", "#no-such-part")
+    search().should("have.value", "rovo")
     // Closing Connect took #connect off the address.
-    for (const part of ["#no-such-part", ""]) {
-      cy.window().then((page) => page.history.back())
-      cy.location("hash").should("eq", part)
-      search().should("have.value", "rovo")
-    }
+    go("back", "")
+    search().should("have.value", "rovo")
+
+    // A reload forgets the search. One typed after it belongs to the role alone.
+    go("forward", "#no-such-part")
+    changeTo(roles[0])
+    expectBelowBars(roles[0])
+    cy.reload()
+    waitForStartup()
+    search().type("react")
+    go("back", "#no-such-part")
+    search().should("have.value", "")
   })
 })

@@ -1,10 +1,10 @@
-// The id that the # part of an address names. React Router decodes it the same way.
+// The id that the # part of an address names, as React Router reads it. One that
+// cannot be decoded, such as #%zz, names none.
 const readFragment = (hash: string) => {
-  const id = hash.slice(1)
   try {
-    return decodeURIComponent(id)
+    return decodeURIComponent(hash.slice(1))
   } catch {
-    return id
+    return ""
   }
 }
 

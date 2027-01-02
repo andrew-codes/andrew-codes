@@ -10,6 +10,7 @@ import Typography from "@mui/joy/Typography"
 import { useEffect, useRef, useState, type PropsWithChildren } from "react"
 import { useLocation, type MetaFunction } from "react-router"
 import CallToAction from "../components/CallToAction"
+import { isNewHashEntry } from "../components/HashScroll"
 import PageHeader from "../components/PageHeader"
 import SearchField, { Marked } from "../components/SearchField"
 import { Section, SectionHeader } from "../components/Section"
@@ -244,21 +245,23 @@ const ResumeRoute = () => {
   const location = useLocation()
   const hydrated = useHydrated()
   const target = readFragment(location.hash)
-  // Kept with the visit it was typed on, for Back: a choice in Menu that leads here again shows the whole resume.
-  const [searches, setSearches] = useState<{ visit: string; queries: Record<string, string> }>({ visit: location.key, queries: { [location.key]: "" } })
-  if (searches.visit !== location.key) {
-    // A # that names no entry, such as #connect, goes on with the search.
-    const goesOn = target !== "" && !entryIds.has(target)
-    setSearches({ visit: location.key, queries: { [location.key]: goesOn ? searches.queries[searches.visit] : "", ...searches.queries } })
+  // Kept with the visits it shows on: a choice in Menu that leads here again shows the whole resume.
+  const [typed, setTyped] = useState({ visits: [location.key], query: "" })
+  const [visit, setVisit] = useState(location.key)
+  if (visit !== location.key) {
+    setVisit(location.key)
+    // A change to a # that names no entry, such as #connect, goes on with the search.
+    if (isNewHashEntry(location.key) && !entryIds.has(target) && typed.visits.includes(visit)) setTyped({ ...typed, visits: [...typed.visits, location.key] })
   }
-  const query = searches.queries[location.key] ?? ""
+  const searched = typed.visits.includes(location.key)
+  const query = searched ? typed.query : ""
   const words = toWords(query)
   const found = searchResume(view, query)
   const count = describeFound(found)
   const results = useRef<HTMLElement>(null)
 
   const search = (next: string) => {
-    setSearches({ visit: location.key, queries: { ...searches.queries, [location.key]: next } })
+    setTyped({ visits: searched ? typed.visits : [location.key], query: next })
     // With the search bar stuck, the first thing found would be above the window.
     const { top } = results.current!.getBoundingClientRect()
     if (top < STICKY_HEADER_HEIGHT) window.scrollBy({ top: top - STICKY_HEADER_HEIGHT, behavior: "instant" })

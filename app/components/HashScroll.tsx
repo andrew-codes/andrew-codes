@@ -5,6 +5,10 @@ import { readFragment } from "../libs/fragment"
 // The history entry the browser made last, and where it put the page for it.
 let made: { key: string; scrollY?: number } | undefined
 
+// True only while an entry that the browser just made is drawn for the first time,
+// and not when Back leads to it or after a reload.
+const isNewHashEntry = (key: string) => made?.key === key
+
 // React Router remembers how far each history entry was scrolled by the key in
 // its state. When only the # part of the address changes outside the router, by
 // typing or a plain link, the browser makes the entry, without a state. All such
@@ -62,4 +66,4 @@ const HashScroll = () => {
 }
 
 export default HashScroll
-export { keyHashEntries }
+export { isNewHashEntry, keyHashEntries }
