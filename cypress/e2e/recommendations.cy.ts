@@ -262,6 +262,12 @@ describe("recommendations page", () => {
       watchColumns(list, placeColumns)
       expect(list.dataset).to.have.property("placed")
       expect(card.getBoundingClientRect().top, "in columns").to.be.within(63, 65)
+
+      // The watcher before had seen the reader leave the link. A new order then put the card where the reader is.
+      list.stopColumns!()
+      list.stopColumns = () => ({ there: false, back: 100 })
+      watchColumns(list, placeColumns)
+      expect(card.getBoundingClientRect().top, "after a new order").to.be.within(63, 65)
     })
   })
 
