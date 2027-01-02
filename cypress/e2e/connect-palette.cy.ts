@@ -1,4 +1,5 @@
-import { setBrowserTextSize, textLines } from "../support/text"
+import { showScrollbar } from "../support/scrollbar"
+import { setBrowserTextSize } from "../support/text"
 import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
 
 const WALLET = "Add my card to Apple Wallet"
@@ -84,10 +85,13 @@ describe("Connect in Menu", () => {
     return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text()
   }
 
-  const openConnect = () => {
-    cy.visit("/")
+  const openStep = () => {
     cy.get("[data-page-menu]").click()
     palette().contains('[role="option"]', "Connect with me").click()
+  }
+  const openConnect = () => {
+    cy.visit("/")
+    openStep()
   }
 
   it("steps in from Menu's row, with the pane beside the rows, and back out three ways", () => {
@@ -434,6 +438,22 @@ describe("Connect in Menu", () => {
         })
     }
 
+    const close = () => palette().find('button[aria-label="Close"]')
+    const expectCloseBeside = (find: () => Cypress.Chainable<JQuery<HTMLElement>>) =>
+      find().then(([chip]) =>
+        close()
+          .should("be.visible")
+          .and(([button]) => {
+            const left = chip.getBoundingClientRect()
+            const { top, bottom, left: start, right } = button.getBoundingClientRect()
+            expect(start, "Close starts after the chip").to.be.at.least(left.right)
+            expect(right, "Close ends inside the screen").to.be.at.most(320)
+            expect((top + bottom) / 2, "Close is on the chip's line")
+              .to.be.greaterThan(left.top)
+              .and.lessThan(left.bottom)
+          }),
+      )
+
     // Intent: "the chip that leaves Connect and the Filter links placeholder can both be read".
     it("shows the chip and the box's placeholder whole on a 320px screen at 48px text", () => {
       setBrowserTextSize(48)
@@ -441,29 +461,66 @@ describe("Connect in Menu", () => {
       visitAs("/#connect", IPHONE)
 
       cy.get("html").should("have.css", "font-size", "48px")
+      chip().find("span").should("have.text", "Connect")
       expectWhole(() => chip().find("span"))
-      chip()
-        .find("span")
-        .should(([label]) => expect(textLines(label), "lines of the chip").to.have.length(1))
+      expectCloseBeside(chip)
       box()
         .should("be.visible")
+        .and("have.attr", "placeholder", "Filter links")
         .and(([shown]) => {
-          const input = shown as HTMLInputElement
-          const { font, paddingLeft, paddingRight } = input.ownerDocument.defaultView!.getComputedStyle(input)
-          const { left, right, width } = input.getBoundingClientRect()
-          const pen = input.ownerDocument.createElement("canvas").getContext("2d")!
+          const { font, paddingLeft, paddingRight } = shown.ownerDocument.defaultView!.getComputedStyle(shown)
+          const { left, right, width } = shown.getBoundingClientRect()
+          const pen = shown.ownerDocument.createElement("canvas").getContext("2d")!
           pen.font = font
           expect(left).to.be.at.least(0)
           expect(right).to.be.at.most(320)
-          expect(pen.measureText(input.placeholder).width, "nothing cut off the placeholder").to.be.at.most(width - parseFloat(paddingLeft) - parseFloat(paddingRight))
+          expect(pen.measureText("Filter links").width, "nothing cut off the placeholder").to.be.at.most(width - parseFloat(paddingLeft) - parseFloat(paddingRight))
         })
-      // The longest of the other steps' chips, which wraps and leaves Close beside it.
+      // The longest of the other steps' chips.
       box().type("{esc}", { force: true })
       box().type("@", { force: true })
-      expectWhole(() => palette().find('button[aria-label="Leave Recommendations"] span'))
+      const longest = () => palette().find('button[aria-label="Leave Recommendations"]')
+      expectWhole(() => longest().find("span"))
+      expectCloseBeside(longest)
+    })
+
+    it("keeps results and the line of keys in reach in a short window at 48px text, and moves the focus as drawn", () => {
+      setBrowserTextSize(48)
+      cy.viewport(320, 550)
+      visitAs("/#connect", MAC)
+
+      box().type("git")
       palette()
-        .find('button[aria-label="Close"]')
-        .should(([close]) => expect(close.getBoundingClientRect().left).to.be.at.least(close.parentElement!.querySelector('button[aria-label^="Leave"]')!.getBoundingClientRect().right))
+        .contains('[role="option"] span > span', "GitHub")
+        .should(([title]) => {
+          const { top, bottom, left } = title.getBoundingClientRect()
+          for (const y of [top + 2, bottom - 2]) expect(title.contains(title.ownerDocument.elementFromPoint(left + 2, y)), `GitHub is in view at ${y}px`).to.equal(true)
+        })
+      palette().contains("span", "move focus").scrollIntoView()
+      palette().contains("span", "move focus").should("be.visible")
+
+      chip().focus()
+      for (const next of ["Close", "Filter links"]) {
+        cy.focused().trigger("keydown", { key: "Tab", force: true })
+        cy.focused().should("have.attr", "aria-label", next)
+      }
+      cy.focused().trigger("keydown", { key: "Tab", shiftKey: true, force: true })
+      cy.focused().should("have.attr", "aria-label", "Close")
+    })
+
+    it("keeps the chip, the box and Close on one line at 16px text on a 280px screen beside a scrollbar", () => {
+      cy.viewport(280, 640)
+      cy.visit("/")
+      showScrollbar(17)
+      openStep()
+      palette().should(([dialog]) => expect(dialog.getBoundingClientRect().width, "the palette beside the scrollbar").to.equal(239))
+      palette()
+        .find('button[aria-label="Leave Connect"], input, button[aria-label="Close"]')
+        .should(($parts) => {
+          const centers = Array.from($parts, (part) => part.getBoundingClientRect()).map(({ top, bottom }) => (top + bottom) / 2)
+          expect(centers).to.have.length(3)
+          expect(Math.max(...centers) - Math.min(...centers), "between their middles").to.be.lessThan(1)
+        })
     })
 
     it("shows every row's second line whole on a 320px screen at 48px text", () => {

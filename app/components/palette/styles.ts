@@ -66,6 +66,8 @@ const dialog = {
 } as const
 
 const box = {
+  containerType: "inline-size",
+  containerName: "palette",
   outline: "none",
   display: "flex",
   flexDirection: "column",
@@ -80,9 +82,9 @@ const box = {
 // A 280px screen, or a wider one with large text: the scope chip leaves the box little room.
 const cramped = "@container (max-width: 17rem)"
 
-// Large text on a phone: the chip and the box no longer fit side by side, so the box goes under the chip and Close.
-// Just below what a 280px screen has at the usual text size.
-const stacked = "@container (max-width: 14.4rem)"
+// Large text: the chip and the box no longer fit side by side, so the box goes under the chip and Close.
+// At the usual text size this is narrower than a 280px screen leaves beside a scrollbar.
+const stacked = "@container palette (max-width: calc(17rem - 38px))"
 
 // A phone's palette, at any text size: the box inside it is this wide or less.
 const phone = "@container (max-width: 36rem)"
@@ -90,7 +92,8 @@ const phone = "@container (max-width: 36rem)"
 const searchIcon = { display: "flex" } as const
 const searchIconInStep = { [cramped]: { display: "none" } } as const
 
-const top = { containerType: "inline-size", display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 1, pl: 2, pr: 0.75, minHeight: 60, borderBottom: line, flexShrink: 0, color: soft }
+const top = { containerType: "inline-size", display: "flex", alignItems: "center", gap: 1, pl: 2, pr: 0.75, minHeight: 60, borderBottom: line, flexShrink: 0, color: soft }
+const topInStep = { [stacked]: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", pt: 1, pb: 0.5 } } as const
 
 const input = {
   flex: 1,
@@ -115,7 +118,7 @@ const input = {
 
 // One line cannot wrap, so its text stops growing where "Filter links" fills it.
 const inputInStep = {
-  [stacked]: { order: 1, flexBasis: "100%", height: "max(56px, 1.4em)", ml: "-10px", mr: 0, mb: 0.5, fontSize: "min(max(16px, 1.125rem), 20cqi)" },
+  [stacked]: { order: 1, gridColumn: "1 / -1", width: "calc(100% + 10px)", height: "max(56px, 1.4em)", ml: "-10px", mr: 0, fontSize: "min(max(16px, 1.125rem), 20cqi)" },
 } as const
 
 const chip = {
@@ -134,13 +137,21 @@ const chip = {
   whiteSpace: "nowrap",
   [touchScreen]: { minHeight: 44 },
   [cramped]: { maxWidth: "34%" },
-  // All the room that the gap and Close, which grows with the text, leave.
-  [stacked]: { maxWidth: "calc(100% - 8px - max(44px, 1rem))", my: 1, mr: "auto", fontSize: "min(0.875rem, 14.5cqi)", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left" },
+  [stacked]: { maxWidth: "100%", justifySelf: "start", fontSize: "min(0.875rem, 14.5cqi)", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left" },
 } as const
+
+const scrolls = { overflowY: "auto", overscrollBehavior: "contain", scrollbarWidth: "thin" } as const
+
+// Too short for the list between the header and the line of keys, which wraps the most in a narrow window.
+const short = "@media (max-height: 12em), (max-width: 10em) and (max-height: 16em)"
+
+// Under the header. In a window too short for large text, the list and the line of keys scroll as one.
+const under = { display: "contents", [stacked]: { [short]: { display: "block", flex: "1 1 auto", minHeight: 0, ...scrolls } } } as const
 
 const middle = { display: "flex", minHeight: 0, flex: "1 1 auto" }
 
-const list = { flex: 1, minWidth: 0, overflowY: "auto", pb: 1, pt: 0.5, overscrollBehavior: "contain", scrollbarWidth: "thin" } as const
+const list = { flex: 1, minWidth: 0, pb: 1, pt: 0.5, ...scrolls } as const
+const listInUnder = { [stacked]: { [short]: { overflowY: "visible" } } } as const
 
 const groupName = {
   display: "flex",
@@ -332,6 +343,7 @@ export {
   intro,
   kbd,
   list,
+  listInUnder,
   middle,
   note,
   option,
@@ -346,6 +358,8 @@ export {
   softText,
   toast,
   top,
+  topInStep,
+  under,
   walletNote,
   walletNoteLink,
   who,
