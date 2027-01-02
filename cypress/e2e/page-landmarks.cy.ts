@@ -1,4 +1,5 @@
 import { namesOf } from "../support/accessibility"
+import { IPHONE, visitAs } from "../support/commands"
 import { sitePages } from "../support/pages"
 
 // The English phrases that Lighthouse's "Links do not have descriptive text" refuses.
@@ -6,11 +7,6 @@ const genericPhrases = ["click here", "click this", "go", "here", "information",
 
 // Lighthouse lets this one pass, and it says just as little. The link above home's recommendations still has it.
 const isBareViewAll = (path: string, text: string, href: string | null) => text.toLowerCase() === "view all" && !(path === "/" && href === "/recommendations")
-
-// The drawings in the QR code and the Apple Wallet badge on /connect. Each is listed as one more picture, without a name, inside the picture that has one.
-const knownUnnamedPictures = '[aria-label^="QR code that opens"] svg, [aria-label="Add to Apple Wallet"] svg'
-
-const withoutName = (names: string[]) => names.filter((name) => name.trim() === "").length
 
 // Written out, because a check that looked for these tables in the page could miss the same ones as the code that marks them.
 const rowLabels: Record<string, string[]> = {
@@ -47,10 +43,8 @@ describe("every built page", () => {
           })
         }
         namesOf("image").then((pictures) => {
-          namesOf("image", knownUnnamedPictures).then((known) => {
-            const unnamed = withoutName(pictures) - (path === "/connect" ? withoutName(known) : 0)
-            if (unnamed > 0) problems.push(`${path}: ${unnamed} pictures without a name`)
-          })
+          const unnamed = pictures.filter((name) => name.trim() === "").length
+          if (unnamed > 0) problems.push(`${path}: ${unnamed} pictures without a name`)
         })
         cy.document().then((page) => {
           if (!page.querySelector("main :is(h1, h2)")) problems.push(`${path}: no heading in the main landmark`)
@@ -69,5 +63,15 @@ describe("every built page", () => {
     })
 
     cy.then(() => expect(problems, "problems").to.deep.equal([]))
+  })
+})
+
+describe("the card page on an iPhone", () => {
+  // Only an iPhone is shown the Apple Wallet badge, so the test above does not read it.
+  it("names each of its pictures and lists it once", () => {
+    visitAs("/connect", IPHONE)
+    cy.get('[aria-label="Add to Apple Wallet"] svg').should("be.visible")
+
+    namesOf("image").should("deep.equal", ["Andrew Smith", "Add to Apple Wallet", "QR code that opens Andrew Smith's card page"])
   })
 })
