@@ -21,22 +21,30 @@ const namesElement = (hash: string) => {
 // Call it before the router starts: the router reads the key in a listener of its
 // own, and Chrome and Firefox run the two in the order they were added.
 const keyHashEntries = () => {
-  // Newer than the types of the installed TypeScript, and than some browsers.
-  const { navigation } = window as { navigation?: EventTarget }
-  let leftAt: number | undefined
-  navigation?.addEventListener("navigate", (event) => {
-    leftAt = (event as Event & { hashChange: boolean }).hashChange ? window.scrollY : undefined
-  })
-  window.addEventListener("popstate", () => {
-    const top = leftAt
-    leftAt = undefined
+  let { scrollY } = window
+  const note = () => {
+    scrollY = window.scrollY
+  }
+  // A scroll event comes a frame late. `navigate` does not, but Safari leaves it
+  // out for a typed address. The installed TypeScript has no type for it yet.
+  window.addEventListener("scroll", note, { passive: true })
+  ;(window as { navigation?: EventTarget }).navigation?.addEventListener("navigate", note)
+
+  window.addEventListener("popstate", (event) => {
     if (window.history.state) return
+    const leftAt = scrollY
+    const landedAt = window.scrollY
     made = { key: Math.random().toString(36).slice(2) }
     // With no `idx` at all, the router would count its next entry as NaN.
     window.history.replaceState({ key: made.key, idx: null }, "")
-    // Firefox has already gone to the element, and the router is about to save this
-    // as the place to come back to. It then goes to the element itself.
-    if (namesElement(window.location.hash)) window.scrollTo({ top, behavior: "instant" })
+    if (landedAt === leftAt) return
+    // Firefox and Safari have already scrolled. The router saves where the page is
+    // as the place to come back to, so it hears of the change with the page back
+    // where the reader left it.
+    event.stopImmediatePropagation()
+    window.scrollTo({ top: leftAt, behavior: "instant" })
+    window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }))
+    window.scrollTo({ top: landedAt, behavior: "instant" })
   })
 }
 

@@ -14,8 +14,9 @@ describe("changing only the # part of the address", () => {
   // comes from outside the page, and that hides the fault.
   const changeTo = (part: string) => cy.window().then((page) => page.setTimeout(`location.hash = "${part}"`))
   const expectAt = (top: number) => cy.window().should((page) => expect(page.scrollY, "scrolled to").to.be.closeTo(top, 1))
+  // The router marks the role it has gone to. Before that, the browser alone has scrolled.
   const expectBelowBars = (id: string) =>
-    cy.get(`[id="${id}"]`).should(([role]) => {
+    cy.get(`[id="${id}"][data-here]`).should(([role]) => {
       const bar = role.ownerDocument.querySelector("[data-resume-tools]")!.getBoundingClientRect()
       expect(role.getBoundingClientRect().top, `top of ${id}`).to.be.within(bar.bottom - 1, bar.bottom + 20)
     })
@@ -64,6 +65,17 @@ describe("changing only the # part of the address", () => {
       cy.get('#command-palette button[aria-label="Close"]').click()
       cy.get("#command-palette").should("not.be.visible")
       expectAt(top)
+    }
+  })
+
+  it("keeps the resume search for #connect, which names no part of the page", () => {
+    cy.get("[data-resume-tools] input").type("rovo")
+    for (const _ of ["first", "second"]) {
+      changeTo("connect")
+      cy.get("#command-palette").should("be.visible")
+      cy.get('#command-palette button[aria-label="Close"]').click()
+      cy.get("#command-palette").should("not.be.visible")
+      cy.get("[data-resume-tools] input").should("have.value", "rovo")
     }
   })
 })

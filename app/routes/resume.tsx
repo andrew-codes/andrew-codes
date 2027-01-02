@@ -32,6 +32,11 @@ const meta: MetaFunction = () =>
   })
 
 const view = buildResumeView(resume)
+const entryHashes = new Set(
+  Object.values(view)
+    .flat()
+    .map(({ id }) => `#${id}`),
+)
 
 const soft = "#9e9b91"
 const bright = "#e2e0d8"
@@ -237,16 +242,19 @@ const Entries = ({ found, words, here }: { found: ResumeView; words: string[]; h
 const ResumeRoute = () => {
   const location = useLocation()
   const hydrated = useHydrated()
+  // A # that names no entry, such as #connect, goes on with the same visit.
+  const [visit, setVisit] = useState(location.key)
+  if (visit !== location.key && (location.hash === "" || entryHashes.has(location.hash))) setVisit(location.key)
   // Kept with the visit it was typed on: a choice in Menu that leads here again shows the whole resume.
-  const [typed, setTyped] = useState({ key: location.key, query: "" })
-  const query = typed.key === location.key ? typed.query : ""
+  const [typed, setTyped] = useState({ key: visit, query: "" })
+  const query = typed.key === visit ? typed.query : ""
   const words = toWords(query)
   const found = searchResume(view, query)
   const count = describeFound(found)
   const results = useRef<HTMLElement>(null)
 
   const search = (next: string) => {
-    setTyped({ key: location.key, query: next })
+    setTyped({ key: visit, query: next })
     // With the search bar stuck, the first thing found would be above the window.
     const { top } = results.current!.getBoundingClientRect()
     if (top < STICKY_HEADER_HEIGHT) window.scrollBy({ top: top - STICKY_HEADER_HEIGHT, behavior: "instant" })
