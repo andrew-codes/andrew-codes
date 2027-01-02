@@ -52,3 +52,5 @@ describe("post and project indexes for machines", () => {
     })
   })
 })
+
+export {}

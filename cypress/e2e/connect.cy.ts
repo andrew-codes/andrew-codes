@@ -21,7 +21,10 @@ describe("connect page", () => {
       expect(Array.from($buttons, (button) => button.innerText)).to.deep.eq(labels)
       const [save, linkedin, github, resume, menu] = boxes($buttons)
       for (const box of boxes($buttons)) expect(box.height).to.be.at.least(44)
-      for (const [left, right] of [[linkedin, github], [resume, menu]]) {
+      for (const [left, right] of [
+        [linkedin, github],
+        [resume, menu],
+      ]) {
         expect(right.top, "the pair shares a row").to.eq(left.top)
         expect(right.width).to.be.closeTo(left.width, 1)
         expect(right.left - left.right, "gap in a row").to.be.closeTo(12, 1)
@@ -171,7 +174,10 @@ describe("connect page", () => {
 
     cy.contains("a", "Privacy").should(($link) => {
       const [link] = $link.toArray().map((element) => element.getBoundingClientRect())
-      const [label] = $link.prev().toArray().map((element) => element.getBoundingClientRect())
+      const [label] = $link
+        .prev()
+        .toArray()
+        .map((element) => element.getBoundingClientRect())
       expect(link.top, "the link shares a row with the words before it").to.eq(label.top)
       expect(link.left - label.right, "gap before the link").to.be.at.least(16)
     })

@@ -228,7 +228,7 @@ describe("command palette", () => {
 
   it("copies an item's full address", () => {
     open()
-    cy.window().then((page) => cy.stub(page.navigator.clipboard, "writeText").resolves().as("copy"))
+    cy.window().then((page) => cy.stub(page.navigator.clipboard, "writeText").as("copy").resolves())
     box().type("codekata")
     palette().find('button[aria-label="Details of Software Craftsmanship"]').click()
     options().contains("Copy link").click()

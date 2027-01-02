@@ -21,7 +21,9 @@ const expectToFit = (path: string, width: number) => {
     cy.get('article [role="region"] > *')
       .should("be.visible")
       .and(($contents) => {
-        $contents.each((_, content) => expect(content.scrollWidth, `width of an open section on ${path}`).to.be.at.most(content.clientWidth))
+        $contents.each((_, content) => {
+          expect(content.scrollWidth, `width of an open section on ${path}`).to.be.at.most(content.clientWidth)
+        })
       })
   })
 }

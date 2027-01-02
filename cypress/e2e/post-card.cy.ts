@@ -14,8 +14,8 @@ describe("post cards with text enlarged to 200%", () => {
 
       cy.get(".MuiCard-root").should(($cards) => {
         $cards.each((index, card) => {
-          const $content = Cypress.$(card).find<HTMLElement>(".MuiCardContent-root")
-          const $category = $content.find<HTMLElement>(".MuiTypography-root").first()
+          const $content = Cypress.$(card).find(".MuiCardContent-root")
+          const $category = $content.find(".MuiTypography-root").first()
           const $date = $content.find("time")
           const labels = `${$category.text()} ${$date.text()}`
           // A missing label has no lines to measure, so it would pass every check below.

@@ -18,3 +18,5 @@ describe("Backroom illustrations", () => {
     }
   })
 })
+
+export {}

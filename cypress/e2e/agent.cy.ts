@@ -30,3 +30,5 @@ describe("/agent/recommendations.json", () => {
     })
   })
 })
+
+export {}
