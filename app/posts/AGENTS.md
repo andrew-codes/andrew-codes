@@ -53,6 +53,14 @@ projects:
 - Define a project fully in one post and refer to it by slug from the others. If a project is defined in several posts, the fields must agree; a conflict fails the build and names both posts.
 - Unknown fields fail the build, so a typo like `github:` cannot silently drop data.
 
+# Link Preview Picture
+
+The build draws the picture a post shows when its link is shared, with the title in it (`app/libs/post-picture/picture.server.ts`). A title too long to stay readable there, or one with a character Lato lacks, fails the build and names the post. Give that post an optional `pictureTitle`, a shorter or plainer wording that only the picture and its alt text show:
+
+```yaml
+pictureTitle: Shorter Title
+```
+
 # Next Reads
 
 Every post page and its markdown twin end with one or two recommended posts. Pick them when you write a post:

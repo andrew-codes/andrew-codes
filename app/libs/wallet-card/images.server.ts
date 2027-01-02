@@ -1,16 +1,11 @@
 import { join, resolve } from "node:path"
 import sharp from "sharp"
 import { profile } from "../../data/profile.ts"
+import { asMarkupText, latoBlack } from "../lato/lato.server.ts"
 
 const BACKGROUND = "#1a1917"
 const RUST = "#b85c38"
 const TEXT = "#e2e0d8"
-
-// On macOS text is drawn by CoreText, which ignores a font file and uses a
-// stand-in for Lato, unless fontconfig is chosen and given a setup of its own.
-// Both are read once, when the first picture is drawn.
-process.env.PANGOCAIRO_BACKEND = "fontconfig"
-process.env.FONTCONFIG_FILE = resolve("app/libs/wallet-card/fonts.conf")
 
 const headshotPath = () => join("app/public", profile.image)
 
@@ -29,23 +24,6 @@ const ringedHeadshot = async (size: number) => {
     .png()
     .toBuffer()
 }
-
-const asMarkupText = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-
-// Pango markup in the site's heaviest font, fitted within a box.
-const latoBlack = (markup: string, width: number, height: number) =>
-  sharp({
-    text: {
-      text: markup,
-      font: "Lato Black",
-      fontfile: "app/public/fonts/Lato-Black.ttf",
-      rgba: true,
-      width,
-      height,
-    },
-  })
-    .png()
-    .toBuffer()
 
 // The background of the iOS 27 layout, 358 by 448 points, which Wallet scales to
 // the card's height. Measured on an iPhone running iOS 27, Wallet's QR tile then
