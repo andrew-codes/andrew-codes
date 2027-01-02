@@ -40,7 +40,28 @@ const takePicture = (): Cypress.Chainable<Picture> => {
   )
 }
 
-// The text of a table is at most 13 more red than blue.
+// Letters are drawn over a glow. How many cross the edge, and how much of a pixel
+// each one covers, depends on the browser and the computer. So a glow is read from
+// a picture without them.
+const hideText = () =>
+  cy.window().then((win) => {
+    const sheet = new win.CSSStyleSheet()
+    sheet.replaceSync("article table * { color: transparent !important; transition: none !important }")
+    win.document.adoptedStyleSheets = [...win.document.adoptedStyleSheets, sheet]
+    return () => {
+      win.document.adoptedStyleSheets = win.document.adoptedStyleSheets.filter((other) => other !== sheet)
+    }
+  })
+
+const takePictureWithoutText = () =>
+  hideText().then((showText) =>
+    takePicture().then((colorAt) => {
+      showText()
+      return cy.wrap(colorAt, { log: false })
+    }),
+  )
+
+// The page itself is 3 more red than blue, and the lines between rows are 6.
 const isGlow = ([red, , blue]: Color) => red - blue > 15
 
 const between = (from: number, to: number) => Array.from({ length: Math.floor(to) - Math.ceil(from) }, (_, step) => Math.ceil(from) + step)
@@ -50,7 +71,7 @@ const between = (from: number, to: number) => Array.from({ length: Math.floor(to
 // pixels at the ends of its scrollbar. Only a scrollbar that takes up space has
 // rows of its own, as on Linux and Windows.
 export const readGlow = (box: Box): Cypress.Chainable<Edges<number> & { scrollbar: number }> =>
-  takePicture().then((colorAt) =>
+  takePictureWithoutText().then((colorAt) =>
     box().then(([element]) => {
       const { left, right, top, bottom } = element.getBoundingClientRect()
       const tableEnd = bottom - (element.offsetHeight - element.clientHeight)

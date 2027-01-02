@@ -220,9 +220,9 @@ const tableWith = (heading: string) => () => cy.contains("article th", heading).
 // The lines between rows are drawn over a glow, so it never fills an edge.
 const expectGlow = (box: () => Cypress.Chainable<JQuery<HTMLElement>>, { left, right }: { left: boolean; right: boolean }) =>
   readGlow(box).then((glow) => {
-    if (left) expect(glow.left, "share of the left edge that glows").to.be.greaterThan(0.9)
+    if (left) expect(glow.left, "share of the left edge that glows").to.be.greaterThan(0.97)
     else expect(glow.left, "share of the left edge that glows").to.equal(0)
-    if (right) expect(glow.right, "share of the right edge that glows").to.be.greaterThan(0.9)
+    if (right) expect(glow.right, "share of the right edge that glows").to.be.greaterThan(0.97)
     else expect(glow.right, "share of the right edge that glows").to.equal(0)
     expect(glow.scrollbar, "rows of the table's scrollbar that glow").to.equal(0)
   })
