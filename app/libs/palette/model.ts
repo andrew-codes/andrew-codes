@@ -37,7 +37,7 @@ type Row = {
   still?: boolean
   // The line under the title, shown in a search and inside a command.
   sub?: string
-  // That line wraps as far as it needs, where others are cut short.
+  // In Connect every row's line wraps as far as it needs. With this set it does in a search too, where others are cut short.
   wholeSub?: boolean
   body?: string
   fields: Fields

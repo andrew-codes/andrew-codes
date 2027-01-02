@@ -410,30 +410,44 @@ describe("Connect in Menu", () => {
       setBrowserTextSize(16)
     })
 
+    // Seen first: hidden text can pass every measurement below.
+    const expectWhole = (find: () => Cypress.Chainable<JQuery<HTMLElement>>) => {
+      find().scrollIntoView()
+      find()
+        .should("be.visible")
+        .and(([shown]) => {
+          const { left, right, height } = shown.getBoundingClientRect()
+          expect(height, "drawn").to.be.greaterThan(0)
+          expect(left).to.be.at.least(0)
+          expect(right).to.be.at.most(320)
+          expect(shown.scrollWidth, "nothing cut off sideways").to.be.at.most(shown.clientWidth)
+          expect(shown.scrollHeight, "nothing cut off below").to.be.at.most(shown.clientHeight)
+        })
+    }
+
+    it("shows every row's second line whole on a 320px screen at 48px text", () => {
+      setBrowserTextSize(48)
+      cy.viewport(320, 690)
+      visitAs("/#connect", IPHONE)
+
+      cy.get("html").should("have.css", "font-size", "48px")
+      titles().should("deep.eq", rows)
+      rows.forEach((_, index) => expectWhole(() => palette().find('[role="option"]').eq(index).find("small")))
+    })
+
     it("keeps the Wallet row and its line on a 320px screen at 48px text", () => {
       setBrowserTextSize(48)
       cy.viewport(320, 690)
       visitAs("/#connect", IPHONE)
 
       cy.get("html").should("have.css", "font-size", "48px")
-      const expectWhole = () => {
-        walletRow().scrollIntoView()
-        for (const element of [walletRow, walletNote, () => walletRow().find("small")]) {
-          element().should(([shown]) => {
-            const { left, right } = shown.getBoundingClientRect()
-            expect(left).to.be.at.least(0)
-            expect(right).to.be.at.most(320)
-            expect(shown.scrollWidth, "nothing cut off sideways").to.be.at.most(shown.clientWidth)
-            expect(shown.scrollHeight, "nothing cut off below").to.be.at.most(shown.clientHeight)
-          })
-        }
-      }
-      expectWhole()
+      const expectWalletWhole = () => [walletRow, () => walletRow().find("small"), walletNote].forEach(expectWhole)
+      expectWalletWhole()
       // And as a result of Menu's search of the whole site.
       box().type("{esc}", { force: true })
       box().type("wallet", { force: true })
       palette().contains('[role="group"]', "Commands").should("exist")
-      expectWhole()
+      expectWalletWhole()
     })
   })
 })

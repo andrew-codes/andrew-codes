@@ -1102,7 +1102,7 @@ describe("after a deploy that changes what the card shows", () => {
     expect(new Set(signalled())).toEqual(new Set(tokens(8)))
   })
 
-  // Intent: "When you remove the card, your phone asks this site to delete both
+  // Intent: "When you remove the card, your device asks this site to delete both
   // codes, and it does." (the Privacy page)
   it.each([
     ["the phone removes the card", async (pushToken: string) => void (await phone("DELETE", "gone-phone", pushToken))],

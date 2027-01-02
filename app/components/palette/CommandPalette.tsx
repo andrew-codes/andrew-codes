@@ -385,7 +385,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
                         <Box component="span" sx={styles.optionText}>
                           <span>{isMore ? row.title : <Marked text={row.title} words={words} />}</span>
                           {line && (
-                            <small data-whole={row.wholeSub || undefined}>
+                            <small data-whole={connecting || row.wholeSub || undefined}>
                               <Marked text={line} words={words} />
                             </small>
                           )}
