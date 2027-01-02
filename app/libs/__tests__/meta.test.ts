@@ -38,8 +38,22 @@ describe("buildMeta", () => {
 
     expect(content(meta, "property", "og:url")).toEqual(["https://andrew.codes/posts/"])
     expect(content(meta, "property", "og:type")).toEqual(["website"])
-    expect(content(meta, "property", "og:title")).toEqual(["Andrew Smith | Posts"])
     expect(content(meta, "property", "og:description")).toEqual(["All my posts."])
+  })
+
+  it.each([
+    ["Andrew Smith | Posts", "Posts"],
+    ["Andrew Smith | Notes | Part 1", "Notes | Part 1"],
+    ["Notes | Part 1", "Notes | Part 1"],
+  ])("keeps the tab title %j and uses %j for link previews", (title, pageTitle) => {
+    const meta = buildMeta({ ...base, title })
+
+    expect(meta).toContainEqual({ title })
+    expect({
+      openGraph: content(meta, "property", "og:title"),
+      twitter: content(meta, "name", "twitter:title"),
+      site: content(meta, "property", "og:site_name"),
+    }).toEqual({ openGraph: [pageTitle], twitter: [pageTitle], site: ["Andrew Smith"] })
   })
 
   it("advertises the markdown twin as an absolute alternate link when there is one", () => {

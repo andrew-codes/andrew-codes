@@ -30,10 +30,8 @@ const expectPageMeta = (head: HTMLHeadElement, { url, type, title }: { url: stri
   expect(metaContents(head, "name", "description"), "single description").to.have.length(1)
   expect(metaContents(head, "property", "og:description"), "og:description").to.deep.eq([description])
 
-  const [ogTitle] = metaContents(head, "property", "og:title")
   expect(head.querySelectorAll("title"), "single title").to.have.length(1)
-  expect(head.querySelector("title")?.textContent).to.eq(ogTitle)
-  if (title) expect(ogTitle).to.eq(title)
+  if (title) expect(head.querySelector("title")?.textContent).to.eq(title)
 }
 
 describe("page metadata in the built HTML", () => {
@@ -58,6 +56,26 @@ describe("page metadata in the built HTML", () => {
     for (const [path, url, title] of pages) {
       withHead(path, (head) => expectPageMeta(head, { url, type: "website", title }))
     }
+  })
+
+  it("keeps the site name separate from every page's link preview titles", () => {
+    cy.request("/sitemap.xml").then((response) => {
+      const paths = Array.from((response.body as string).matchAll(/<loc>([^<]+)<\/loc>/g), ([, url]) => new URL(url).pathname)
+      expect(paths).to.include("/posts/1password-with-infinitary")
+
+      // Connect is published but deliberately left out of the sitemap.
+      for (const path of [...paths, "/connect"]) {
+        withHead(`${path.replace(/\/$/, "")}/`, (head) => {
+          const prefix = "Andrew Smith | "
+          const tabTitle = head.querySelector("title")?.textContent ?? ""
+          expect(tabTitle, `${path} tab title`).to.match(/^Andrew Smith \| .+/)
+          const pageTitle = tabTitle.slice(prefix.length)
+          expect(metaContents(head, "property", "og:title"), `${path} og:title`).to.deep.eq([pageTitle])
+          expect(metaContents(head, "name", "twitter:title"), `${path} twitter:title`).to.deep.eq([pageTitle])
+          expect(metaContents(head, "property", "og:site_name"), `${path} og:site_name`).to.deep.eq(["Andrew Smith"])
+        })
+      }
+    })
   })
 
   it("describes a post as an article with published time, section and one tag entry per tag", () => {

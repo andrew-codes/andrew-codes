@@ -47,6 +47,8 @@ const toAbsoluteUrl = (path: string) => new URL(path, profile.url).toString()
 
 const buildMeta = ({ title, description, path, type = "website", article, jsonLd = [], markdownPath, picture }: BuildMetaOptions): MetaDescriptor[] => {
   const url = toCanonicalUrl(path)
+  const sitePrefix = `${profile.displayName} | `
+  const pageTitle = title.startsWith(sitePrefix) ? title.slice(sitePrefix.length) : title
   const shown = picture ?? { path: profile.image, width: profile.imageWidth, height: profile.imageHeight, alt: profile.imageAlt }
 
   const meta: MetaDescriptor[] = [
@@ -54,7 +56,7 @@ const buildMeta = ({ title, description, path, type = "website", article, jsonLd
     { name: "description", content: description },
     { tagName: "link", rel: "canonical", href: url },
     ...(markdownPath ? [{ tagName: "link", rel: "alternate", type: "text/markdown", href: toAbsoluteUrl(markdownPath) } as const] : []),
-    { property: "og:title", content: title },
+    { property: "og:title", content: pageTitle },
     { property: "og:description", content: description },
     { property: "og:url", content: url },
     { property: "og:type", content: type },
@@ -63,6 +65,7 @@ const buildMeta = ({ title, description, path, type = "website", article, jsonLd
     { property: "og:image:height", content: String(shown.height) },
     { property: "og:image:alt", content: shown.alt },
     { name: "twitter:card", content: picture ? "summary_large_image" : "summary" },
+    { name: "twitter:title", content: pageTitle },
     { name: "twitter:image", content: toAbsoluteUrl(shown.path) },
     { name: "twitter:image:alt", content: shown.alt },
     { property: "og:site_name", content: profile.displayName },
