@@ -5,7 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { DatabaseSync } from "node:sqlite"
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { walletCard } from "../../../app/data/wallet-card"
 import { handleWallet, type WalletEnv } from "../wallet"
 import { signalWalletCards, type SignalEnv } from "../wallet-signal"
@@ -88,7 +88,6 @@ let folder: string
 // Without, no card has a time it was first sent, so no repeat falls due.
 let withRepeats = false
 let database: DatabaseSync
-let tables: string[] = []
 const statements = new Map<string, ReturnType<DatabaseSync["prepare"]>>()
 let state: State
 // Set for one run of the check.
@@ -271,7 +270,7 @@ const write = (next: State) => {
   // A run changes the phones in place, and nothing else that it shares.
   state = { ...next, phones: Object.fromEntries(Object.entries(next.phones).map(([device, phone]) => [device, { ...phone, told: codeOf(phone.told)! }])) }
   const { seen, told, target, handed, recalled, age, failed, isBusy, sentCard, sent, round, from } = next.signal
-  query("UPDATE card_signal SET seen = ?, told = ?, target = ?, handed = ?, recalled = ?, since = ?, failed = ?, busy_until = ?, sent_card = ?, sent_at = ?, round = ?, repeat_from = ?, last_tried = '', sends = 0").run(
+  query("UPDATE card_signal SET seen = ?, told = ?, target = ?, handed = ?, recalled = ?, since = ?, failed = ?, busy_until = ?, sent_card = ?, sent_at = ?, round = ?, repeat_from = ?, last_tried = ''").run(
     codeOf(seen),
     codeOf(told),
     codeOf(target),
@@ -288,12 +287,9 @@ const write = (next: State) => {
   query("DELETE FROM registrations").run()
   // The day's limit on registrations has its own rules.
   query("UPDATE registration_totals SET written = 0").run()
-  query("UPDATE published_card SET etag = '', changed_at = 0").run()
   const insert = query("INSERT INTO registrations (device_id, push_token, generation, told, served, receipt) VALUES (?, ?, ?, ?, ?, ?)")
   for (const row of next.rows) insert.run(row.device_id, tokenOf(row.device_id), `before-${row.device_id}`, codeOf(row.told), codeOf(row.served), codeOf(row.receipt))
 }
-// All that the Worker reads in this test: the live card and every stored row.
-const readStored = () => JSON.stringify([state.live, ...tables.map((table) => query(`SELECT * FROM ${table}`).all())])
 const readAll = (): State => {
   const signal = query("SELECT seen, told, target, handed, recalled, since, failed, busy_until, sent_card, sent_at, round, repeat_from FROM card_signal").get() as Record<string, number & string>
   return {
@@ -316,18 +312,12 @@ const readAll = (): State => {
       from: signal.repeat_from,
     },
     rows: (query("SELECT device_id, told, served, receipt FROM registrations ORDER BY device_id").all() as Row[]).map((row) => ({ device_id: row.device_id, told: versionOf(row.told), served: versionOf(row.served), receipt: versionOf(row.receipt) })),
-    phones: Object.fromEntries(
-      DEVICES.filter((device) => state.phones[device]).map((device) => {
-        // Always in one order, because the order too tells two states apart.
-        const { told, holds, hasOther, isSpared, signalled, asked, repeats, isUnheard } = state.phones[device]
-        return [device, { told: versionOf(told)!, holds, hasOther, isSpared, signalled, asked, repeats, isUnheard }]
-      }),
-    ),
+    phones: Object.fromEntries(DEVICES.filter((device) => state.phones[device]).map((device) => [device, { ...state.phones[device], told: versionOf(state.phones[device].told)! }])),
   }
 }
 
-// What the search tells states apart by.
-const takenIn = (all: State): State => {
+const read = (): State => {
+  const all = readAll()
   if (withRepeats) return all
   return {
     ...all,
@@ -336,7 +326,6 @@ const takenIn = (all: State): State => {
     phones: Object.fromEntries(Object.entries(all.phones).map(([device, { signalled: _signalled, asked: _asked, repeats: _repeats, ...phone }]) => [device, phone])),
   }
 }
-const read = () => takenIn(readAll())
 
 const check = async (answer: Apple = "accepted", during?: () => Promise<void> | void) => {
   apple = answer
@@ -503,7 +492,6 @@ beforeAll(async () => {
   database.function("unixepoch", () => NOW)
   database.function("date", { varargs: true }, () => "2026-12-31")
   for (const statement of await readMigrations()) database.exec(statement)
-  tables = database.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map(({ name }) => name as string)
 })
 afterAll(async () => {
   vi.restoreAllMocks()
@@ -511,12 +499,12 @@ afterAll(async () => {
   await rm(folder, { recursive: true })
 })
 
-describe("rules for signalling a changed card, in every order", () => {
-  it.each([
-    ["rules 1 to 4", false, DEPTH],
-    ["rules 1 to 5, with repeats", true, DEPTH_WITH_REPEATS],
-  ])("hold from every state that deploys, checks, phones and failures can reach: %s", async (_name, isWithRepeats, deepest) => {
-    withRepeats = isWithRepeats
+// Each search has a test file of its own, because Vitest runs files side by side
+// and the tests of one file in turn.
+const testRules = (search: "rules 1 to 4" | "rules 1 to 5, with repeats") => {
+  it(`hold from every state that deploys, checks, phones and failures can reach: ${search}`, async () => {
+    withRepeats = search === "rules 1 to 5, with repeats"
+    const deepest = withRepeats ? DEPTH_WITH_REPEATS : DEPTH
     const taken_in = events.filter(({ name }) => withRepeats || (name !== "check: unheard" && name !== "the next repeat falls due" && name !== "time passes within a round"))
     const nothingKnown: Signal = { seen: null, told: null, target: null, handed: null, recalled: "none", age: "none", failed: 0, isBusy: false, sentCard: null, sent: null, round: 0, from: null }
     // As it ships: phones stored by the Worker before, which keeps no marks.
@@ -553,10 +541,6 @@ describe("rules for signalling a changed card, in every order", () => {
     // A Map also visits what is added while it is read, in the order of the
     // fewest events that reach it.
     const depth = new Map([...reached.keys()].map((key) => [key, 0]))
-    // Many events leave the same rows behind, and so do many states once left
-    // alone. What the status says then, and what follows, is checked once.
-    const asksDone = new Set<string>()
-    const leftAlone = new Set<string>()
     for (const [key, before] of reached) {
       const taken = depth.get(key)!
       if (taken >= deepest) break
@@ -575,9 +559,7 @@ describe("rules for signalling a changed card, in every order", () => {
         // Rule 5. Asked only when a phone has still to hear, the one case "done"
         // would be wrong.
         if (after.rows.some((row) => row.served !== null || (row.told ?? after.signal.told) !== after.live || (withRepeats && after.phones[row.device_id]?.signalled === after.live && after.phones[row.device_id].asked !== after.live))) {
-          const stored = readStored()
-          if (!asksDone.has(stored)) expect(await readState(), `after ${name}, from ${key}`).not.toBe("done")
-          asksDone.add(stored)
+          expect(await readState(), `after ${name}, from ${key}`).not.toBe("done")
         }
         if (!depth.has(next)) depth.set(next, taken + 1)
         reached.set(next, after)
@@ -588,15 +570,7 @@ describe("rules for signalling a changed card, in every order", () => {
       if (before.live === "unreadable") continue
       // Left alone long enough that a withdrawn card has had its turn.
       write({ ...before, signal: { ...before.signal, isBusy: false, recalled: before.signal.recalled === "none" ? "none" : "old" } })
-      let isKnown = false
-      for (let run = 0; run < 3 && !isKnown; run++) {
-        await check()
-        // With what the phones know, which the checks above and below read.
-        const left = `${run} ${readStored()} ${JSON.stringify(readAll())}`
-        isKnown = leftAlone.has(left)
-        leftAlone.add(left)
-      }
-      if (isKnown) continue
+      for (let run = 0; run < 3; run++) await check()
       const { signal } = read()
       const hasFailed = signal.failed === 1 && signal.target === before.live
       for (const phone of Object.values(state.phones)) {
@@ -626,4 +600,6 @@ describe("rules for signalling a changed card, in every order", () => {
     expect(states.some(({ signal }) => signal.told === "next")).toBe(true)
     expect(states.some(({ signal, rows }) => signal.told === "today" && signal.target === "today" && rows.some((row) => row.told === "next"))).toBe(true)
   }, 600_000)
-})
+}
+
+export { testRules }
