@@ -433,7 +433,8 @@ describe("LinkedIn profile of each author", () => {
           namesOf("link", `[id="${id}"]`).should("deep.equal", [`${author.name} on LinkedIn (opens in a new tab)`])
           cy.get(`[id="${id}"]`)
             // As a link to the card does, which leaves the author's line where it rests. Cypress's own command puts the card under the header.
-            .then(([card]) => card.scrollIntoView({ behavior: "instant" }))
+            // Newer browsers return a promise from scrollIntoView, and its result would take the card's place in the next step.
+            .then(([card]) => void card.scrollIntoView({ behavior: "instant" }))
             .should(($card) => {
               const [link] = $card.find(profileLink)
               const box = link.getBoundingClientRect()
@@ -487,11 +488,13 @@ describe("LinkedIn profile of each author", () => {
       // A cached script never reaches cy.intercept.
       setCacheDisabled(true)
       layoutWith(profiled.length).then((linked) => {
-        cy.intercept("/assets/recommendations-*.js", (request) =>
+        cy.intercept("/assets/recommendations-*.js", (request) => {
+          // With the cache off, Chromium can still ask whether its copy is current. The answer then has no script to change.
+          delete request.headers["if-none-match"]
           request.continue((response) => {
             response.body = response.body.replace(/"https:\/\/www\.linkedin\.com\/in\/[^"]+"/g, '""')
-          }),
-        )
+          })
+        })
         layoutWith(0).then((unlinked) => expect(linked).to.deep.equal(unlinked))
       })
     })
