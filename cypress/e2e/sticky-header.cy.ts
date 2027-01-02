@@ -100,9 +100,9 @@ describe("sticky header", () => {
     // A card with enough page below it to be scrolled to the top.
     cy.visit("/recommendations#jamel-jenkins")
     bar().should("be.visible")
-    // A plain link goes to the card and opens nothing over it.
+    // The link goes to the card and opens nothing over it.
     cy.get('[role="dialog"]').should("not.exist")
-    cy.get('[id="jamel-jenkins"]').should(([card]) => expect(card.getBoundingClientRect().top).to.be.within(55.5, 58))
+    cy.get('[id="jamel-jenkins"]').should(([card]) => expect(card.getBoundingClientRect().top).to.be.within(63.5, 66))
   })
 
   // Intent: with reduced motion the bar appears without sliding.

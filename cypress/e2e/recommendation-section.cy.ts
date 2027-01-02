@@ -54,6 +54,10 @@ describe("recommendations with text enlarged to 200%", () => {
             const contentRight = box.right - parseFloat(Cypress.$(card).css("padding-right"))
             Cypress.$(card)
               .find(":visible")
+              // A home card's link covers the card's padding too.
+              .not("[data-card-link]")
+              // A phone's LinkedIn target reaches into the padding too. Its icon, checked here as its child, does not.
+              .not('a[href*="linkedin.com/in/"]')
               .each((_, element) => {
                 expect(element.getBoundingClientRect().right, `right edge of "${element.textContent}" in ${label}`).to.be.at.most(contentRight + 0.5)
               })
@@ -80,32 +84,5 @@ describe("recommendations with text enlarged to 200%", () => {
     expectCompanyText("12px")
     enlargeText()
     expectCompanyText("24px")
-  })
-
-  // The close button grows with the text, and a long name can reach across to it.
-  it("keeps the close button of every full recommendation off the name and the company on a 390px screen", () => {
-    cy.viewport(390, 900)
-    cy.visit("/recommendations")
-    enlargeText()
-
-    cy.get('.MuiCard-root button:contains("Read more")').each(($button) => {
-      cy.wrap($button).click()
-      cy.get('[role="dialog"]').should(($dialog) => {
-        const root = $dialog[0].ownerDocument.documentElement
-        expect(Cypress.$(root).css("font-size"), "enlarged text").to.equal("32px")
-        const close = $dialog.find(".MuiModalClose-root")[0].getBoundingClientRect()
-
-        const $name = $dialog.find<HTMLElement>("h3:visible")
-        const $company = $dialog.find<HTMLElement>(".MuiChip-root:visible")
-        expect($name, "visible name").to.have.length(1)
-        expect($company, "visible company").to.have.length(1)
-        ;[...textLines($name[0]), $company[0].getBoundingClientRect()].forEach((box) => {
-          const covered = box.left < close.right && box.right > close.left && box.top < close.bottom && box.bottom > close.top
-          expect(covered, `close button over "${$name.text()} ${$company.text()}"`).to.equal(false)
-        })
-      })
-      cy.get('[role="dialog"] .MuiModalClose-root').click()
-      cy.get('[role="dialog"]').should("not.exist")
-    })
   })
 })

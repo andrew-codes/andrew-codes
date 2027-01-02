@@ -1,15 +1,15 @@
 import Stack from "@mui/joy/Stack"
 import Typography from "@mui/joy/Typography"
-import { useSyncExternalStore } from "react"
 import { MetaFunction, useLocation } from "react-router"
 import CallToAction from "../components/CallToAction"
 import PageHeader from "../components/PageHeader"
-import RecommendationCard from "../components/RecommendationCard"
+import RecommendationList from "../components/RecommendationList"
 import { Section, SectionHeader } from "../components/Section"
 import { featuredRecommendations, otherRecommendations, recommendations } from "../data/recommendations"
 import { markdownPaths } from "../libs/agent/markdown-paths"
 import { buildReviewJsonLd } from "../libs/agent/structured-data"
 import { buildMeta } from "../libs/meta"
+import useHydrated from "../libs/use-hydrated"
 
 const meta: MetaFunction = () => [
   ...buildMeta({
@@ -20,15 +20,6 @@ const meta: MetaFunction = () => [
   }),
   { "script:ld+json": buildReviewJsonLd(recommendations) },
 ]
-
-const subscribeToNothing = () => () => {}
-// False in the prerendered page and while the browser hydrates it, then true.
-const useHydrated = () =>
-  useSyncExternalStore(
-    subscribeToNothing,
-    () => true,
-    () => false,
-  )
 
 const RecommendationsRoute = () => {
   const location = useLocation()
@@ -59,12 +50,7 @@ const RecommendationsRoute = () => {
       <Stack component="main" direction="column" spacing={4}>
         <Section cards>
           <SectionHeader title="Recommendations" fitScreen />
-          <Stack direction="column" spacing={2}>
-            {displayed.map((recommendation) => (
-              // A search result's address asks for the whole text. A plain #id link only goes to the card.
-              <RecommendationCard key={recommendation.id} recommendation={recommendation} openKey={hydrated && query.get("open") === recommendation.id ? location.key : undefined} />
-            ))}
-          </Stack>
+          <RecommendationList recommendations={displayed} />
         </Section>
       </Stack>
     </Stack>

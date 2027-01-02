@@ -244,13 +244,13 @@ describe("the resume page", () => {
   })
 })
 
-// Intent: a result's address opens a recommendation's whole text, and the link
-// that is copied to share stays the plain one the site already publishes.
+// Intent: a result leads to the recommendation's card, by the same plain address
+// that the site publishes and that is copied to share.
 describe("a recommendation's actions", () => {
-  it("opens the whole text, and copies the plain link", () => {
+  it("opens the card, and copies its plain link", () => {
     const [actions] = step("recommendation:walker-smith")
 
-    expect(actions.rows.map((row) => row.href ?? row.copy)).toEqual(["/recommendations?open=walker-smith#walker-smith", "https://andrew.codes/recommendations#walker-smith"])
+    expect(actions.rows.map((row) => row.href ?? row.copy)).toEqual(["/recommendations#walker-smith", "https://andrew.codes/recommendations#walker-smith"])
   })
 })
 

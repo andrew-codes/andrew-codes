@@ -77,3 +77,14 @@
   font-display: swap;
   src: url("/fonts/Lato-BlackItalic.ttf") format("truetype");
 }
+
+/* Stands in for Lato while it loads, as wide as it is, so that text which
+   names it after Lato wraps at nearly the same words and moves little when
+   Lato arrives. */
+@font-face {
+  font-family: "Lato Fallback";
+  font-style: normal;
+  font-weight: 400;
+  size-adjust: 98.6%;
+  src: local("Arial"), local("Liberation Sans"), local("Helvetica");
+}

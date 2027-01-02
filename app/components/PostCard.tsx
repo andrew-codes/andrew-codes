@@ -9,12 +9,9 @@ import { visuallyHidden } from "@mui/utils"
 import { Link as RemixLink } from "react-router"
 import { FC } from "react"
 import { MdxListItem } from "types"
-import { cardWithDepth, keyboardInside, mouse } from "../theme"
+import { cardWithDepth } from "../theme"
+import cardLift from "./cardLift"
 import { tryFormatDate } from "../libs/utils"
-
-// Only post cards move up, because they open something. The title link's press area keeps reaching down to where the card was, so a mouse on the bottom edge does not drop the card and raise it again.
-const lift = { transform: "translateY(-3px)" }
-const motion = "@media screen and (prefers-reduced-motion: no-preference)"
 
 // `fill` is for a layout that sizes the card itself. Without it, the card takes its share of a wrapping row.
 const PostCard: FC<{ post: MdxListItem; fill?: boolean; hidden?: boolean }> = ({ post, fill = false, hidden }) => {
@@ -27,10 +24,7 @@ const PostCard: FC<{ post: MdxListItem; fill?: boolean; hidden?: boolean }> = ({
         display: "flex",
         flexDirection: "column",
         "&[hidden]": { display: "none" },
-        [motion]: {
-          [mouse]: { "&:hover": { ...lift, "& a::after": { bottom: "-3px" } } },
-          [keyboardInside]: lift,
-        },
+        ...cardLift("a::after"),
         ...(!fill && {
           maxWidth: `calc(33% - ${theme.spacing(2)})`,
           [theme.breakpoints.down("md")]: {

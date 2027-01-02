@@ -197,7 +197,7 @@ const topicRows = (file: SearchFile): Row[] =>
       }),
     )
 
-const openRecommendation = (id: string) => `/recommendations?open=${id}#${id}`
+const openRecommendation = (id: string) => `/recommendations#${id}`
 
 const recommendationRow = ({ id, name, title, company, paragraphs }: SearchRecommendation): Row => {
   const body = paragraphs.join("\n")

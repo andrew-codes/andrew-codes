@@ -9,7 +9,7 @@ import CallToAction from "../components/CallToAction"
 import FeaturedPosts from "../components/FeaturedPosts"
 import PageHeader from "../components/PageHeader"
 import PostCard from "../components/PostCard"
-import RecommendationCard from "../components/RecommendationCard"
+import RecommendationList from "../components/RecommendationList"
 import { Section, SectionHeader } from "../components/Section"
 import { featuredRecommendations } from "../data/recommendations"
 import { buildPersonJsonLd } from "../libs/agent/resume"
@@ -77,11 +77,7 @@ const HomeRoute = () => {
               View All
             </Button>
           </SectionHeader>
-          <Stack direction="column" spacing={2}>
-            {featuredRecommendations.map((recommendation) => (
-              <RecommendationCard key={recommendation.id} recommendation={recommendation} />
-            ))}
-          </Stack>
+          <RecommendationList recommendations={featuredRecommendations} linksTo="/recommendations" />
         </Section>
         <Divider />
         <Section cards>
