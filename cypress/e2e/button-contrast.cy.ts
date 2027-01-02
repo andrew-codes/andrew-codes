@@ -1,4 +1,5 @@
 import { pressShiftTab, ringedIn } from "../support/accessibility"
+import { waitForStartup } from "../support/commands"
 import { ringContrast, textContrast } from "../support/contrast"
 
 const devtools = (command: string, params: object = {}) => Cypress.automation("remote:debugger:protocol", { command, params })
@@ -82,6 +83,7 @@ describe("the focus ring of Leave Connect has at least 3:1 contrast", { browser:
 
   it("with the keyboard on it, and also with the mouse on it or pressed", () => {
     cy.visit("/")
+    waitForStartup()
     cy.contains("a", "Connect / Resume").click()
     cy.focused().should("have.attr", "placeholder", "Filter links")
     pressShiftTab()

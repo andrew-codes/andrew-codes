@@ -1,5 +1,5 @@
 import { setBrowserTextSize } from "../support/text"
-import { ANDROID, IPHONE, visitAs } from "../support/commands"
+import { ANDROID, IPHONE, visitAs, waitForStartup } from "../support/commands"
 
 const WALLET = "Add my card to Apple Wallet"
 const SUBS = { iphone: "Keeps my details and links on your phone", mac: "Your iPhone gets it through iCloud" }
@@ -115,6 +115,7 @@ describe("Connect in Menu", () => {
 
   it("opens from Connect / Resume, and Tab reaches the pane's cards", () => {
     cy.visit("/")
+    waitForStartup()
     cy.contains("a", "Connect / Resume").click()
     cy.location("pathname").should("eq", "/")
     chip().should("be.visible")
@@ -311,6 +312,7 @@ describe("Connect in Menu", () => {
         Object.defineProperty(page.navigator, "webdriver", { value: false })
         page.open = () => null
       })
+      waitForStartup()
       cy.contains("a", "Connect / Resume").click()
       box().type("zebra{selectall}{backspace}")
       // Kept on this page, so that the events are sent from it.
