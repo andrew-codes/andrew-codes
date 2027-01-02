@@ -85,7 +85,6 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
   // Holds the focus where the input must not, inside what listens for keys.
   const body = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const under = useRef<HTMLDivElement>(null)
   const followSelection = useRef(false)
 
   const step = steps[steps.length - 1]
@@ -157,13 +156,10 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
     }
   }, [])
 
-  // The window and the text size decide which of the two scrolls.
-  const scrollToTop = () => [list, under].forEach(({ current: area }) => area?.scrollTo({ top: 0 }))
-
   useEffect(() => {
     if (!followSelection.current) return
     followSelection.current = false
-    if (at === 0) scrollToTop()
+    if (at === 0) list.current?.scrollTo({ top: 0 })
     else document.getElementById(`palette-option-${at}`)?.scrollIntoView({ block: "nearest" })
   }, [at])
 
@@ -175,14 +171,14 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
     }
     setQuery(value)
     setSelected(0)
-    scrollToTop()
+    list.current?.scrollTo({ top: 0 })
   }
 
   const enter = (scope: string, keepQuery = false) => {
     setSteps([...steps.slice(0, -1), { ...step, query, selected: at }, { scope, query: "", selected: 0 }])
     if (!keepQuery) setQuery("")
     setSelected(0)
-    scrollToTop()
+    list.current?.scrollTo({ top: 0 })
   }
 
   useEffect(() => {
@@ -276,9 +272,6 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
           return
         }
         const stops = Array.from(getPalette()!.querySelectorAll<HTMLElement>("input, button:not([tabindex='-1']), a[href]:not([tabindex='-1'])")).filter((stop) => stop.offsetParent !== null)
-        // With large text the box is drawn under Close, which then comes first.
-        const box = stops.indexOf(input.current!)
-        if (stops[box + 1].getBoundingClientRect().bottom <= stops[box].getBoundingClientRect().top) stops.splice(box, 2, stops[box + 1], stops[box])
         const from = stops.indexOf(document.activeElement as HTMLElement)
         stops[(from + (event.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus()
         return
@@ -351,174 +344,172 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
         </Box>
       </Box>
 
-      <Box ref={under} sx={styles.under}>
-        <Box sx={styles.middle}>
-          <Box
-            ref={list}
-            sx={[styles.list, styles.listInUnder]}
-            // The box keeps the focus while the mouse chooses.
-            onMouseDown={(event: MouseEvent) => !touch && event.button === 0 && event.preventDefault()}
-          >
-            {connecting && words.length === 0 && <ConnectIntro />}
-            <div role="listbox" id="palette-list" aria-label="Results">
-              {groups.map((group, groupIndex) => (
-                <div role="group" aria-labelledby={`palette-group-${groupIndex}`} key={group.name}>
-                  <Box component="p" role="presentation" id={`palette-group-${groupIndex}`} sx={styles.groupName}>
-                    {group.name}
-                    {group.found !== undefined && <span>{group.found} found</span>}
-                  </Box>
-                  {group.rows.map((row) => {
-                    const position = index++
-                    const Icon = row.icon ? icons[row.icon] : undefined
-                    const line = row.sub && (words.length > 0 || step.scope) ? snippet(row.title, row.sub, row.body ?? "", words) : ""
-                    const isMore = row.keepQuery === true
-                    return (
+      <Box sx={styles.middle}>
+        <Box
+          ref={list}
+          sx={styles.list}
+          // The box keeps the focus while the mouse chooses.
+          onMouseDown={(event: MouseEvent) => !touch && event.button === 0 && event.preventDefault()}
+        >
+          {connecting && words.length === 0 && <ConnectIntro />}
+          <div role="listbox" id="palette-list" aria-label="Results">
+            {groups.map((group, groupIndex) => (
+              <div role="group" aria-labelledby={`palette-group-${groupIndex}`} key={group.name}>
+                <Box component="p" role="presentation" id={`palette-group-${groupIndex}`} sx={styles.groupName}>
+                  {group.name}
+                  {group.found !== undefined && <span>{group.found} found</span>}
+                </Box>
+                {group.rows.map((row) => {
+                  const position = index++
+                  const Icon = row.icon ? icons[row.icon] : undefined
+                  const line = row.sub && (words.length > 0 || step.scope) ? snippet(row.title, row.sub, row.body ?? "", words) : ""
+                  const isMore = row.keepQuery === true
+                  return (
+                    <Box
+                      role="presentation"
+                      key={row.key}
+                      sx={styles.row}
+                      data-selected={position === at || undefined}
+                      onPointerMove={(event: PointerEvent) => event.pointerType === "mouse" && position !== at && setSelected(position)}
+                    >
                       <Box
-                        role="presentation"
-                        key={row.key}
-                        sx={styles.row}
-                        data-selected={position === at || undefined}
-                        onPointerMove={(event: PointerEvent) => event.pointerType === "mouse" && position !== at && setSelected(position)}
+                        {...(linkProps(row) as object)}
+                        role="option"
+                        id={`palette-option-${position}`}
+                        tabIndex={-1}
+                        aria-selected={position === at}
+                        aria-disabled={row.still || undefined}
+                        data-more={isMore || undefined}
+                        {...(row.href === undefined && { onClick: (event: MouseEvent) => choose(row, event) })}
+                        sx={styles.option}
                       >
-                        <Box
-                          {...(linkProps(row) as object)}
-                          role="option"
-                          id={`palette-option-${position}`}
-                          tabIndex={-1}
-                          aria-selected={position === at}
-                          aria-disabled={row.still || undefined}
-                          data-more={isMore || undefined}
-                          {...(row.href === undefined && { onClick: (event: MouseEvent) => choose(row, event) })}
-                          sx={styles.option}
-                        >
-                          {Icon && <Icon aria-hidden />}
-                          <Box component="span" sx={styles.optionText}>
-                            <span>{isMore ? row.title : <Marked text={row.title} words={words} />}</span>
-                            {line && (
-                              <small data-whole={connecting || row.wholeSub || undefined}>
-                                <Marked text={line} words={words} />
-                              </small>
-                            )}
-                          </Box>
-                          {row.side && (
-                            <Box component="span" data-side="" sx={[{ ml: "auto", fontSize: "0.875rem", color: "#9e9b91" }, connecting && styles.handle]}>
-                              {row.side}
-                            </Box>
-                          )}
-                          {row.shortcut && !touch && (
-                            <Box component="kbd" sx={styles.kbd}>
-                              {row.shortcut}
-                            </Box>
+                        {Icon && <Icon aria-hidden />}
+                        <Box component="span" sx={styles.optionText}>
+                          <span>{isMore ? row.title : <Marked text={row.title} words={words} />}</span>
+                          {line && (
+                            <small data-whole={connecting || row.wholeSub || undefined}>
+                              <Marked text={line} words={words} />
+                            </small>
                           )}
                         </Box>
-                        {row.scope && !isMore && (
-                          <Box component="button" type="button" tabIndex={-1} sx={styles.into} aria-label={`${row.details ? "Details of" : "Go into"} ${row.title}`} onClick={() => enter(row.scope!)}>
-                            {touch ? (
-                              <ChevronRightIcon aria-hidden />
-                            ) : (
-                              <Box component="kbd" aria-hidden sx={styles.kbd}>
-                                Tab
-                              </Box>
-                            )}
+                        {row.side && (
+                          <Box component="span" data-side="" sx={[{ ml: "auto", fontSize: "0.875rem", color: "#9e9b91" }, connecting && styles.handle]}>
+                            {row.side}
+                          </Box>
+                        )}
+                        {row.shortcut && !touch && (
+                          <Box component="kbd" sx={styles.kbd}>
+                            {row.shortcut}
                           </Box>
                         )}
                       </Box>
-                    )
-                  })}
-                </div>
-              ))}
-            </div>
-            {waiting && search.status === "failed" ? (
-              <Box component="p" sx={styles.note}>
-                Search could not load.{" "}
-                <Box
-                  component="button"
-                  type="button"
-                  sx={{ ...styles.plainButton, display: "inline-grid", color: "#c97a58", px: 1 }}
-                  onClick={(event: MouseEvent) => {
-                    // The button goes away as the search loads, and would take the focus with it.
-                    const tapped = touch && byFinger(event.nativeEvent as globalThis.PointerEvent)
-                    ;(tapped ? body : input).current?.focus({ preventScroll: true })
-                    loadSearchFile()
-                  }}
-                >
-                  Try again
-                </Box>
-              </Box>
-            ) : waiting ? (
-              <Box component="p" sx={styles.note}>
-                Loading search…
-              </Box>
-            ) : (
-              rows.length === 0 && (
-                <Box component="p" sx={styles.note}>
-                  Nothing matches “{query.trim()}”{step.scope ? " here. Go back to search the whole site." : ". Try fewer or shorter words."}
-                </Box>
-              )
-            )}
-            {listsWallet(rows) && <WalletNote />}
-          </Box>
-          {connecting && <ConnectPane linkProps={linkProps} />}
-          {preview && (
-            <Box sx={styles.pane} data-palette-preview="">
-              <p>{preview.title}</p>
-              {preview.meta && <p>{preview.meta}</p>}
-              {preview.paragraphs.map((paragraph) => (
-                <p key={paragraph}>{paragraph}</p>
-              ))}
-            </Box>
-          )}
-        </Box>
-
-        {!touch && (
-          <Box sx={styles.foot}>
-            <span>
-              <Box component="kbd" sx={styles.kbd}>
-                ↑↓
-              </Box>
-              move
-            </span>
-            <span>
-              <Box component="kbd" sx={styles.kbd}>
-                Enter
-              </Box>
-              {current?.href ? "open" : "choose"}
-            </span>
-            {connecting && (
-              <>
-                <span>
-                  <Box component="kbd" sx={styles.kbd}>
-                    Tab
-                  </Box>
-                  move focus
-                </span>
-                {!query && (
-                  <span>
-                    <Box component="kbd" sx={styles.kbd}>
-                      ⌫
+                      {row.scope && !isMore && (
+                        <Box component="button" type="button" tabIndex={-1} sx={styles.into} aria-label={`${row.details ? "Details of" : "Go into"} ${row.title}`} onClick={() => enter(row.scope!)}>
+                          {touch ? (
+                            <ChevronRightIcon aria-hidden />
+                          ) : (
+                            <Box component="kbd" aria-hidden sx={styles.kbd}>
+                              Tab
+                            </Box>
+                          )}
+                        </Box>
+                      )}
                     </Box>
-                    back
-                  </span>
-                )}
-              </>
-            )}
-            {current?.scope && (
+                  )
+                })}
+              </div>
+            ))}
+          </div>
+          {waiting && search.status === "failed" ? (
+            <Box component="p" sx={styles.note}>
+              Search could not load.{" "}
+              <Box
+                component="button"
+                type="button"
+                sx={{ ...styles.plainButton, display: "inline-grid", color: "#c97a58", px: 1 }}
+                onClick={(event: MouseEvent) => {
+                  // The button goes away as the search loads, and would take the focus with it.
+                  const tapped = touch && byFinger(event.nativeEvent as globalThis.PointerEvent)
+                  ;(tapped ? body : input).current?.focus({ preventScroll: true })
+                  loadSearchFile()
+                }}
+              >
+                Try again
+              </Box>
+            </Box>
+          ) : waiting ? (
+            <Box component="p" sx={styles.note}>
+              Loading search…
+            </Box>
+          ) : (
+            rows.length === 0 && (
+              <Box component="p" sx={styles.note}>
+                Nothing matches “{query.trim()}”{step.scope ? " here. Go back to search the whole site." : ". Try fewer or shorter words."}
+              </Box>
+            )
+          )}
+          {listsWallet(rows) && <WalletNote />}
+        </Box>
+        {connecting && <ConnectPane linkProps={linkProps} />}
+        {preview && (
+          <Box sx={styles.pane} data-palette-preview="">
+            <p>{preview.title}</p>
+            {preview.meta && <p>{preview.meta}</p>}
+            {preview.paragraphs.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </Box>
+        )}
+      </Box>
+
+      {!touch && (
+        <Box sx={[styles.foot, steps.length > 1 && styles.footInStep]}>
+          <span>
+            <Box component="kbd" sx={styles.kbd}>
+              ↑↓
+            </Box>
+            move
+          </span>
+          <span>
+            <Box component="kbd" sx={styles.kbd}>
+              Enter
+            </Box>
+            {current?.href ? "open" : "choose"}
+          </span>
+          {connecting && (
+            <>
               <span>
                 <Box component="kbd" sx={styles.kbd}>
                   Tab
                 </Box>
-                {current.details ? "details" : "go in"}
+                move focus
               </span>
-            )}
+              {!query && (
+                <span>
+                  <Box component="kbd" sx={styles.kbd}>
+                    ⌫
+                  </Box>
+                  back
+                </span>
+              )}
+            </>
+          )}
+          {current?.scope && (
             <span>
               <Box component="kbd" sx={styles.kbd}>
-                Esc
+                Tab
               </Box>
-              {step.scope ? "back" : "close"}
+              {current.details ? "details" : "go in"}
             </span>
-          </Box>
-        )}
-      </Box>
+          )}
+          <span>
+            <Box component="kbd" sx={styles.kbd}>
+              Esc
+            </Box>
+            {step.scope ? "back" : "close"}
+          </span>
+        </Box>
+      )}
 
       <Box role="status" sx={styles.hidden}>
         {waiting || !entered ? "" : words.length === 0 ? `${connecting ? "Connect, " : ""}${counted(rows.length, "choice")}` : rows.length === 0 ? "No results" : counted(found, "result")}

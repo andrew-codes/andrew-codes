@@ -82,7 +82,7 @@ const box = {
 // A 280px screen, or a wider one with large text: the scope chip leaves the box little room.
 const cramped = "@container (max-width: 17rem)"
 
-// Large text: the chip and the box no longer fit side by side, so the box goes under the chip and Close.
+// Large text: the chip and the box no longer fit side by side, so the chip gets a line of its own.
 // At the usual text size this is narrower than a 280px screen leaves beside a scrollbar.
 const stacked = "@container palette (max-width: calc(17rem - 38px))"
 
@@ -116,9 +116,9 @@ const input = {
   "&::placeholder": { color: soft, opacity: 1 },
 } as const
 
-// One line cannot wrap, so its text stops growing where "Filter links" fills it.
+// A placeholder cannot wrap, so its text stops growing where "Filter links" fills the box.
 const inputInStep = {
-  [stacked]: { order: 1, gridColumn: "1 / -1", width: "calc(100% + 10px)", height: "max(56px, 1.4em)", ml: "-10px", mr: 0, fontSize: "min(max(16px, 1.125rem), 20cqi)" },
+  [stacked]: { width: "calc(100% + 14px)", height: "max(56px, 1.4em)", ml: "-10px", fontSize: "min(max(16px, 1.125rem), 15.5cqi)" },
 } as const
 
 const chip = {
@@ -137,21 +137,12 @@ const chip = {
   whiteSpace: "nowrap",
   [touchScreen]: { minHeight: 44 },
   [cramped]: { maxWidth: "34%" },
-  [stacked]: { maxWidth: "100%", justifySelf: "start", fontSize: "min(0.875rem, 14.5cqi)", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left" },
+  [stacked]: { gridColumn: "1 / -1", justifySelf: "start", maxWidth: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left" },
 } as const
-
-const scrolls = { overflowY: "auto", overscrollBehavior: "contain", scrollbarWidth: "thin" } as const
-
-// Too short for the list between the header and the line of keys, which wraps the most in a narrow window.
-const short = "@media (max-height: 12em), (max-width: 10em) and (max-height: 16em)"
-
-// Under the header. In a window too short for large text, the list and the line of keys scroll as one.
-const under = { display: "contents", [stacked]: { [short]: { display: "block", flex: "1 1 auto", minHeight: 0, ...scrolls } } } as const
 
 const middle = { display: "flex", minHeight: 0, flex: "1 1 auto" }
 
-const list = { flex: 1, minWidth: 0, pb: 1, pt: 0.5, ...scrolls } as const
-const listInUnder = { [stacked]: { [short]: { overflowY: "visible" } } } as const
+const list = { flex: 1, minWidth: 0, overflowY: "auto", pb: 1, pt: 0.5, overscrollBehavior: "contain", scrollbarWidth: "thin" } as const
 
 const groupName = {
   display: "flex",
@@ -302,6 +293,11 @@ const foot = {
   "& span": { display: "inline-flex", alignItems: "center", gap: 0.625 },
 }
 
+// In a window too short for large text, the keys stop at twice their usual size, or they would leave the list no room.
+const footInStep = {
+  [stacked]: { "@media (max-height: 16em)": { px: 1.5, py: 0.5, columnGap: 1.5, rowGap: 0.25, fontSize: "min(0.8125rem, 26px)", "& kbd": { fontSize: "min(0.75rem, 24px)" } } },
+} as const
+
 const toast = {
   position: "fixed",
   left: 16,
@@ -330,6 +326,7 @@ export {
   dialog,
   figure,
   foot,
+  footInStep,
   groupName,
   handle,
   hidden,
@@ -343,7 +340,6 @@ export {
   intro,
   kbd,
   list,
-  listInUnder,
   middle,
   note,
   option,
@@ -359,7 +355,6 @@ export {
   toast,
   top,
   topInStep,
-  under,
   walletNote,
   walletNoteLink,
   who,

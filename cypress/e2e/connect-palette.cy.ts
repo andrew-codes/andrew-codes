@@ -438,19 +438,20 @@ describe("Connect in Menu", () => {
         })
     }
 
-    const close = () => palette().find('button[aria-label="Close"]')
-    const expectCloseBeside = (find: () => Cypress.Chainable<JQuery<HTMLElement>>) =>
+    // Drawn in the order the focus moves in: the chip, then the box with Close beside it.
+    const expectChipAboveBoxAndClose = (find: () => Cypress.Chainable<JQuery<HTMLElement>>) =>
       find().then(([chip]) =>
-        close()
+        palette()
+          .find('input, button[aria-label="Close"]')
           .should("be.visible")
-          .and(([button]) => {
-            const left = chip.getBoundingClientRect()
-            const { top, bottom, left: start, right } = button.getBoundingClientRect()
-            expect(start, "Close starts after the chip").to.be.at.least(left.right)
-            expect(right, "Close ends inside the screen").to.be.at.most(320)
-            expect((top + bottom) / 2, "Close is on the chip's line")
-              .to.be.greaterThan(left.top)
-              .and.lessThan(left.bottom)
+          .and(($parts) => {
+            const [box, close] = Array.from($parts, (part) => part.getBoundingClientRect())
+            expect(box.top, "the box is under the chip").to.be.at.least(chip.getBoundingClientRect().bottom)
+            expect(close.left, "Close starts after the box").to.be.at.least(box.right)
+            expect(close.right, "Close ends inside the screen").to.be.at.most(320)
+            expect((close.top + close.bottom) / 2, "Close is on the box's line")
+              .to.be.greaterThan(box.top)
+              .and.lessThan(box.bottom)
           }),
       )
 
@@ -463,7 +464,7 @@ describe("Connect in Menu", () => {
       cy.get("html").should("have.css", "font-size", "48px")
       chip().find("span").should("have.text", "Connect")
       expectWhole(() => chip().find("span"))
-      expectCloseBeside(chip)
+      expectChipAboveBoxAndClose(chip)
       box()
         .should("be.visible")
         .and("have.attr", "placeholder", "Filter links")
@@ -476,36 +477,30 @@ describe("Connect in Menu", () => {
           expect(right).to.be.at.most(320)
           expect(pen.measureText("Filter links").width, "nothing cut off the placeholder").to.be.at.most(width - parseFloat(paddingLeft) - parseFloat(paddingRight))
         })
-      // The longest of the other steps' chips.
       box().type("{esc}", { force: true })
       box().type("@", { force: true })
-      const longest = () => palette().find('button[aria-label="Leave Recommendations"]')
-      expectWhole(() => longest().find("span"))
-      expectCloseBeside(longest)
+      const recommendations = () => palette().find('button[aria-label="Leave Recommendations"]')
+      expectWhole(() => recommendations().find("span"))
+      expectChipAboveBoxAndClose(recommendations)
     })
 
-    it("keeps results and the line of keys in reach in a short window at 48px text, and moves the focus as drawn", () => {
+    it("keeps the row the keys move to and the line of keys in view in a short window at 48px text", () => {
       setBrowserTextSize(48)
       cy.viewport(320, 550)
       visitAs("/#connect", MAC)
 
-      box().type("git")
-      palette()
-        .contains('[role="option"] span > span', "GitHub")
-        .should(([title]) => {
-          const { top, bottom, left } = title.getBoundingClientRect()
-          for (const y of [top + 2, bottom - 2]) expect(title.contains(title.ownerDocument.elementFromPoint(left + 2, y)), `GitHub is in view at ${y}px`).to.equal(true)
-        })
-      palette().contains("span", "move focus").scrollIntoView()
-      palette().contains("span", "move focus").should("be.visible")
-
-      chip().focus()
-      for (const next of ["Close", "Filter links"]) {
-        cy.focused().trigger("keydown", { key: "Tab", force: true })
-        cy.focused().should("have.attr", "aria-label", next)
+      box().type("{downArrow}{downArrow}")
+      for (const [part, text] of [
+        ['[role="option"][aria-selected="true"] span > span', "LinkedIn"],
+        ["span", "move focus"],
+      ]) {
+        palette()
+          .contains(part, text)
+          .should(([shown]) => {
+            const { top, bottom, right } = shown.getBoundingClientRect()
+            for (const y of [top + 2, bottom - 2]) expect(shown.contains(shown.ownerDocument.elementFromPoint(right - 4, y)), `${text} is in view at ${y}px`).to.equal(true)
+          })
       }
-      cy.focused().trigger("keydown", { key: "Tab", shiftKey: true, force: true })
-      cy.focused().should("have.attr", "aria-label", "Close")
     })
 
     it("keeps the chip, the box and Close on one line at 16px text on a 280px screen beside a scrollbar", () => {
