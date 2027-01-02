@@ -5,12 +5,25 @@ type Fields = readonly (readonly [string, number])[]
 
 type Span = { text: string; hit: boolean }
 
-const toWords = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
+// A word as typed, or the synonyms it is one of, any of which will do.
+type Word = string | readonly string[]
 
-const startOfWord = (word: string, flags = "iu") => new RegExp(`(^|[^\\p{L}\\p{N}])(${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, flags)
+// Two names for one level of engineer. In the resume, either one typed in full finds both.
+const resumeSynonyms: readonly string[] = ["staff", "principal"]
+
+const toWords = (query: string, synonyms: readonly string[] = []): Word[] =>
+  query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => (synonyms.includes(word) ? synonyms : word))
+
+const pattern = (word: Word) => `(?:${[word].flat().map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`
+
+const startOfWord = (word: Word, flags = "iu") => new RegExp(`(^|[^\\p{L}\\p{N}])(${pattern(word)})`, flags)
 
 // 0 when some word matches nothing.
-const score = (fields: Fields, words: readonly string[]): number => {
+const score = (fields: Fields, words: readonly Word[]): number => {
   let total = 0
   for (const word of words) {
     const match = startOfWord(word)
@@ -19,13 +32,12 @@ const score = (fields: Fields, words: readonly string[]): number => {
     total += field[1]
   }
   const [title, weight] = fields[0]
-  if (title.toLowerCase().startsWith(words.join(" "))) total += Math.min(60, weight / 4)
+  if (new RegExp(`^${words.map(pattern).join(" ")}`).test(title.toLowerCase())) total += Math.min(60, weight / 4)
   return total
 }
 
 // The items that match, best first. Every item, in its own order, for an empty query.
-const find = <T extends { fields: Fields }>(items: readonly T[], query: string): T[] => {
-  const words = toWords(query)
+const find = <T extends { fields: Fields }>(items: readonly T[], words: readonly Word[]): T[] => {
   if (words.length === 0) return [...items]
   return items
     .map((item) => ({ item, points: score(item.fields, words) }))
@@ -35,7 +47,7 @@ const find = <T extends { fields: Fields }>(items: readonly T[], query: string):
 }
 
 // The text cut into the parts that matched and the parts between them.
-const mark = (text: string, words: readonly string[]): Span[] => {
+const mark = (text: string, words: readonly Word[]): Span[] => {
   const cuts = words.flatMap((word) => Array.from(text.matchAll(startOfWord(word, "giu")), (match) => [match.index + match[1].length, match.index + match[0].length])).sort((a, b) => a[0] - b[0])
   const spans: Span[] = []
   let at = 0
@@ -53,7 +65,7 @@ const mark = (text: string, words: readonly string[]): Span[] => {
 const LINE = 170
 
 // The line under a result. It shows where the words are: in the short text when they are all there, else in the item's own text.
-const snippet = (title: string, short: string, whole: string, words: readonly string[]): string => {
+const snippet = (title: string, short: string, whole: string, words: readonly Word[]): string => {
   if (words.length === 0) return short
   const places = (text: string) =>
     words.flatMap((word) => {
@@ -72,5 +84,5 @@ const snippet = (title: string, short: string, whole: string, words: readonly st
   return `… ${text.slice(from, to)}${to < text.length ? " …" : ""}`
 }
 
-export { find, mark, score, snippet, toWords }
-export type { Fields, Span }
+export { find, mark, resumeSynonyms, score, snippet, toWords }
+export type { Fields, Span, Word }

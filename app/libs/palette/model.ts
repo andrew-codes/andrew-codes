@@ -4,7 +4,7 @@ import { walletCard } from "../../data/wallet-card"
 import { tryFormatDate } from "../utils"
 import { resumeHref } from "../resume"
 import { postAddress, recommendationAddress, sharePlaces, type SharedPost } from "../share"
-import { find, score, toWords, type Fields } from "./search"
+import { find, resumeSynonyms, score, toWords, type Fields, type Word } from "./search"
 import type { WalletDevice } from "../wallet-device"
 import type { SearchFile, SearchPost, SearchRecommendation } from "./types"
 
@@ -43,7 +43,8 @@ type Row = {
   fields: Fields
 }
 
-type Group = { name: string; rows: Row[]; found?: number }
+// `words` are what a search found the rows by.
+type Group = { name: string; rows: Row[]; found?: number; words?: Word[] }
 
 type Step = { scope: string }
 
@@ -301,6 +302,7 @@ const firstStep = (page: PageKind | undefined, post: SharedPost | undefined): Gr
 
 const searchEverything = (query: string, { file, page, post, wallet }: Context): Group[] => {
   const words = toWords(query)
+  const resumeWords = toWords(query, resumeSynonyms)
   const lists = [
     { scope: "", name: "Pages", rows: [...pages, ...morePages(file), contactCardRow] },
     { scope: "", name: "Commands", rows: [...commandsFor(post), ...walletRows(wallet)] },
@@ -308,26 +310,28 @@ const searchEverything = (query: string, { file, page, post, wallet }: Context):
   ]
   const startsName = (entry: Row) => entry.title.toLowerCase().startsWith(words.join(" "))
   const matched = lists
-    .map((list) => ({ ...list, rows: find(list.rows, query) }))
+    .map((list) => ({ ...list, words: list.scope === "resume" ? resumeWords : words }))
+    .map((list) => ({ ...list, rows: find(list.rows, list.words) }))
     .filter((list) => list.rows.length > 0)
     // The group with the best single match leads, so Enter opens what the words name.
-    .sort((a, b) => score(b.rows[0].fields, words) - score(a.rows[0].fields, words))
+    .sort((a, b) => score(b.rows[0].fields, b.words) - score(a.rows[0].fields, a.words))
   // On a page with a kind of its own, that kind leads instead, unless the words start the name of a page or command.
   const named = page && matched.find((list) => !list.scope && list.rows.some(startsName))
   if (named) named.rows.sort((a, b) => Number(startsName(b)) - Number(startsName(a)))
   const lead = named ?? matched.find((list) => page !== undefined && list.scope === page)
 
-  return (lead ? [lead, ...matched.filter((list) => list !== lead)] : matched).map(({ scope, name, rows }) => {
-    if (!scope) return { name, rows }
+  return (lead ? [lead, ...matched.filter((list) => list !== lead)] : matched).map(({ scope, name, rows, words }) => {
+    if (!scope) return { name, rows, words }
     const shown = rows.slice(0, SHOWN_PER_GROUP)
     if (rows.length > SHOWN_PER_GROUP) shown.push(row({ key: `more-${scope}`, icon: "search", title: `Show all ${rows.length} in ${name.toLowerCase()}`, scope, keepQuery: true }))
-    return { name, rows: shown, found: rows.length }
+    return { name, rows: shown, found: rows.length, words }
   })
 }
 
-const listStep = (query: string, name: string, rows: readonly Row[]): Group => {
-  const found = find(rows, query)
-  return { name, rows: found, ...(toWords(query).length > 0 && { found: found.length }) }
+const listStep = (query: string, name: string, rows: readonly Row[], synonyms?: readonly string[]): Group => {
+  const words = toWords(query, synonyms)
+  const found = find(rows, words)
+  return { name, rows: found, words, ...(words.length > 0 && { found: found.length }) }
 }
 
 const stepGroups = ({ scope }: Step, query: string, context: Context): Group[] => {
@@ -353,7 +357,7 @@ const stepGroups = ({ scope }: Step, query: string, context: Context): Group[] =
   if (!file) return []
   if (COLLECTIONS.includes(kind)) {
     const { name, rows } = collections(file)[kind as Collection]
-    return [listStep(query, name, rows())]
+    return [listStep(query, name, rows(), kind === "resume" ? resumeSynonyms : undefined)]
   }
   if (kind === "topic") {
     const label = topicLabel(file, id)

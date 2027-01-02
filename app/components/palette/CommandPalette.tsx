@@ -8,7 +8,7 @@ import { Link as RemixLink, useLocation, useMatches } from "react-router"
 import { contactCard } from "../../data/profile"
 import { walletCard } from "../../data/wallet-card"
 import { describeStep, groupsFor, listsWallet, needsFile, pageKind, previewOf, type PageKind, type Row } from "../../libs/palette/model"
-import { mark, snippet, toWords } from "../../libs/palette/search"
+import { mark, snippet, toWords, type Word } from "../../libs/palette/search"
 import focusRecommendation from "../../libs/recommendations/focus"
 import { postAddress, type SharedPost } from "../../libs/share"
 import { removeTrailingSlash } from "../../libs/utils"
@@ -53,7 +53,7 @@ const focusChosen = (hash: string) => {
   else focusRecommendation(hash)
 }
 
-const Marked = ({ text, words }: { text: string; words: string[] }) => <>{mark(text, words).map(({ text: part, hit }, index) => (hit ? <mark key={index}>{part}</mark> : part))}</>
+const Marked = ({ text, words }: { text: string; words: Word[] }) => <>{mark(text, words).map(({ text: part, hit }, index) => (hit ? <mark key={index}>{part}</mark> : part))}</>
 
 const counted = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
 
@@ -362,7 +362,7 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
                 {group.rows.map((row) => {
                   const position = index++
                   const Icon = row.icon ? icons[row.icon] : undefined
-                  const line = row.sub && (words.length > 0 || step.scope) ? snippet(row.title, row.sub, row.body ?? "", words) : ""
+                  const line = row.sub && (words.length > 0 || step.scope) ? snippet(row.title, row.sub, row.body ?? "", group.words ?? []) : ""
                   const isMore = row.keepQuery === true
                   return (
                     <Box
@@ -385,10 +385,10 @@ const PaletteBody = ({ onCard, page, post, onNavigate, onCopy, onShare }: Chosen
                       >
                         {Icon && <Icon aria-hidden />}
                         <Box component="span" sx={styles.optionText}>
-                          <span>{isMore ? row.title : <Marked text={row.title} words={words} />}</span>
+                          <span>{isMore ? row.title : <Marked text={row.title} words={group.words ?? []} />}</span>
                           {line && (
                             <small data-whole={connecting || row.wholeSub || undefined}>
-                              <Marked text={line} words={words} />
+                              <Marked text={line} words={group.words ?? []} />
                             </small>
                           )}
                         </Box>

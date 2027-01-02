@@ -234,6 +234,31 @@ describe("searching the whole site", () => {
     expect(titles(step("", query), group)).toContain(title)
   })
 
+  // Rule: staff and principal find each other's results in the resume alone.
+  it("takes staff and principal for each other in the resume, and nowhere else", () => {
+    const resumeTitles = ["Principal Software Engineer, Atlassian", "Staff-level Software Engineer, Microsoft", "Lead Front-End Engineer (Staff-level), Experience", "Summary"]
+
+    for (const word of ["staff", "principal"]) {
+      for (const query of [word, `${word} engineer`]) {
+        expect(titles(step("resume", query), "Resume"), query).toEqual(resumeTitles)
+        expect(step("", query)[0], query).toMatchObject({ name: "Resume", found: 4 })
+        for (const [scope, name] of [
+          ["posts", "Posts"],
+          ["recommendations", "Recommendations"],
+        ]) {
+          const own = step(scope, query)
+          const mixed = step("", query).filter((group) => group.name === name)
+          const about = `${query} in ${name}`
+
+          for (const row of own.flatMap((group) => group.rows)) expect(row.fields.map(([text]) => text).join("\n"), about).toMatch(new RegExp(`\\b${word}`, "i"))
+          // The first step lists the same results, three at most, and both mark the typed words alone.
+          expect(mixed.flatMap((group) => group.rows.filter((row) => !row.keepQuery).map((row) => row.key)), about).toEqual(own.flatMap((group) => group.rows.slice(0, 3).map((row) => row.key)))
+          for (const group of [...own, ...mixed]) expect(group.words, about).toEqual(query.split(" "))
+        }
+      }
+    }
+  })
+
   it("finds nothing for a word the site does not have", () => {
     expect(step("", "xylophone")).toEqual([])
   })

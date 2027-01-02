@@ -2,7 +2,7 @@
 // search reads them, so a word that is shown is a word that is found.
 import type { Resume } from "../data/resume"
 import { formatMonth } from "./agent/resume"
-import { score, toWords } from "./palette/search"
+import { resumeSynonyms, score, toWords } from "./palette/search"
 
 const slug = (text: string) =>
   text
@@ -32,9 +32,9 @@ type ResumeView = ReturnType<typeof buildResumeView>
 
 const textOf = ({ id: _id, url: _url, ...shown }: { id: string; url?: string } & Record<string, unknown>) => Object.values(shown).flat().join("\n")
 
-// Only what holds every typed word, and all of it while nothing is typed.
+// Only what holds every typed word or its synonym, and all of it while nothing is typed.
 const searchResume = (view: ResumeView, query: string): ResumeView => {
-  const words = toWords(query)
+  const words = toWords(query, resumeSynonyms)
   if (words.length === 0) return view
   const holds = <T extends { id: string }>(entries: T[]) => entries.filter((entry) => score([[textOf(entry), 1]], words) > 0)
   return {

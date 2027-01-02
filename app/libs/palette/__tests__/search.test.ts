@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { find, mark, snippet, type Fields } from "../search"
+import { find, mark, snippet, toWords, type Fields } from "../search"
 
 // Intent: the site is searched by the words a visitor types, a title match
 // comes before a match in the text, and a result shows where the words are.
@@ -18,7 +18,7 @@ const posts = [
   item("Jest vs. Mocha: Why Jest Wins", "Comparing two test runners for JavaScript."),
 ]
 
-const found = (query: string) => find(posts, query).map((post) => post.title)
+const found = (query: string) => find(posts, toWords(query)).map((post) => post.title)
 
 describe("find", () => {
   it("puts a match in a title above a match in the text", () => {
@@ -32,6 +32,14 @@ describe("find", () => {
   it("matches the start of a word only", () => {
     expect(found("script")).toEqual([])
     expect(found("java")).toEqual(["Jest vs. Mocha: Why Jest Wins"])
+  })
+
+  it("puts a title first for its start as typed, not for a letter that only folds to it", () => {
+    const roles = [item("Senior Software Engineer", ""), item("Software Engineer", "")]
+    const first = (query: string) => find(roles, toWords(query))[0].title
+
+    expect(first("software")).toBe("Software Engineer")
+    expect(first("ſoftware")).toBe("Senior Software Engineer")
   })
 
   it("keeps the order given when nothing is typed", () => {
@@ -51,6 +59,15 @@ describe("mark", () => {
       { text: "st vs. ", hit: false },
       { text: "Mo", hit: true },
       { text: "cha", hit: false },
+    ])
+  })
+
+  it("marks the synonym that stands where the typed word does not", () => {
+    expect(mark("Principal Engineer", toWords("staff eng", ["staff", "principal"]))).toEqual([
+      { text: "Principal", hit: true },
+      { text: " ", hit: false },
+      { text: "Eng", hit: true },
+      { text: "ineer", hit: false },
     ])
   })
 })
