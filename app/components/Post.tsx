@@ -205,22 +205,23 @@ const Table = styled("table")({
     whiteSpace: "nowrap",
   },
 
-  "& tbody td": {
+  "& tbody tr > *": {
+    textAlign: "left",
     padding: "12px 16px",
     color: "#e2e0d8",
     verticalAlign: "top",
     borderBottom: "0.5px solid #2a2724",
   },
 
-  "& tbody tr:nth-child(even) td": {
+  "& tbody tr:nth-child(even) > *": {
     background: "rgba(255, 255, 255, 0.03)",
   },
 
-  "& tbody tr:hover td": {
+  "& tbody tr:hover > *": {
     background: "rgba(201, 122, 88, 0.06)",
   },
 
-  "& tbody td:first-child": {
+  "& tbody tr > :first-child": {
     color: "#f0ede4",
     fontWeight: 500,
     whiteSpace: "nowrap",
@@ -229,7 +230,7 @@ const Table = styled("table")({
   // On one line, an enlarged first column would fill a phone's screen and leave no room for the second.
   // An em is the browser's own text size here. The second condition is false for every screen until that size is above 16px.
   "@media (max-width: 18em) and (max-width: calc(1000em - 16000px))": {
-    "& tbody td:first-child": {
+    "& tbody tr > :first-child": {
       whiteSpace: "normal",
     },
   },

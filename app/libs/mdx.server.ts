@@ -12,6 +12,29 @@ type MdxOptions = {
   forceFresh?: boolean | string
 }
 
+type HtmlNode = { type: string; tagName?: string; properties?: Record<string, unknown>; children?: HtmlNode[] }
+
+const childrenNamed = (node: HtmlNode | undefined, tagName: string) => (node?.children ?? []).filter((child) => child.tagName === tagName)
+
+// The posts with a table that compares things row by row. Its first column has an empty heading and says what each row is about.
+const postsWithRowLabels = ["devtools-declared", "who-is-driving", "workflow-delegated"]
+
+// Makes those row labels row headers, so a screen reader says them with the other cells of the row.
+const rehypeRowHeaders = () => {
+  const visit = (node: HtmlNode) => {
+    const [headings] = childrenNamed(childrenNamed(node, "thead")[0], "tr")
+    if (childrenNamed(headings, "th")[0]?.children?.length === 0) {
+      for (const row of childrenNamed(childrenNamed(node, "tbody")[0], "tr")) {
+        const [label] = childrenNamed(row, "td")
+        label.tagName = "th"
+        label.properties = { ...label.properties, scope: "row" }
+      }
+    }
+    node.children?.forEach(visit)
+  }
+  return visit
+}
+
 const mdx = async (mdxFile: MdxPageFile, fileContents: Record<string, string> = {}): Promise<{ code: string; frontmatter: Record<string, any>; readTime: ReturnType<typeof calculateReadingTime> }> => {
   const source = await fs.readFile(mdxFile.filePath, "utf8")
 
@@ -34,6 +57,7 @@ const mdx = async (mdxFile: MdxPageFile, fileContents: Record<string, string> = 
         // remarkRehype,
         rehypeHighlight,
       ] as unknown as any
+      if (postsWithRowLabels.includes(mdxFile.slug)) options.rehypePlugins = [...(options.rehypePlugins ?? []), rehypeRowHeaders]
 
       return options
     },

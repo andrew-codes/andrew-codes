@@ -121,7 +121,7 @@ describe("articles", () => {
   it("keep the first column of a table on one line on a 280px wide phone", () => {
     cy.viewport(280, 653)
     cy.visit("/posts/devtools-declared")
-    cy.contains("article td", "The configuration is").should(([cell]) => {
+    cy.contains("article th", "The configuration is").should(([cell]) => {
       expect(textLines(cell), "lines the first cell takes").to.have.length(1)
     })
   })
@@ -289,7 +289,7 @@ describe("tables in articles", { browser: { family: "chromium" } }, () => {
     cy.viewport(390, 844)
     cy.visit("/posts/devtools-declared")
     const heading = () => cy.contains("article th", "Ansible")
-    const cell = () => cy.contains("article td", "The configuration is")
+    const cell = () => cy.contains("article th", "The configuration is")
     cell().should("have.css", "font-size", "14px")
     heading().should("have.css", "font-size", "11px")
     setBrowserTextSize(32)
